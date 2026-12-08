@@ -228,7 +228,7 @@ function Bookings() {
 
       <div className="bookings-header">
         <div>
-          <span className="booking-eyebrow">RICOZ INNOVATIONS</span>
+          <span className="booking-eyebrow">HARVESTIQ</span>
           <h1>Farmer Processing Bookings 🌾</h1>
           <p>Manage village-level agricultural and cold-press oil processing requests.</p>
         </div>

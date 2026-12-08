@@ -1,0 +1,259 @@
+
+.map-page {
+  padding: 28px;
+  color: #183d2c;
+  animation: mapFade 0.5s ease;
+}
+
+@keyframes mapFade {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.map-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 25px;
+}
+
+.map-header h1 {
+  margin: 0 0 8px;
+  color: #17452f;
+  font-size: 27px;
+}
+
+.map-header p,
+.map-card-heading p {
+  margin: 0;
+  color: #718078;
+}
+
+.map-live-label {
+  background: #e4f4e8;
+  color: #237044;
+  padding: 9px 15px;
+  border-radius: 30px;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.map-summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 25px;
+}
+
+.map-summary > div {
+  background: white;
+  border: 1px solid #e2ece4;
+  border-radius: 15px;
+  padding: 22px;
+  box-shadow: 0 5px 18px rgba(20, 65, 42, .04);
+}
+
+.map-summary span {
+  color: #718078;
+  font-size: 13px;
+}
+
+.map-summary h2 {
+  color: #17452f;
+  font-size: 28px;
+  margin: 12px 0 0;
+}
+
+.map-container-card {
+  background: white;
+  border: 1px solid #e2ece4;
+  border-radius: 19px;
+  padding: 22px;
+  box-shadow: 0 8px 25px rgba(20, 65, 42, .06);
+}
+
+.map-card-heading {
+  margin-bottom: 18px;
+}
+
+.map-card-heading h2 {
+  color: #17452f;
+  margin: 0 0 7px;
+  font-size: 20px;
+}
+
+.ricoz-map {
+  width: 100%;
+  height: 480px;
+  border-radius: 14px;
+  z-index: 1;
+}
+
+.map-popup {
+  min-width: 160px;
+  color: #244a35;
+  line-height: 1.5;
+}
+
+.map-popup strong {
+  font-size: 14px;
+}
+
+.map-popup p {
+  margin: 5px 0;
+  font-size: 12px;
+}
+
+.map-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 18px 5px 5px;
+  color: #53685b;
+  font-size: 13px;
+}
+
+.map-empty {
+  text-align: center;
+  color: #718078;
+  padding: 15px;
+}
+
+.map-disclaimer {
+  margin-top: 16px;
+  color: #7c8981;
+  font-size: 12px;
+}
+
+@media (max-width: 850px) {
+  .map-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 550px) {
+  .map-page {
+    padding: 14px;
+  }
+
+  .map-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .map-summary {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .map-container-card {
+    padding: 12px;
+  }
+
+  .ricoz-map {
+    height: 350px;
+  }
+}
+
+/* VILLAGE MAP FILTERS */
+
+.map-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.map-filters button {
+  padding: 9px 16px;
+  border: 1px solid #dce8df;
+  border-radius: 8px;
+  background: #fff;
+  color: #345343;
+  font-weight: 600;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.map-filters button:hover {
+  background: #eaf4ec;
+}
+
+.map-filters button.active {
+  background: #1d7046;
+  border-color: #1d7046;
+  color: #fff;
+}
+
+.map-record-count {
+  margin-top: 15px;
+  color: #718078;
+  font-size: 13px;
+}
+
+.map-location-overview {
+  margin-top: 25px;
+  padding: 25px;
+  background: #fff;
+  border: 1px solid #e5eee7;
+  border-radius: 14px;
+}
+
+.map-location-overview h2 {
+  margin: 0 0 8px;
+  color: #123d2c;
+}
+
+.map-location-overview > p {
+  color: #718078;
+  font-size: 14px;
+}
+
+.map-coverage-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.map-coverage-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 16px;
+  background: #f4f8f4;
+  border-radius: 10px;
+}
+
+.map-coverage-card span {
+  color: #345343;
+  font-size: 13px;
+  text-transform: capitalize;
+}
+
+.map-coverage-card strong {
+  color: #1d7046;
+  font-size: 25px;
+}
+
+.map-coverage-card small {
+  color: #718078;
+}
+
+@media (max-width: 768px) {
+  .map-coverage-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 480px) {
+  .map-coverage-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .map-filters button {
+    padding: 8px 11px;
+    font-size: 12px;
+  }
+}

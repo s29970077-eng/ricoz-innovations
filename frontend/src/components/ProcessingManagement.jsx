@@ -164,7 +164,7 @@ function ProcessingManagement() {
     const unit = units.find(item => item.id === unitId);
 
     return unit
-      ? `${unit.vehicleNumber} - ${unit.driver}`
+      ? `${unit.vehicleNumber || unit.name || unit.id}${unit.driver ? ` - ${unit.driver}` : ''}`
       : 'Not Assigned';
   };
 
@@ -214,7 +214,7 @@ function ProcessingManagement() {
       <div className="processing-header">
         <div>
           <span className="processing-eyebrow">
-            OPERATIONS MANAGEMENT
+            HARVESTIQ | OPERATIONS MANAGEMENT
           </span>
           <h1>Processing Management</h1>
           <p>
@@ -223,6 +223,7 @@ function ProcessingManagement() {
         </div>
 
         <button
+          type="button"
           className="processing-add-btn"
           onClick={() => {
             if (showForm) {
@@ -378,7 +379,8 @@ function ProcessingManagement() {
 
                   {units.map(unit => (
                     <option key={unit.id} value={unit.id}>
-                      {unit.vehicleNumber} - {unit.driver}
+                      {unit.vehicleNumber || unit.name || unit.id}
+                      {unit.driver ? ` - ${unit.driver}` : ''}
                     </option>
                   ))}
                 </select>

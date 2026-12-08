@@ -3,9 +3,9 @@ import { useRef, useState } from 'react'
 import './Settings.css'
 
 const defaultProfile = {
-  company: 'Ricoz Innovations',
+  company: 'HarvestIQ',
   admin: 'Administrator',
-  email: 'admin@ricozinnovations.com',
+  email: 'admin@harvestiq.com',
   phone: '',
   location: 'Karnataka, India',
   notificationsEnabled: true,
@@ -61,7 +61,7 @@ function Settings() {
     try {
       localStorage.setItem('ricoz_settings', JSON.stringify(profile))
       setSaved(true)
-      setMessage('Company profile saved successfully.')
+      setMessage('HarvestIQ company profile saved successfully.')
       setMessageType('success')
     } catch (error) {
       console.error('Error saving settings:', error)
@@ -82,7 +82,7 @@ function Settings() {
         })
 
       const backup = {
-        application: 'RICOZ Innovations',
+        application: 'HarvestIQ',
         backupVersion: 1,
         exportedAt: new Date().toISOString(),
         data,
@@ -97,7 +97,7 @@ function Settings() {
       const link = document.createElement('a')
 
       link.href = url
-      link.download = `ricoz-backup-${new Date().toISOString().slice(0, 10)}.json`
+      link.download = `harvestiq-backup-${new Date().toISOString().slice(0, 10)}.json`
 
       document.body.appendChild(link)
       link.click()
@@ -105,7 +105,7 @@ function Settings() {
 
       URL.revokeObjectURL(url)
 
-      setMessage('Application backup downloaded successfully.')
+      setMessage('HarvestIQ backup downloaded successfully.')
       setMessageType('success')
     } catch (error) {
       console.error('Backup error:', error)
@@ -123,14 +123,18 @@ function Settings() {
       const text = await file.text()
       const backup = JSON.parse(text)
 
+      const validApplication =
+        backup.application === 'HarvestIQ' ||
+        backup.application === 'RICOZ Innovations'
+
       if (
-        backup.application !== 'RICOZ Innovations' ||
+        !validApplication ||
         backup.backupVersion !== 1 ||
         !backup.data ||
         typeof backup.data !== 'object' ||
         Array.isArray(backup.data)
       ) {
-        throw new Error('Invalid RICOZ backup file.')
+        throw new Error('Invalid HarvestIQ backup file.')
       }
 
       const entries = Object.entries(backup.data)
@@ -145,7 +149,7 @@ function Settings() {
       }
 
       const confirmed = window.confirm(
-        'Restoring this backup will replace the current RICOZ application data. Download a backup of your current data first if you need it. Continue?'
+        'Restoring this backup will replace the current HarvestIQ application data. Download a backup of your current data first if you need it. Continue?'
       )
 
       if (!confirmed) {
@@ -163,17 +167,19 @@ function Settings() {
         localStorage.setItem(key, value)
       })
 
-      window.alert('Backup restored successfully. The application will reload.')
+      window.alert('HarvestIQ backup restored successfully. The application will reload.')
       window.location.reload()
 
     } catch (error) {
       console.error('Restore error:', error)
+
       setMessage(
-        error.message === 'Invalid RICOZ backup file.' ||
+        error.message === 'Invalid HarvestIQ backup file.' ||
         error.message === 'Backup data is invalid or empty.'
           ? error.message
           : 'Unable to restore backup. Check the selected file and available browser storage.'
       )
+
       setMessageType('error')
     } finally {
       e.target.value = ''
@@ -181,10 +187,10 @@ function Settings() {
   }
 
   const resetProfile = () => {
-    if (window.confirm('Reset company profile details to their defaults?')) {
+    if (window.confirm('Reset company profile details to HarvestIQ defaults?')) {
       setProfile(defaultProfile)
       setSaved(false)
-      setMessage('Default profile restored. Save settings to apply.')
+      setMessage('Default HarvestIQ profile restored. Save settings to apply.')
       setMessageType('success')
     }
   }
@@ -194,9 +200,11 @@ function Settings() {
 
       <div className="settings-header">
         <div>
-          <span className="settings-eyebrow">RICOZ INNOVATIONS</span>
+          <span className="settings-eyebrow">HARVESTIQ · SMART AGRICULTURE</span>
           <h1>Settings & Configuration ⚙️</h1>
-          <p>Manage company information, application preferences and data backups.</p>
+          <p>
+            Manage company information, application preferences and data backups.
+          </p>
         </div>
       </div>
 
@@ -217,7 +225,7 @@ function Settings() {
         <div className="settings-overview-card">
           <span>📦 Storage Used</span>
           <strong>{storageKB} KB</strong>
-          <small>Approximate RICOZ data size</small>
+          <small>Approximate HarvestIQ data size</small>
         </div>
 
       </div>
@@ -383,7 +391,7 @@ function Settings() {
           <div>
             <span>DATA PROTECTION</span>
             <h2>Backup & Restore</h2>
-            <p>Protect your locally stored RICOZ application records.</p>
+            <p>Protect your locally stored HarvestIQ application records.</p>
           </div>
           <span className="settings-section-icon">💾</span>
         </div>
@@ -394,7 +402,7 @@ function Settings() {
             <div className="settings-backup-icon">📥</div>
             <h3>Download Backup</h3>
             <p>
-              Export your RICOZ application data into a JSON backup file
+              Export your HarvestIQ application data into a JSON backup file
               that you can keep safely.
             </p>
 
@@ -411,8 +419,8 @@ function Settings() {
             <div className="settings-backup-icon">📤</div>
             <h3>Restore Backup</h3>
             <p>
-              Import a previously downloaded RICOZ backup.
-              Existing RICOZ records will be replaced.
+              Import a previously downloaded HarvestIQ backup.
+              Existing application records will be replaced.
             </p>
 
             <button
@@ -436,7 +444,9 @@ function Settings() {
 
         <div className="settings-storage-info">
           <strong>Current browser storage</strong>
-          <span>{appKeys.length} RICOZ entries · Approximately {storageKB} KB</span>
+          <span>
+            {appKeys.length} application entries · Approximately {storageKB} KB
+          </span>
           <small>
             Data is stored in this browser's local storage. It is not
             automatically synchronised with a cloud server.
@@ -450,7 +460,7 @@ function Settings() {
         <div className="settings-section-heading">
           <div>
             <span>APPLICATION INFORMATION</span>
-            <h2>About RICOZ</h2>
+            <h2>About HarvestIQ</h2>
             <p>Application overview and data information.</p>
           </div>
           <span className="settings-section-icon">🌾</span>
@@ -458,7 +468,7 @@ function Settings() {
 
         <div className="settings-about-row">
           <span>Application</span>
-          <strong>RICOZ Innovations Management Portal</strong>
+          <strong>HarvestIQ Smart Agriculture Management Portal</strong>
         </div>
 
         <div className="settings-about-row">
@@ -485,7 +495,7 @@ function Settings() {
       )}
 
       <p className="settings-footer-note">
-        RICOZ Innovations · Agricultural Processing Management System
+        HarvestIQ · Smart Agricultural Processing Management System
       </p>
 
     </div>

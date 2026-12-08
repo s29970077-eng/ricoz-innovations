@@ -219,7 +219,6 @@ function Reports() {
         { Metric: 'Other Booking Statuses', Value: otherBookings },
         { Metric: 'Cold-Press Oil Bookings', Value: oilBookingCount },
         { Metric: 'Oil Booking Quantity (kg)', Value: oilProcessingQuantity },
-
         { Metric: 'Total Processing Jobs', Value: totalProcessingJobs },
         { Metric: 'Pending Processing Jobs', Value: pendingProcessingJobs },
         { Metric: 'In Progress Processing Jobs', Value: activeProcessingJobs },
@@ -227,7 +226,6 @@ function Reports() {
         { Metric: 'Other Processing Jobs', Value: otherProcessingJobs },
         { Metric: 'Total Seeds Processed (kg)', Value: totalSeedsProcessed },
         { Metric: 'Total Oil Extracted (litres)', Value: totalOilExtracted },
-
         { Metric: 'Total Services', Value: services.length },
         { Metric: 'Total Mobile Units', Value: units.length },
         { Metric: 'Available Units', Value: availableUnits },
@@ -267,7 +265,7 @@ function Reports() {
 
       XLSX.writeFile(
         workbook,
-        'Ricoz_Investor_Operations_Report.xlsx'
+        'HarvestIQ_Operations_Report.xlsx'
       )
 
     } catch (error) {
@@ -286,7 +284,7 @@ function Reports() {
 
       pdf.setTextColor(255, 255, 255)
       pdf.setFontSize(21)
-      pdf.text('RICOZ INNOVATIONS', 20, 20)
+      pdf.text('HARVESTIQ', 20, 20)
 
       pdf.setFontSize(12)
       pdf.text('Business Performance & Operations Report', 20, 31)
@@ -401,10 +399,10 @@ function Reports() {
       addHeading('REPORT DISCLAIMER')
 
       addLine(
-        'This report is generated from records entered in the Ricoz Innovations demonstration application. Payment totals are calculated from payment records. Figures are prototype data and do not represent independently verified business performance.'
+        'This report is generated from records entered in the HarvestIQ demonstration application. Payment totals are calculated from payment records. Figures are prototype data and do not represent independently verified business performance.'
       )
 
-      pdf.save('Ricoz_Investor_Operations_Report.pdf')
+      pdf.save('HarvestIQ_Operations_Report.pdf')
 
     } catch (error) {
       console.error('PDF export error:', error)
@@ -418,9 +416,11 @@ function Reports() {
       <div className="reports-header">
         <div>
           <span className="reports-eyebrow">
-            RICOZ INNOVATIONS • BUSINESS INTELLIGENCE
+            HARVESTIQ • BUSINESS INTELLIGENCE
           </span>
+
           <h1>Reports & Analytics 📊</h1>
+
           <p>
             Monitor agricultural processing operations, revenue and service performance.
           </p>
@@ -437,6 +437,7 @@ function Reports() {
         </div>
       </div>
 
+      {/* BUSINESS SUMMARY */}
       <div className="reports-grid">
 
         <div className="report-card">
@@ -466,13 +467,14 @@ function Reports() {
       </div>
 
       {/* COLD-PRESS OIL ANALYTICS */}
-
       <div className="oil-analytics-banner">
+
         <div className="oil-analytics-icon">🌻</div>
 
         <div className="oil-analytics-content">
           <span>CORE BUSINESS SERVICE</span>
           <h2>Cold-Press Oil Processing Analytics</h2>
+
           <p>
             Track farmer bookings and recorded quantities for mobile
             oil extraction services.
@@ -480,6 +482,7 @@ function Reports() {
         </div>
 
         <div className="oil-analytics-stats">
+
           <div>
             <strong>{oilBookingCount}</strong>
             <small>Oil bookings</small>
@@ -491,18 +494,20 @@ function Reports() {
             </strong>
             <small>Recorded quantity</small>
           </div>
+
         </div>
       </div>
 
       {/* PROCESSING MANAGEMENT ANALYTICS */}
-
       <div className="processing-report-banner">
 
         <div className="processing-report-heading">
           <span>🛢️</span>
+
           <div>
             <span>PRODUCTION PERFORMANCE</span>
             <h2>Processing Management Overview</h2>
+
             <p>
               Live production figures from registered processing jobs.
             </p>
@@ -537,6 +542,7 @@ function Reports() {
 
           <div>
             <span>🌾</span>
+
             <div>
               <small>Total Seeds Processed</small>
               <h2>
@@ -547,6 +553,7 @@ function Reports() {
 
           <div>
             <span>🛢️</span>
+
             <div>
               <small>Total Oil Extracted</small>
               <h2>
@@ -556,11 +563,9 @@ function Reports() {
           </div>
 
         </div>
-
       </div>
 
       {/* CHARTS */}
-
       <div className="reports-chart-grid">
 
         <div className="report-card chart-card">
@@ -571,13 +576,16 @@ function Reports() {
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={serviceData}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} />
+
                 <XAxis
                   dataKey="name"
                   tick={{ fontSize: 10 }}
                   interval={0}
                 />
+
                 <YAxis allowDecimals={false} />
                 <Tooltip />
+
                 <Bar
                   dataKey="bookings"
                   name="Bookings"
@@ -615,6 +623,7 @@ function Reports() {
                         />
                       ))}
                   </Pie>
+
                   <Tooltip />
                   <Legend />
                 </PieChart>
@@ -656,6 +665,7 @@ function Reports() {
                         />
                       ))}
                   </Pie>
+
                   <Tooltip />
                   <Legend />
                 </PieChart>
@@ -673,11 +683,14 @@ function Reports() {
           <p>Total recorded production quantities</p>
 
           <div className="production-summary-chart">
+
             <div>
               <span>Seeds Processed</span>
+
               <strong>
                 {totalSeedsProcessed.toLocaleString('en-IN')} kg
               </strong>
+
               <div className="production-progress">
                 <div style={{
                   width: totalSeedsProcessed > 0 ? '100%' : '0%'
@@ -687,23 +700,26 @@ function Reports() {
 
             <div>
               <span>Oil Extracted</span>
+
               <strong>
                 {totalOilExtracted.toLocaleString('en-IN')} litres
               </strong>
+
               <div className="production-progress">
                 <div style={{
                   width: totalOilExtracted > 0 ? '100%' : '0%'
                 }} />
               </div>
             </div>
+
           </div>
         </div>
 
       </div>
 
       {/* FINANCIAL OVERVIEW */}
-
       <div className="report-card financial-report">
+
         <div className="report-section-heading">
           <div>
             <h2>💼 Financial Overview</h2>
@@ -747,18 +763,22 @@ function Reports() {
       </div>
 
       {/* MOBILE UNIT OVERVIEW */}
-
       <div className="report-card mobile-report">
+
         <div className="report-section-heading">
           <div>
             <h2>🚛 Mobile Unit Overview</h2>
             <p>Registered mobile processing fleet</p>
           </div>
-          <span className="fleet-count">{units.length} Units</span>
+
+          <span className="fleet-count">
+            {units.length} Units
+          </span>
         </div>
 
         {units.length > 0 ? (
           <div className="report-table-wrap">
+
             <table>
               <thead>
                 <tr>
@@ -773,10 +793,18 @@ function Reports() {
               <tbody>
                 {units.map(unit => (
                   <tr key={unit.id}>
-                    <td>{unit.vehicleNumber || unit.vehicle || '—'}</td>
+                    <td>
+                      {unit.vehicleNumber || unit.vehicle || '—'}
+                    </td>
+
                     <td>{unit.driver || '—'}</td>
-                    <td>{unit.location || unit.village || '—'}</td>
+
+                    <td>
+                      {unit.location || unit.village || '—'}
+                    </td>
+
                     <td>{unit.service || '—'}</td>
+
                     <td>
                       <span className="report-unit-status">
                         {unit.status || 'Unknown'}
@@ -786,16 +814,18 @@ function Reports() {
                 ))}
               </tbody>
             </table>
+
           </div>
         ) : (
           <p className="report-no-data">
             No mobile units registered yet.
           </p>
         )}
+
       </div>
 
       <p className="reports-disclaimer">
-        Ricoz Innovations · Reports generated from application records.
+        HarvestIQ · Reports generated from application records.
         Figures are demonstration data until connected to a production database.
       </p>
 

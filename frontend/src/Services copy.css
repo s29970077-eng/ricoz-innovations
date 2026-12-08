@@ -1,0 +1,511 @@
+
+.services-page {
+  padding: 28px;
+  color: #263b2e;
+  animation: fadeUp 0.5s ease;
+}
+
+.services-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 26px;
+}
+
+.services-eyebrow,
+.oil-service-label {
+  color: #b18424;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.services-header h1 {
+  font-size: 30px;
+  color: #174b30;
+  margin: 8px 0;
+}
+
+.services-header p,
+.supporting-services-heading p {
+  color: #78877d;
+  font-size: 13px;
+}
+
+.services-header > button {
+  background: #1d7046;
+  color: white;
+  border: none;
+  border-radius: 10px;
+  padding: 13px 20px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.services-header > button:hover,
+.service-form-actions button:last-child:hover {
+  background: #123d2c;
+}
+
+.services-summary {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-bottom: 26px;
+}
+
+.service-summary-card {
+  background: white;
+  border: 1px solid #e6eee7;
+  border-radius: 15px;
+  padding: 21px;
+  box-shadow: 0 5px 18px rgba(24, 64, 42, 0.04);
+}
+
+.service-summary-card span {
+  color: #75847a;
+  font-size: 13px;
+}
+
+.service-summary-card h2 {
+  color: #1d7046;
+  font-size: 30px;
+  margin: 9px 0 4px;
+}
+
+.service-summary-card small {
+  color: #9aa69d;
+  font-size: 11px;
+}
+
+/* Featured cold-press service */
+
+.featured-oil-service {
+  display: grid;
+  grid-template-columns: 0.85fr 1.15fr;
+  background: white;
+  border: 1px solid #e2ebe3;
+  border-radius: 19px;
+  overflow: hidden;
+  margin-bottom: 35px;
+  box-shadow: 0 9px 28px rgba(24, 64, 42, 0.07);
+}
+
+.featured-oil-image {
+  position: relative;
+  min-height: 380px;
+  overflow: hidden;
+}
+
+.featured-oil-image img {
+  width: 100%;
+  height: 100%;
+  min-height: 380px;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.5s ease;
+}
+
+.featured-oil-image:hover img {
+  transform: scale(1.05);
+}
+
+.featured-oil-image > span {
+  position: absolute;
+  left: 18px;
+  bottom: 18px;
+  background: #123d2c;
+  color: white;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.featured-oil-content {
+  padding: 30px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.featured-oil-content h2 {
+  color: #174b30;
+  font-size: 27px;
+  margin: 10px 0;
+}
+
+.featured-oil-content > p {
+  color: #748278;
+  font-size: 13px;
+  line-height: 1.8;
+  margin-bottom: 20px;
+}
+
+.oil-service-highlights {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-bottom: 23px;
+}
+
+.oil-service-highlights div {
+  background: #f2f7f1;
+  border-radius: 11px;
+  padding: 13px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.oil-service-highlights strong {
+  font-size: 11px;
+  color: #28583a;
+}
+
+.oil-service-highlights small {
+  color: #829086;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.featured-oil-bottom {
+  border-top: 1px solid #edf1ed;
+  padding-top: 19px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+}
+
+.featured-oil-bottom span {
+  font-size: 11px;
+  color: #849087;
+}
+
+.featured-oil-bottom h3 {
+  color: #1d7046;
+  font-size: 24px;
+  margin: 4px 0;
+}
+
+.featured-oil-bottom h3 small {
+  font-size: 12px;
+  color: #829086;
+}
+
+.featured-oil-bottom > div > small {
+  font-size: 10px;
+  color: #9a8b62;
+}
+
+.featured-oil-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.featured-oil-actions button {
+  background: #eaf3eb;
+  color: #1d7046;
+  border: none;
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.featured-oil-actions button:hover {
+  background: #dcebdd;
+}
+
+/* Supporting services */
+
+.supporting-services-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 18px;
+}
+
+.supporting-services-heading h2 {
+  color: #174b30;
+  font-size: 21px;
+  margin-bottom: 6px;
+}
+
+.supporting-services-heading > span {
+  background: #e9f3e9;
+  color: #1d7046;
+  padding: 9px 13px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.service-search {
+  width: 100%;
+  max-width: 400px;
+  padding: 12px 15px;
+  border: 1px solid #dfe9e0;
+  border-radius: 10px;
+  outline: none;
+  margin-bottom: 18px;
+  font-size: 13px;
+}
+
+.service-search:focus {
+  border-color: #1d7046;
+  box-shadow: 0 0 0 3px rgba(29, 112, 70, 0.08);
+}
+
+.service-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.service-card {
+  background: white;
+  border: 1px solid #e5ece6;
+  border-radius: 15px;
+  padding: 22px;
+  box-shadow: 0 5px 18px rgba(24, 64, 42, 0.04);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.service-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 10px 25px rgba(24, 64, 42, 0.09);
+}
+
+.service-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.service-card-top h2 {
+  color: #234c32;
+  font-size: 17px;
+  margin-bottom: 9px;
+}
+
+.service-card-top h3 {
+  color: #1d7046;
+  font-size: 19px;
+  white-space: nowrap;
+}
+
+.service-card-top h3 small {
+  color: #87948a;
+  font-size: 11px;
+}
+
+.service-card > p {
+  color: #78877d;
+  font-size: 12px;
+  line-height: 1.7;
+  margin: 17px 0;
+}
+
+.service-status {
+  display: inline-block;
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.service-status.active {
+  background: #e4f5e8;
+  color: #27844b;
+}
+
+.service-status.inactive {
+  background: #fceaea;
+  color: #bb4b4b;
+}
+
+.service-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  border-top: 1px solid #edf1ed;
+  padding-top: 14px;
+}
+
+.service-card-actions button {
+  background: #edf5ee;
+  color: #286441;
+  border: none;
+  border-radius: 7px;
+  padding: 9px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.service-card-actions .service-delete {
+  background: #fff0ef;
+  color: #c14f49;
+}
+
+.service-card-actions button:hover {
+  opacity: 0.8;
+}
+
+/* Add and edit form */
+
+.service-form-card {
+  background: white;
+  padding: 25px;
+  border: 1px solid #e3ebe4;
+  border-radius: 15px;
+  margin-bottom: 25px;
+  box-shadow: 0 6px 22px rgba(24, 64, 42, 0.05);
+}
+
+.service-form-card h2 {
+  color: #174b30;
+  margin-bottom: 20px;
+}
+
+.service-form-card form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.service-form-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #526458;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.service-form-card input,
+.service-form-card textarea,
+.service-form-card select {
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #dfe8e0;
+  border-radius: 8px;
+  outline: none;
+  font: inherit;
+  font-size: 13px;
+  background: white;
+}
+
+.service-form-card input:focus,
+.service-form-card textarea:focus,
+.service-form-card select:focus {
+  border-color: #1d7046;
+}
+
+.service-form-card textarea {
+  min-height: 90px;
+  resize: vertical;
+}
+
+.service-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 15px;
+}
+
+.service-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.service-form-actions button {
+  border: none;
+  border-radius: 8px;
+  padding: 11px 18px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.service-form-actions button:first-child {
+  background: #edf1ed;
+  color: #526458;
+}
+
+.service-form-actions button:last-child {
+  background: #1d7046;
+  color: white;
+}
+
+.service-demo-note {
+  color: #9a8b62;
+  background: #fbf8ef;
+  border: 1px solid #f0e8d2;
+  border-radius: 9px;
+  padding: 12px 15px;
+  font-size: 11px;
+  margin-top: 25px;
+  line-height: 1.6;
+}
+
+/* Responsive layout */
+
+@media (max-width: 950px) {
+  .featured-oil-service {
+    grid-template-columns: 1fr;
+  }
+
+  .featured-oil-image,
+  .featured-oil-image img {
+    min-height: 250px;
+    max-height: 300px;
+  }
+}
+
+@media (max-width: 700px) {
+  .services-page {
+    padding: 16px;
+  }
+
+  .services-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .services-summary {
+    grid-template-columns: 1fr;
+  }
+
+  .service-list {
+    grid-template-columns: 1fr;
+  }
+
+  .service-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .featured-oil-content {
+    padding: 22px;
+  }
+
+  .oil-service-highlights {
+    grid-template-columns: 1fr;
+  }
+
+  .featured-oil-bottom {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .supporting-services-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

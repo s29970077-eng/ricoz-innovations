@@ -178,15 +178,16 @@ function Services() {
         </p>
 
         <div className="service-card-actions">
-          <button onClick={() => handleEdit(service)}>
+          <button type="button" onClick={() => handleEdit(service)}>
             ✏️ Edit
           </button>
 
-          <button onClick={() => toggleStatus(service.id)}>
+          <button type="button" onClick={() => toggleStatus(service.id)}>
             {service.status === 'Active' ? 'Deactivate' : 'Activate'}
           </button>
 
           <button
+            type="button"
             className="service-delete"
             onClick={() => handleDelete(service.id)}
           >
@@ -204,7 +205,7 @@ function Services() {
       <div className="services-header">
         <div>
           <span className="services-eyebrow">
-            RICOZ INNOVATIONS
+            HARVESTIQ
           </span>
           <h1>Processing Services 🌿</h1>
           <p>
@@ -212,11 +213,14 @@ function Services() {
           </p>
         </div>
 
-        <button onClick={() => {
-          setForm(emptyForm)
-          setEditId(null)
-          setShowForm(true)
-        }}>
+        <button
+          type="button"
+          onClick={() => {
+            setForm(emptyForm)
+            setEditId(null)
+            setShowForm(true)
+          }}
+        >
           + Add Service
         </button>
       </div>
@@ -334,7 +338,7 @@ function Services() {
               src="https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=1000&q=85"
               alt="Golden cooking oil"
             />
-            <span>⭐ RICOZ CORE SERVICE</span>
+            <span>⭐ HARVESTIQ CORE SERVICE</span>
           </div>
 
           <div className="featured-oil-content">
@@ -380,11 +384,17 @@ function Services() {
               </div>
 
               <div className="featured-oil-actions">
-                <button onClick={() => handleEdit(featuredService)}>
+                <button
+                  type="button"
+                  onClick={() => handleEdit(featuredService)}
+                >
                   ✏️ Edit Service
                 </button>
 
-                <button onClick={() => toggleStatus(featuredService.id)}>
+                <button
+                  type="button"
+                  onClick={() => toggleStatus(featuredService.id)}
+                >
                   {featuredService.status === 'Active'
                     ? 'Deactivate'
                     : 'Activate'}
@@ -400,7 +410,7 @@ function Services() {
         <div>
           <h2>Supporting Agricultural Services</h2>
           <p>
-            Additional services available through the Ricoz processing model.
+            Additional services available through the HarvestIQ processing model.
           </p>
         </div>
 

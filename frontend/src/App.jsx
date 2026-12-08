@@ -59,9 +59,9 @@ const navigation = [
 
 function getSavedProfile() {
   const defaults = {
-    company: 'Ricoz Innovations',
+    company: 'HarvestIQ',
     admin: 'Administrator',
-    email: 'admin@ricozinnovations.com',
+    email: 'admin@harvestiq.com',
   }
 
   try {
@@ -244,7 +244,7 @@ function App() {
     <header className="topbar">
       <div>
         <h2>{pageTitles[activePage] || 'Dashboard'}</h2>
-        <p>{profile.company || 'Ricoz Innovations'} · Management Portal</p>
+        <p>{profile.company || 'HarvestIQ'} · Management Portal</p>
       </div>
 
       <div className="topbar-right">
@@ -277,8 +277,8 @@ function App() {
         <div className="brand">
           <span className="brand-icon">🌱</span>
           <div>
-            <h2>RICOZ</h2>
-            <p>INNOVATIONS</p>
+            <h2>HarvestIQ</h2>
+            <p>SMART AGRICULTURE</p>
           </div>
         </div>
 
@@ -390,7 +390,7 @@ function App() {
 
               <div className="oil-feature-content">
                 <span className="oil-eyebrow">
-                  RICOZ CORE TECHNOLOGY
+                  HARVESTIQ CORE TECHNOLOGY
                 </span>
 
                 <h2>From Farm to Fresh Oil 🌿</h2>
@@ -737,7 +737,7 @@ function App() {
               <div className="section-heading">
                 <div>
                   <h2>Quick Access 🚀</h2>
-                  <p>Explore Ricoz business tools</p>
+                  <p>Explore HarvestIQ business tools</p>
                 </div>
               </div>
 
@@ -750,7 +750,7 @@ function App() {
                 >
                   <span className="stat-icon">💼</span>
                   <h3>Investor Overview</h3>
-                  <p>Explore the Ricoz business model</p>
+                  <p>Explore the HarvestIQ business model</p>
                 </button>
 
                 <button
@@ -788,7 +788,7 @@ function App() {
             </section>
 
             <footer>
-              © {new Date().getFullYear()} {profile.company || 'Ricoz Innovations'}. All rights reserved.
+              © {new Date().getFullYear()} {profile.company || 'HarvestIQ'}. All rights reserved.
             </footer>
 
           </>

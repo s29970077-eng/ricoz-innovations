@@ -1,0 +1,568 @@
+
+.units-page {
+  padding: 28px;
+  color: #243d30;
+  animation: unitsFadeIn 0.5s ease;
+}
+
+@keyframes unitsFadeIn {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.units-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 25px;
+}
+
+.units-eyebrow {
+  color: #a47b25;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.5px;
+}
+
+.units-header h1 {
+  margin: 8px 0;
+  color: #17452e;
+  font-size: 28px;
+  font-weight: 800;
+}
+
+.units-header p {
+  margin: 0;
+  color: #7b8a80;
+  font-size: 14px;
+}
+
+.add-unit-btn {
+  border: 0;
+  border-radius: 9px;
+  padding: 12px 19px;
+  background: linear-gradient(135deg, #17633d, #298650);
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 5px 14px #17633d20;
+  transition: 0.25s;
+}
+
+.add-unit-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 18px #17633d30;
+}
+
+.units-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+
+.unit-stat-card {
+  padding: 19px;
+  background: white;
+  border: 1px solid #e6eee8;
+  border-radius: 13px;
+  box-shadow: 0 4px 14px #1d412b08;
+  transition: 0.25s;
+}
+
+.unit-stat-card:hover {
+  transform: translateY(-3px);
+  border-color: #b8d8c1;
+}
+
+.unit-stat-card span {
+  color: #687c6e;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.unit-stat-card h2 {
+  margin: 12px 0 5px;
+  color: #17633d;
+  font-size: 29px;
+}
+
+.unit-stat-card small {
+  color: #94a096;
+  font-size: 11px;
+}
+
+.oil-fleet-banner {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 23px;
+  margin-bottom: 22px;
+  border: 1px solid #e5e5c9;
+  border-radius: 15px;
+  background: linear-gradient(110deg, #edf7e9, #fff9e9);
+}
+
+.oil-fleet-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 62px;
+  height: 62px;
+  border-radius: 15px;
+  background: white;
+  font-size: 30px;
+}
+
+.oil-fleet-banner > div:nth-child(2) {
+  flex: 1;
+}
+
+.oil-fleet-banner span {
+  color: #a47b25;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.oil-fleet-banner h2 {
+  margin: 7px 0;
+  color: #205c38;
+  font-size: 19px;
+}
+
+.oil-fleet-banner p {
+  margin: 0;
+  color: #718073;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.oil-fleet-count {
+  min-width: 105px;
+  padding: 12px;
+  text-align: center;
+  border-left: 1px solid #dce5cf;
+}
+
+.oil-fleet-count strong {
+  display: block;
+  color: #17633d;
+  font-size: 27px;
+}
+
+.oil-fleet-count span {
+  display: block;
+  margin-top: 4px;
+  color: #718073;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+
+.unit-status-overview,
+.unit-form-card,
+.unit-table-card {
+  padding: 23px;
+  margin-bottom: 23px;
+  background: white;
+  border: 1px solid #e6eee8;
+  border-radius: 15px;
+  box-shadow: 0 4px 16px #1d412b08;
+}
+
+.unit-status-overview h2,
+.unit-table-heading h2 {
+  margin: 0 0 7px;
+  color: #204b32;
+  font-size: 19px;
+}
+
+.unit-status-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 15px;
+  margin-top: 20px;
+}
+
+.unit-status-grid > div {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 15px;
+  border-radius: 10px;
+  background: #f7faf7;
+}
+
+.unit-status-grid strong {
+  color: #28543a;
+  font-size: 20px;
+}
+
+.unit-status-grid small {
+  color: #7b8a80;
+  font-size: 11px;
+}
+
+.status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.available-dot { background: #28a45b; }
+.route-dot { background: #d49a27; }
+.processing-dot { background: #3888cf; }
+.maintenance-dot { background: #d65a4a; }
+
+.unit-form-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+
+.unit-form-heading span {
+  color: #a47b25;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.3px;
+}
+
+.unit-form-heading h2 {
+  margin: 7px 0 0;
+  color: #204b32;
+  font-size: 21px;
+}
+
+.unit-form-heading button {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 8px;
+  background: #f0f5f1;
+  color: #53675a;
+  cursor: pointer;
+}
+
+.unit-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 19px;
+}
+
+.unit-form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: #415849;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.unit-form-grid input,
+.unit-form-grid select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px 13px;
+  border: 1px solid #dce6de;
+  border-radius: 9px;
+  outline: none;
+  background: #fbfdfb;
+  color: #294333;
+  font-size: 13px;
+}
+
+.unit-form-grid input:focus,
+.unit-form-grid select:focus {
+  border-color: #39915b;
+  box-shadow: 0 0 0 3px #39915b19;
+}
+
+.unit-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+.unit-form-actions button {
+  padding: 11px 19px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.unit-cancel-btn {
+  border: 1px solid #dce6de;
+  background: white;
+  color: #56695d;
+}
+
+.unit-table-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 18px;
+  margin-bottom: 20px;
+}
+
+.unit-table-heading p {
+  margin: 0;
+  color: #87958b;
+  font-size: 13px;
+}
+
+.unit-search {
+  width: 270px;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid #dce6de;
+  border-radius: 9px;
+  outline: none;
+  background: #fbfdfb;
+  font-size: 13px;
+}
+
+.unit-search:focus {
+  border-color: #39915b;
+  box-shadow: 0 0 0 3px #39915b19;
+}
+
+.unit-table-wrap {
+  overflow-x: auto;
+  border: 1px solid #edf1ed;
+  border-radius: 10px;
+}
+
+.unit-table-wrap table {
+  width: 100%;
+  min-width: 1050px;
+  border-collapse: collapse;
+}
+
+.unit-table-wrap th,
+.unit-table-wrap td {
+  padding: 14px 13px;
+  text-align: left;
+  border-bottom: 1px solid #edf1ed;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.unit-table-wrap th {
+  background: #f0f6f0;
+  color: #45624e;
+  font-weight: 800;
+}
+
+.unit-table-wrap td {
+  color: #53665a;
+}
+
+.unit-table-wrap tbody tr:hover {
+  background: #f8fbf8;
+}
+
+.unit-table-wrap tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.unit-status-select {
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.status-available {
+  background: #e5f6e9;
+  color: #237743;
+}
+
+.status-route {
+  background: #fff4dc;
+  color: #a66b13;
+}
+
+.status-processing {
+  background: #e7f1ff;
+  color: #2868a7;
+}
+
+.status-maintenance {
+  background: #ffebea;
+  color: #b7443b;
+}
+
+.unit-delete-btn {
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: #fff0ed;
+  color: #c14c3e;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.unit-delete-btn:hover {
+  background: #ffe1dc;
+}
+
+.unit-empty {
+  padding: 30px !important;
+  text-align: center !important;
+  color: #91a095 !important;
+}
+
+.unit-demo-note {
+  margin-top: 8px;
+  color: #8b978e;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+@media (max-width: 1100px) {
+  .units-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 750px) {
+  .units-page { padding: 16px; }
+
+  .units-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .units-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .unit-status-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+
+  .unit-table-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .unit-search { width: 100%; }
+
+  .oil-fleet-banner {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .oil-fleet-count {
+    border-left: 0;
+    border-top: 1px solid #dce5cf;
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .units-summary,
+  .unit-form-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.unit-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 20px 0 10px;
+}
+
+.unit-filters select {
+  padding: 10px 13px;
+  border: 1px solid #dce8df;
+  border-radius: 7px;
+  background: #fff;
+  color: #345343;
+  outline: none;
+}
+
+.unit-clear-filters {
+  padding: 10px 14px;
+  border: none;
+  border-radius: 7px;
+  background: #e6f4e9;
+  color: #1d7046;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.unit-clear-filters:hover {
+  background: #ccebd5;
+}
+
+.unit-filter-result {
+  margin: 10px 0;
+  color: #718078;
+  font-size: 13px;
+}
+
+.unit-row-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.unit-utilization {
+  margin-top: 22px;
+}
+
+.unit-utilization-heading {
+  display: flex;
+  justify-content: space-between;
+  margin-bottom: 9px;
+  color: #345343;
+}
+
+.unit-utilization-track {
+  width: 100%;
+  height: 9px;
+  overflow: hidden;
+  border-radius: 20px;
+  background: #e6eee8;
+}
+
+.unit-utilization-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #1d7046;
+  transition: width 0.3s ease;
+}
+
+.unit-utilization small {
+  display: block;
+  margin-top: 8px;
+  color: #718078;
+}
+
+@media (max-width: 768px) {
+  .unit-filters {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .unit-filters > * {
+    width: 100%;
+  }
+
+  .unit-row-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}

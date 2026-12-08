@@ -4,12 +4,25 @@ import { useApp } from './context/AppContext'
 import './MobileUnits.css'
 
 function MobileUnits() {
-  const { units, setUnits, services, bookings } = useApp()
+  const {
+    units = [],
+    setUnits,
+    services = [],
+    bookings = []
+  } = useApp()
 
-  const activeServices = services.filter(s => s.status === 'Active')
+  const safeUnits = Array.isArray(units) ? units : []
+  const safeServices = Array.isArray(services) ? services : []
+  const safeBookings = Array.isArray(bookings) ? bookings : []
+
+  const activeServices = safeServices.filter(
+    service => service.status === 'Active'
+  )
 
   const defaultService =
-    activeServices.find(s => s.name?.toLowerCase().includes('oil'))?.name ||
+    activeServices.find(service =>
+      service.name?.toLowerCase().includes('oil')
+    )?.name ||
     activeServices[0]?.name ||
     'Cold Press Oil Extraction'
 
@@ -30,18 +43,35 @@ function MobileUnits() {
   const [serviceFilter, setServiceFilter] = useState('All')
   const [sortOrder, setSortOrder] = useState('vehicle')
 
-  const availableCount = units.filter(u => u.status === 'Available').length
-  const routeCount = units.filter(u => u.status === 'On Route').length
-  const processingCount = units.filter(u => u.status === 'Processing').length
-  const maintenanceCount = units.filter(u => u.status === 'Under Maintenance').length
-
-  const oilUnits = units.filter(u =>
-    (u.service || '').toLowerCase().includes('oil') ||
-    (u.service || '').toLowerCase().includes('cold press')
+  const availableCount = safeUnits.filter(
+    unit => unit.status === 'Available'
   ).length
 
-  const utilization = units.length
-    ? Math.round(((routeCount + processingCount) / units.length) * 100)
+  const routeCount = safeUnits.filter(
+    unit => unit.status === 'On Route'
+  ).length
+
+  const processingCount = safeUnits.filter(
+    unit => unit.status === 'Processing'
+  ).length
+
+  const maintenanceCount = safeUnits.filter(
+    unit => unit.status === 'Under Maintenance'
+  ).length
+
+  const oilUnits = safeUnits.filter(unit => {
+    const service = (unit.service || '').toLowerCase()
+
+    return (
+      service.includes('oil') ||
+      service.includes('cold press')
+    )
+  }).length
+
+  const utilization = safeUnits.length
+    ? Math.round(
+        ((routeCount + processingCount) / safeUnits.length) * 100
+      )
     : 0
 
   const closeForm = () => {
@@ -50,8 +80,8 @@ function MobileUnits() {
     setForm(emptyForm)
   }
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  const handleSubmit = event => {
+    event.preventDefault()
 
     const vehicleNumber = form.vehicleNumber.trim().toUpperCase()
     const driver = form.driver.trim()
@@ -64,14 +94,18 @@ function MobileUnits() {
 
     const normalizedVehicle = vehicleNumber.replace(/[\s-]/g, '')
 
-    const duplicateVehicle = units.some(unit => {
-      const existingVehicle = (unit.vehicleNumber || unit.vehicle || '')
+    const duplicateVehicle = safeUnits.some(unit => {
+      const existingVehicle = (
+        unit.vehicleNumber || unit.vehicle || ''
+      )
         .trim()
         .toUpperCase()
         .replace(/[\s-]/g, '')
 
-      return existingVehicle === normalizedVehicle &&
+      return (
+        existingVehicle === normalizedVehicle &&
         unit.id !== editingId
+      )
     })
 
     if (duplicateVehicle) {
@@ -88,8 +122,8 @@ function MobileUnits() {
     }
 
     if (editingId) {
-      setUnits(prev =>
-        prev.map(unit =>
+      setUnits(previous =>
+        previous.map(unit =>
           unit.id === editingId
             ? { ...unit, ...cleanedForm }
             : unit
@@ -102,13 +136,13 @@ function MobileUnits() {
         createdAt: new Date().toISOString()
       }
 
-      setUnits(prev => [...prev, newUnit])
+      setUnits(previous => [...previous, newUnit])
     }
 
     closeForm()
   }
 
-  const editUnit = (unit) => {
+  const editUnit = unit => {
     setEditingId(unit.id)
 
     setForm({
@@ -124,8 +158,8 @@ function MobileUnits() {
   }
 
   const updateStatus = (id, status) => {
-    setUnits(prev =>
-      prev.map(unit =>
+    setUnits(previous =>
+      previous.map(unit =>
         unit.id === id
           ? { ...unit, status, updatedAt: new Date().toISOString() }
           : unit
@@ -133,8 +167,8 @@ function MobileUnits() {
     )
   }
 
-  const deleteUnit = (id) => {
-    const linkedBookings = bookings.filter(
+  const deleteUnit = id => {
+    const linkedBookings = safeBookings.filter(
       booking => booking.assignedUnit === id
     )
 
@@ -143,12 +177,14 @@ function MobileUnits() {
       : 'Are you sure you want to delete this mobile unit?'
 
     if (window.confirm(message)) {
-      setUnits(prev => prev.filter(unit => unit.id !== id))
+      setUnits(previous =>
+        previous.filter(unit => unit.id !== id)
+      )
     }
   }
 
   const filteredUnits = useMemo(() => {
-    const results = units.filter(unit => {
+    const results = safeUnits.filter(unit => {
       const searchText = [
         unit.id,
         unit.vehicleNumber,
@@ -158,9 +194,14 @@ function MobileUnits() {
         unit.village,
         unit.service,
         unit.status
-      ].join(' ').toLowerCase()
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
 
-      const matchesSearch = searchText.includes(search.toLowerCase())
+      const matchesSearch = searchText.includes(
+        search.trim().toLowerCase()
+      )
 
       const matchesStatus =
         statusFilter === 'All' || unit.status === statusFilter
@@ -173,8 +214,9 @@ function MobileUnits() {
 
     return [...results].sort((a, b) => {
       if (sortOrder === 'vehicle') {
-        return (a.vehicleNumber || a.vehicle || '')
-          .localeCompare(b.vehicleNumber || b.vehicle || '')
+        return (a.vehicleNumber || a.vehicle || '').localeCompare(
+          b.vehicleNumber || b.vehicle || ''
+        )
       }
 
       if (sortOrder === 'driver') {
@@ -182,13 +224,14 @@ function MobileUnits() {
       }
 
       if (sortOrder === 'location') {
-        return (a.location || a.village || '')
-          .localeCompare(b.location || b.village || '')
+        return (a.location || a.village || '').localeCompare(
+          b.location || b.village || ''
+        )
       }
 
       return 0
     })
-  }, [units, search, statusFilter, serviceFilter, sortOrder])
+  }, [safeUnits, search, statusFilter, serviceFilter, sortOrder])
 
   const clearFilters = () => {
     setSearch('')
@@ -202,9 +245,13 @@ function MobileUnits() {
 
       <div className="units-header">
         <div>
-          <span className="units-eyebrow">RICOZ INNOVATIONS • FLEET OPERATIONS</span>
+          <span className="units-eyebrow">
+            HARVESTIQ • FLEET OPERATIONS
+          </span>
           <h1>Mobile Processing Fleet 🚛</h1>
-          <p>Manage and monitor mobile agricultural processing units across villages.</p>
+          <p>
+            Manage and monitor mobile agricultural processing units across villages.
+          </p>
         </div>
 
         <button
@@ -228,7 +275,7 @@ function MobileUnits() {
 
         <div className="unit-stat-card">
           <span>🚛 Total Units</span>
-          <h2>{units.length}</h2>
+          <h2>{safeUnits.length}</h2>
           <small>Registered fleet</small>
         </div>
 
@@ -262,7 +309,7 @@ function MobileUnits() {
         <div className="oil-fleet-icon">🌻</div>
 
         <div>
-          <span>CORE PROCESSING SERVICE</span>
+          <span>HARVESTIQ CORE PROCESSING SERVICE</span>
           <h2>Mobile Cold-Press Oil Extraction</h2>
           <p>
             Bring oilseed processing closer to farming communities.
@@ -348,10 +395,10 @@ function MobileUnits() {
                   required
                   maxLength="20"
                   value={form.vehicleNumber}
-                  onChange={e =>
-                    setForm(prev => ({
-                      ...prev,
-                      vehicleNumber: e.target.value.toUpperCase()
+                  onChange={event =>
+                    setForm(previous => ({
+                      ...previous,
+                      vehicleNumber: event.target.value.toUpperCase()
                     }))
                   }
                   placeholder="KA01AB1234"
@@ -364,8 +411,11 @@ function MobileUnits() {
                   required
                   maxLength="100"
                   value={form.driver}
-                  onChange={e =>
-                    setForm(prev => ({ ...prev, driver: e.target.value }))
+                  onChange={event =>
+                    setForm(previous => ({
+                      ...previous,
+                      driver: event.target.value
+                    }))
                   }
                   placeholder="Enter operator name"
                 />
@@ -377,8 +427,11 @@ function MobileUnits() {
                   required
                   maxLength="100"
                   value={form.location}
-                  onChange={e =>
-                    setForm(prev => ({ ...prev, location: e.target.value }))
+                  onChange={event =>
+                    setForm(previous => ({
+                      ...previous,
+                      location: event.target.value
+                    }))
                   }
                   placeholder="Enter village or town"
                 />
@@ -389,8 +442,11 @@ function MobileUnits() {
                 <select
                   required
                   value={form.service}
-                  onChange={e =>
-                    setForm(prev => ({ ...prev, service: e.target.value }))
+                  onChange={event =>
+                    setForm(previous => ({
+                      ...previous,
+                      service: event.target.value
+                    }))
                   }
                 >
                   <option value="">Select service</option>
@@ -401,10 +457,11 @@ function MobileUnits() {
                     </option>
                   ))}
 
-                  {!activeServices.some(s => s.name === form.service) &&
-                    form.service && (
-                      <option value={form.service}>{form.service}</option>
-                    )}
+                  {!activeServices.some(
+                    service => service.name === form.service
+                  ) && form.service && (
+                    <option value={form.service}>{form.service}</option>
+                  )}
                 </select>
               </label>
 
@@ -412,8 +469,11 @@ function MobileUnits() {
                 Operational Status
                 <select
                   value={form.status}
-                  onChange={e =>
-                    setForm(prev => ({ ...prev, status: e.target.value }))
+                  onChange={event =>
+                    setForm(previous => ({
+                      ...previous,
+                      status: event.target.value
+                    }))
                   }
                 >
                   <option>Available</option>
@@ -450,7 +510,9 @@ function MobileUnits() {
         <div className="unit-table-heading">
           <div>
             <h2>Registered Mobile Units</h2>
-            <p>Manage vehicle details, village assignments and operational status.</p>
+            <p>
+              Manage vehicle details, village assignments and operational status.
+            </p>
           </div>
 
           <input
@@ -458,7 +520,7 @@ function MobileUnits() {
             className="unit-search"
             placeholder="🔍 Search vehicle, driver, village..."
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={event => setSearch(event.target.value)}
           />
         </div>
 
@@ -466,7 +528,7 @@ function MobileUnits() {
 
           <select
             value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value)}
+            onChange={event => setStatusFilter(event.target.value)}
           >
             <option value="All">All Statuses</option>
             <option>Available</option>
@@ -477,17 +539,22 @@ function MobileUnits() {
 
           <select
             value={serviceFilter}
-            onChange={e => setServiceFilter(e.target.value)}
+            onChange={event => setServiceFilter(event.target.value)}
           >
             <option value="All">All Services</option>
-            {[...new Set(units.map(u => u.service).filter(Boolean))].map(service => (
-              <option key={service} value={service}>{service}</option>
+
+            {[...new Set(
+              safeUnits.map(unit => unit.service).filter(Boolean)
+            )].map(service => (
+              <option key={service} value={service}>
+                {service}
+              </option>
             ))}
           </select>
 
           <select
             value={sortOrder}
-            onChange={e => setSortOrder(e.target.value)}
+            onChange={event => setSortOrder(event.target.value)}
           >
             <option value="vehicle">Sort by Vehicle</option>
             <option value="driver">Sort by Driver</option>
@@ -505,7 +572,7 @@ function MobileUnits() {
         </div>
 
         <p className="unit-filter-result">
-          Showing {filteredUnits.length} of {units.length} mobile units
+          Showing {filteredUnits.length} of {safeUnits.length} mobile units
         </p>
 
         <div className="unit-table-wrap">
@@ -545,7 +612,9 @@ function MobileUnits() {
                               : 'status-maintenance'
                       }`}
                       value={unit.status || 'Available'}
-                      onChange={e => updateStatus(unit.id, e.target.value)}
+                      onChange={event =>
+                        updateStatus(unit.id, event.target.value)
+                      }
                     >
                       <option>Available</option>
                       <option>On Route</option>
@@ -581,7 +650,7 @@ function MobileUnits() {
               {filteredUnits.length === 0 && (
                 <tr>
                   <td colSpan="7" className="unit-empty">
-                    {units.length
+                    {safeUnits.length
                       ? 'No matching mobile units found. Try changing your filters.'
                       : 'No mobile units registered yet. Add your first unit.'}
                   </td>

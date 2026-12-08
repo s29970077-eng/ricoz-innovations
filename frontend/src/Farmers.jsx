@@ -196,7 +196,7 @@ function Farmers() {
 
       <div className="farmers-header">
         <div>
-          <span className="farmer-eyebrow">RICOZ INNOVATIONS</span>
+          <span className="farmer-eyebrow">HARVESTIQ</span>
           <h1>Farmer Management 👨‍🌾</h1>
           <p>Connect farming communities with accessible mobile processing services.</p>
         </div>

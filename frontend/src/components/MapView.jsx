@@ -22,14 +22,19 @@ const villageCoordinates = {
   chamarajanagar: [11.9231, 76.9398]
 }
 
+const normalizeLocation = location => {
+  if (!location || typeof location !== 'string') return ''
+
+  return location
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z]/g, '')
+}
+
 const getCoordinates = location => {
-  if (!location) return null
+  const normalized = normalizeLocation(location)
 
-  const normalized = location.trim().toLowerCase()
-
-  if (villageCoordinates[normalized]) {
-    return villageCoordinates[normalized]
-  }
+  if (!normalized) return null
 
   const matchedLocation = Object.keys(villageCoordinates).find(key =>
     normalized.includes(key)
@@ -40,11 +45,17 @@ const getCoordinates = location => {
     : null
 }
 
+const normalizeStatus = status => {
+  return String(status || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '')
+}
+
 function MapView() {
   const {
     units = [],
     farmers = [],
-    bookings = [],
     processingJobs = []
   } = useApp()
 
@@ -114,13 +125,14 @@ function MapView() {
   }, [processingJobs])
 
   const getStatusColor = status => {
-    const normalized = status?.toLowerCase()
+    const normalized = normalizeStatus(status)
 
     if (normalized === 'available') return '#2D8051'
-    if (normalized === 'on route') return '#3985C5'
+    if (normalized === 'onroute') return '#3985C5'
     if (normalized === 'processing') return '#E9B949'
     if (normalized === 'completed') return '#2D8051'
     if (normalized === 'pending') return '#E9B949'
+    if (normalized === 'inprogress') return '#3985C5'
 
     return '#D96B6B'
   }
@@ -138,15 +150,15 @@ function MapView() {
     mappedUnits.length + mappedFarmers.length + mappedJobs.length
 
   const availableUnits = units.filter(
-    unit => unit.status?.toLowerCase() === 'available'
+    unit => normalizeStatus(unit.status) === 'available'
   ).length
 
   const onRouteUnits = units.filter(
-    unit => unit.status?.toLowerCase() === 'on route'
+    unit => normalizeStatus(unit.status) === 'onroute'
   ).length
 
   const activeJobs = processingJobs.filter(job =>
-    ['pending', 'in progress'].includes(job.status?.toLowerCase())
+    ['pending', 'inprogress'].includes(normalizeStatus(job.status))
   ).length
 
   const mappedLocations = [
@@ -167,7 +179,7 @@ function MapView() {
           </p>
         </div>
 
-        <span className="map-live-label">OPERATIONAL MAP</span>
+        <span className="map-live-label">HARVESTIQ | OPERATIONAL MAP</span>
       </div>
 
       <div className="map-summary">
@@ -253,9 +265,11 @@ function MapView() {
             >
               <Popup>
                 <div className="map-popup">
-                  <strong>🚛 {unit.vehicleNumber || unit.vehicle || 'Mobile Unit'}</strong>
+                  <strong>
+                    🚛 {unit.vehicleNumber || unit.vehicle || 'Mobile Unit'}
+                  </strong>
                   <p>Driver: {unit.driver || 'Not assigned'}</p>
-                  <p>Location: {unit.location || unit.village}</p>
+                  <p>Location: {unit.location || unit.village || 'Not specified'}</p>
                   <p>Service: {unit.service || 'Not specified'}</p>
                   <p>Status: {unit.status || 'Unknown'}</p>
                 </div>
@@ -277,9 +291,13 @@ function MapView() {
             >
               <Popup>
                 <div className="map-popup">
-                  <strong>👨‍🌾 {farmer.name || farmer.farmerName || 'Farmer'}</strong>
+                  <strong>
+                    👨‍🌾 {farmer.name || farmer.farmerName || 'Farmer'}
+                  </strong>
                   <p>Village: {farmer.mapLocation}</p>
-                  <p>Phone: {farmer.phone || farmer.mobile || 'Not available'}</p>
+                  <p>
+                    Phone: {farmer.phone || farmer.mobile || 'Not available'}
+                  </p>
                 </div>
               </Popup>
             </CircleMarker>
@@ -370,7 +388,9 @@ function MapView() {
 
             return (
               <div className="map-coverage-card" key={location}>
-                <span>📍 {location.charAt(0).toUpperCase() + location.slice(1)}</span>
+                <span>
+                  📍 {location.charAt(0).toUpperCase() + location.slice(1)}
+                </span>
                 <strong>{count}</strong>
                 <small>Mapped records</small>
               </div>
