@@ -1,0 +1,44 @@
+/* StaffManagement.css
+   Shared layout comes from Farmers.css (imported in StaffManagement.jsx).
+   This file only adds the staff-specific pieces. */
+
+.staff-badge {
+  display: inline-block;
+  padding: 4px 10px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.staff-badge.role {
+  background: #eaf3ff;
+  color: #386eaa;
+}
+
+.staff-badge.on {
+  background: #e6f5e9;
+  color: #27844b;
+}
+
+.staff-badge.off {
+  background: #fff0ef;
+  color: #bb4b4b;
+}
+
+.staff-message {
+  margin-top: 15px;
+  padding: 12px 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.staff-message.success {
+  background: #e6f4e9;
+  color: #1d7046;
+}
+
+.staff-message.error {
+  background: #fdeaea;
+  color: #bd3434;
+}
