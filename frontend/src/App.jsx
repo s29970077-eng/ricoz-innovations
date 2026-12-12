@@ -10,6 +10,7 @@ import Payments from './Payments'
 import Reports from './Reports'
 import Settings from './Settings'
 import StaffManagement from './StaffManagement'
+import ActivityLogs from './ActivityLogs'
 
 import InvestorOverview from './components/InvestorOverview'
 import MapView from './components/MapView'
@@ -32,6 +33,7 @@ const pageTitles = {
   investor: 'Investor Overview',
   settings: 'Settings',
   staff: 'Staff Management',
+  logs: 'Activity Logs',
 }
 
 const navigation = [
@@ -45,6 +47,7 @@ const navigation = [
       { id: 'units', name: 'Mobile Units', icon: '🚛' },
       { id: 'processing', name: 'Processing Management', icon: '🛢️' },
       { id: 'staff', name: 'Staff', icon: '👥' },
+      { id: 'logs', name: 'Activity Logs', icon: '📜' },
     ],
   },
   {
@@ -217,6 +220,8 @@ function App() {
         return <InvestorOverview />
       case 'staff':
         return <StaffManagement />
+      case 'logs':
+        return <ActivityLogs />
       case 'settings':
         return <Settings />
       default:
