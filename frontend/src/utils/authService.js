@@ -7,7 +7,7 @@ const STAFF_KEY = 'ricoz_staff'
 const LOG_KEY = 'ricoz_activity_logs'
 const MAX_LOGS = 500
 
-export const ROLES = ['Admin', 'Manager', 'Operator', 'Viewer']
+export const ROLES = ['Super Admin', 'Manager', 'Operator', 'Viewer']
 
 function read(key) {
   try {
@@ -87,7 +87,7 @@ function validate(data, staff, ignoreId = null) {
 }
 
 function isLastActiveAdmin(staff, id) {
-  const admins = staff.filter(m => m.role === 'Admin' && m.status === 'Active')
+  const admins = staff.filter(m => m.role === 'Super Admin' && m.status === 'Active')
   return admins.length === 1 && admins[0].id === id
 }
 
@@ -121,7 +121,7 @@ export function updateStaff(id, data) {
   const error = validate(data, staff, id)
   if (error) return { ok: false, error }
 
-  if (existing.role === 'Admin' && data.role !== 'Admin' && isLastActiveAdmin(staff, id)) {
+  if (existing.role === 'Super Admin' && data.role !== 'Super Admin' && isLastActiveAdmin(staff, id)) {
     return { ok: false, error: 'You cannot change the role of the last active Admin.' }
   }
 
