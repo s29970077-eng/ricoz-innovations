@@ -32,7 +32,7 @@ function StaffManagement() {
   }
 
   const activeCount = staff.filter(m => m.status === 'Active').length
-  const adminCount = staff.filter(m => m.role === 'Admin').length
+  const adminCount = staff.filter(m => m.role === 'Super Admin').length
 
   const filteredStaff = useMemo(() => {
     const q = search.trim().toLowerCase()
