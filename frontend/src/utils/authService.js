@@ -165,3 +165,63 @@ export function deleteStaff(id) {
   logActivity('Staff deleted', `${existing.name} (${id})`)
   return { ok: true }
 }
+
+// ---------- Roles and permissions (demo) ----------
+// Each module has four separate switches per role: view, add, edit, delete.
+
+const CURRENT_ROLE_KEY = 'ricoz_current_role'
+
+const FULL = { view: true, add: true, edit: true, delete: true }
+const VIEW = { view: true, add: false, edit: false, delete: false }
+const NONE = { view: false, add: false, edit: false, delete: false }
+
+const PERMISSIONS = {
+  'Super Admin': {
+    dashboard: FULL, farmers: FULL, bookings: FULL, services: FULL,
+    units: FULL, processing: FULL, payments: FULL, reports: FULL,
+    notifications: FULL, map: FULL, investor: FULL, settings: FULL,
+    staff: FULL, logs: FULL,
+  },
+  Manager: {
+    dashboard: VIEW, farmers: NONE, bookings: NONE, services: NONE,
+    units: NONE, processing: NONE,
+    payments: FULL, reports: FULL,
+    notifications: VIEW, map: VIEW, investor: VIEW,
+    settings: NONE, staff: NONE, logs: NONE,
+  },
+  Operator: {
+    dashboard: VIEW,
+    farmers: FULL, bookings: FULL, units: FULL, processing: FULL,
+    notifications: VIEW,
+    payments: NONE, reports: NONE, services: NONE, map: NONE,
+    investor: NONE, settings: NONE, staff: NONE, logs: NONE,
+  },
+  Viewer: {
+    dashboard: VIEW, farmers: VIEW, bookings: VIEW, services: VIEW,
+    units: VIEW, processing: VIEW, payments: VIEW, reports: VIEW,
+    notifications: VIEW, map: VIEW, investor: VIEW,
+    settings: NONE, staff: NONE, logs: NONE,
+  },
+}
+
+export function getCurrentRole() {
+  const saved = localStorage.getItem(CURRENT_ROLE_KEY)
+  return ROLES.includes(saved) ? saved : 'Super Admin'
+}
+
+// Returns true or false for one action on one module.
+// action: 'view' | 'add' | 'edit' | 'delete'
+export function can(role, moduleId, action = 'view') {
+  const rolePerms = PERMISSIONS[role] || {}
+  const modulePerms = rolePerms[moduleId] || NONE
+  return modulePerms[action] === true
+}
+
+// Kept so existing code keeps working.
+export function canAccessModule(role, moduleId) {
+  return can(role, moduleId, 'view')
+}
+
+export function canManageStaff(role) {
+  return can(role, 'staff', 'edit')
+    }
