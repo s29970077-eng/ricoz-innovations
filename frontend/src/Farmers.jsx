@@ -1,9 +1,11 @@
 
 import { useMemo, useState } from 'react'
 import { useApp } from './context/AppContext'
+import { can, getCurrentRole } from './utils/authService'
 import './Farmers.css'
 
 function Farmers() {
+  const role = getCurrentRole()
   const { farmers, setFarmers } = useApp()
 
   const emptyForm = {
