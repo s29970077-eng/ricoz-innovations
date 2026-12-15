@@ -1,9 +1,12 @@
 
 import { useMemo, useState } from 'react'
 import { useApp } from './context/AppContext'
+import { can, getCurrentRole } from './utils/authService'
 import './Bookings.css'
 
 function Bookings() {
+  const role = getCurrentRole()
+  
   const {
     bookings,
     setBookings,
@@ -246,7 +249,9 @@ function Bookings() {
           }}
         >
           + Create Booking
+       {can(role, 'bookings', 'add') && (
         </button>
+          )}
       </div>
 
       <div className="booking-summary">
@@ -564,6 +569,7 @@ function Bookings() {
                         <select
                           className={`booking-status-select ${(b.status || 'pending').toLowerCase().replaceAll(' ', '-')}`}
                           value={b.status || 'Pending'}
+                          disabled={!can(role, 'bookings', 'edit')}
                           onChange={e => updateStatus(bookingId, e.target.value)}
                         >
                           <option>Pending</option>
@@ -576,6 +582,7 @@ function Bookings() {
 
                       <td>
                         <div className="booking-row-actions">
+                         {can(role, 'bookings', 'edit') && (
                           <button
                             type="button"
                             className="booking-edit-button"
@@ -583,7 +590,9 @@ function Bookings() {
                           >
                             Edit
                           </button>
+                      )}
 
+                         {can(role, 'bookings', 'delete') && (
                           <button
                             type="button"
                             className="booking-delete-button"
@@ -591,6 +600,7 @@ function Bookings() {
                           >
                             Delete
                           </button>
+                      )}
                         </div>
                       </td>
                     </tr>
