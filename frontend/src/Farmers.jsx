@@ -483,24 +483,26 @@ function Farmers() {
                     <td>{farmer.crop || '—'}</td>
                     <td>{farmer.estimatedQuantity || '—'}</td>
 
-                    <td>
+                  <td>
                       <div className="farmer-actions">
+                        {can(role, 'farmers', 'edit') && (
+                          <button
+                            type="button"
+                            onClick={() => handleEdit(farmer)}
+                          >
+                            ✏️ Edit
+                          </button>
+                        )}
 
-                        <button
-                          type="button"
-                          onClick={() => handleEdit(farmer)}
-                        >
-                          ✏️ Edit
-                        </button>
-
-                        <button
-                          type="button"
-                          className="delete-btn"
-                          onClick={() => handleDelete(farmer.id)}
-                        >
-                          Delete
-                        </button>
-
+                        {can(role, 'farmers', 'delete') && (
+                          <button
+                            type="button"
+                            className="delete-btn"
+                            onClick={() => handleDelete(farmer.id)}
+                          >
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>
