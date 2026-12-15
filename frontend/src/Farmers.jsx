@@ -202,7 +202,7 @@ function Farmers() {
           <h1>Farmer Management 👨‍🌾</h1>
           <p>Connect farming communities with accessible mobile processing services.</p>
         </div>
-
+{can(role, 'farmers', 'add') && (
         <button
           type="button"
           className="add-farmer-btn"
@@ -218,6 +218,7 @@ function Farmers() {
         >
           + Register Farmer
         </button>
+        )}
       </div>
 
       <div className="farmer-summary">
