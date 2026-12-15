@@ -236,6 +236,7 @@ function Bookings() {
           <p>Manage village-level agricultural and cold-press oil processing requests.</p>
         </div>
 
+        {can(role, 'bookings', 'add') && (
         <button
           type="button"
           onClick={() => {
@@ -249,8 +250,7 @@ function Bookings() {
           }}
         >
           + Create Booking
-       {can(role, 'bookings', 'add') && (
-        </button>
+       </button>
           )}
       </div>
 
