@@ -1,9 +1,11 @@
 
 import { useMemo, useState } from 'react'
 import { useApp } from './context/AppContext'
+import { can, getCurrentRole } from './utils/authService'
 import './MobileUnits.css'
 
 function MobileUnits() {
+  const role = getCurrentRole()
   const {
     units = [],
     setUnits,
@@ -254,6 +256,7 @@ function MobileUnits() {
           </p>
         </div>
 
+        {can(role, 'units', 'add') && (
         <button
           type="button"
           className="add-unit-btn"
@@ -269,6 +272,7 @@ function MobileUnits() {
         >
           + Add Mobile Unit
         </button>
+      )}
       </div>
 
       <div className="units-summary">
@@ -612,6 +616,7 @@ function MobileUnits() {
                               : 'status-maintenance'
                       }`}
                       value={unit.status || 'Available'}
+                      disabled={!can(role, 'units', 'edit')}
                       onChange={event =>
                         updateStatus(unit.id, event.target.value)
                       }
@@ -626,6 +631,7 @@ function MobileUnits() {
                   <td>
                     <div className="unit-row-actions">
 
+                    {can(role, 'units', 'edit') && (
                       <button
                         type="button"
                         className="unit-edit-btn"
@@ -633,7 +639,9 @@ function MobileUnits() {
                       >
                         Edit
                       </button>
+                        )}
 
+                     {can(role, 'units', 'delete') && (
                       <button
                         type="button"
                         className="unit-delete-btn"
@@ -641,6 +649,7 @@ function MobileUnits() {
                       >
                         Delete
                       </button>
+                    )}
 
                     </div>
                   </td>
