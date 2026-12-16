@@ -1305,3 +1305,22 @@ button:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+.backend-status {
+  margin: 12px 0;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #f3f7f2;
+  font-size: 13px;
+}
+
+.backend-status p {
+  margin: 0;
+}
+
+.backend-status-success {
+  color: #187443;
+}
+
+.backend-status-error {
+  color: #b42318;
+}

@@ -1,23 +1,37 @@
 
-import { useState } from 'react'
-import { useApp } from './context/AppContext'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import * as XLSX from 'xlsx'
 import './Payments.css'
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+
+const getToken = () =>
+  localStorage.getItem('harvestiq_admin_token') ||
+  localStorage.getItem('harvestiq_staff_token') ||
+  ''
+
+const getRecords = (data, key) => {
+  if (Array.isArray(data)) return data
+  if (Array.isArray(data?.[key])) return data[key]
+  if (Array.isArray(data?.data)) return data.data
+  if (Array.isArray(data?.data?.[key])) return data.data[key]
+  return []
+}
+
 function Payments() {
-  const {
-    payments = [],
-    setPayments,
-    bookings = [],
-    farmers = []
-  } = useApp()
+  const [payments, setPayments] = useState([])
+  const [bookings, setBookings] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
+  const [message, setMessage] = useState('')
 
   const emptyForm = {
     farmer: '',
     booking: '',
     amount: '',
     method: 'UPI',
-    status: 'Pending'
+    status: 'Pending',
   }
 
   const [form, setForm] = useState(emptyForm)
@@ -28,33 +42,110 @@ function Payments() {
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
 
+  const apiRequest = useCallback(async (path, options = {}) => {
+    const token = getToken()
+
+    if (!token) {
+      throw new Error('Please log in to the Admin or Staff Portal again.')
+    }
+
+    const response = await fetch(`${API_URL}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...options.headers,
+      },
+    })
+
+    const data = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      throw new Error(data.message || data.error || 'Request failed.')
+    }
+
+    return data
+  }, [])
+
+  const loadPayments = useCallback(async () => {
+    const data = await apiRequest('/api/payments')
+    const records = getRecords(data, 'payments')
+
+    setPayments(records.map(payment => ({
+      ...payment,
+      id: payment._id || payment.id,
+      bookingId:
+        typeof payment.booking === 'object'
+          ? payment.booking?._id || ''
+          : payment.booking || '',
+      bookingDisplay:
+        typeof payment.booking === 'object'
+          ? payment.booking?.bookingId || payment.booking?._id || ''
+          : payment.booking || '',
+      method: payment.paymentMethod || 'UPI',
+      createdAt: payment.createdAt || payment.paymentDate,
+    })))
+  }, [apiRequest])
+
+  const loadBookings = useCallback(async () => {
+    const data = await apiRequest('/api/bookings')
+    const records = getRecords(data, 'bookings')
+
+    setBookings(records)
+  }, [apiRequest])
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setError('')
+    setMessage('')
+
+    const results = await Promise.allSettled([
+      loadPayments(),
+      loadBookings(),
+    ])
+
+    const failures = results
+      .filter(result => result.status === 'rejected')
+      .map(result => result.reason?.message || 'Unable to load records.')
+
+    if (failures.length) {
+      setError(failures.join(' | '))
+    }
+
+    setLoading(false)
+  }, [loadPayments, loadBookings])
+
+  useEffect(() => {
+    loadData()
+  }, [loadData])
+
   const formatCurrency = amount =>
     `₹${Number(amount || 0).toLocaleString('en-IN', {
-      maximumFractionDigits: 2
+      maximumFractionDigits: 2,
     })}`
 
   const totalCollected = payments
-    .filter(p => p.status === 'Completed')
-    .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+    .filter(payment => payment.status === 'Completed')
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
 
   const pendingAmount = payments
-    .filter(p => p.status === 'Pending')
-    .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+    .filter(payment => payment.status === 'Pending')
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
 
   const failedAmount = payments
-    .filter(p => p.status === 'Failed')
-    .reduce((sum, p) => sum + Number(p.amount || 0), 0)
+    .filter(payment => payment.status === 'Failed')
+    .reduce((sum, payment) => sum + Number(payment.amount || 0), 0)
 
   const completedCount = payments.filter(
-    p => p.status === 'Completed'
+    payment => payment.status === 'Completed'
   ).length
 
   const pendingCount = payments.filter(
-    p => p.status === 'Pending'
+    payment => payment.status === 'Pending'
   ).length
 
   const failedCount = payments.filter(
-    p => p.status === 'Failed'
+    payment => payment.status === 'Failed'
   ).length
 
   const collectionRate = payments.length
@@ -62,25 +153,14 @@ function Payments() {
     : 0
 
   const handleBookingChange = bookingId => {
-    const selectedBooking = bookings.find(
-      booking =>
-        (booking.id || booking.bookingId) === bookingId
+    const selected = bookings.find(
+      booking => (booking._id || booking.id) === bookingId
     )
 
-    const linkedFarmer = farmers.find(
-      farmer => farmer.id === selectedBooking?.farmerId
-    )
-
-    setForm(prev => ({
-      ...prev,
+    setForm(previous => ({
+      ...previous,
       booking: bookingId,
-      farmer: selectedBooking
-        ? selectedBooking.farmer ||
-          selectedBooking.farmerName ||
-          linkedFarmer?.name ||
-          linkedFarmer?.farmerName ||
-          ''
-        : ''
+      farmer: selected?.farmer || selected?.farmerName || '',
     }))
   }
 
@@ -91,195 +171,176 @@ function Payments() {
   }
 
   const handleEdit = payment => {
+    const bookingId =
+      typeof payment.booking === 'object'
+        ? payment.booking?._id || ''
+        : payment.booking || payment.bookingId || ''
+
+    const selectedBooking = bookings.find(
+      booking => (booking._id || booking.id) === bookingId
+    )
+
     setForm({
-      farmer: payment.farmer || '',
-      booking: payment.booking || payment.bookingId || '',
+      farmer:
+        payment.farmer ||
+        selectedBooking?.farmer ||
+        selectedBooking?.farmerName ||
+        '',
+      booking: bookingId,
       amount: payment.amount ?? '',
-      method: payment.method || 'UPI',
-      status: payment.status || 'Pending'
+      method: payment.paymentMethod || payment.method || 'UPI',
+      status: payment.status || 'Pending',
     })
 
     setEditingId(payment.id)
     setShowForm(true)
 
-    window.scrollTo({
-      top: 0,
-      behavior: 'smooth'
-    })
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleSubmit = e => {
-    e.preventDefault()
+  const handleSubmit = async event => {
+    event.preventDefault()
+    setSaving(true)
+    setError('')
+    setMessage('')
 
-    const selectedBooking = bookings.find(
-      booking =>
-        (booking.id || booking.bookingId) === form.booking
-    )
+    try {
+      const amount = Number(form.amount)
 
-    if (!selectedBooking) {
-      window.alert('Please select a valid booking.')
-      return
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new Error('Enter a valid payment amount.')
+      }
+
+      if (!form.booking) {
+        throw new Error('Please select a booking.')
+      }
+
+      const payload = {
+        booking: form.booking,
+        farmer: form.farmer,
+        amount,
+        paymentMethod: form.method,
+        status: form.status,
+      }
+
+      if (editingId) {
+        await apiRequest(`/api/payments/${editingId}`, {
+          method: 'PUT',
+          body: JSON.stringify(payload),
+        })
+
+        setMessage('Payment updated successfully.')
+      } else {
+        await apiRequest('/api/payments', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        })
+
+        setMessage('Payment recorded successfully.')
+      }
+
+      resetForm()
+      await loadPayments()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
     }
+  }
 
-    const linkedFarmer = farmers.find(
-      farmer => farmer.id === selectedBooking.farmerId
-    )
+  const updateStatus = async (id, status) => {
+    setError('')
+    setMessage('')
 
-    const bookingFarmer =
-      selectedBooking.farmer ||
-      selectedBooking.farmerName ||
-      linkedFarmer?.name ||
-      linkedFarmer?.farmerName ||
-      ''
+    try {
+      await apiRequest(`/api/payments/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      })
 
-    if (
-      bookingFarmer &&
-      bookingFarmer.trim().toLowerCase() !==
-        form.farmer.trim().toLowerCase()
-    ) {
-      window.alert('The selected farmer does not match this booking.')
-      return
+      setMessage('Payment status updated.')
+      await loadPayments()
+    } catch (err) {
+      setError(err.message)
     }
+  }
 
-    const amount = Number(form.amount)
+  const deletePayment = async id => {
+    if (!window.confirm('Delete this payment record?')) return
 
-    if (!Number.isFinite(amount) || amount <= 0) {
-      window.alert('Please enter a valid payment amount.')
-      return
+    setError('')
+    setMessage('')
+
+    try {
+      await apiRequest(`/api/payments/${id}`, {
+        method: 'DELETE',
+      })
+
+      setMessage('Payment deleted successfully.')
+      await loadPayments()
+    } catch (err) {
+      setError(err.message)
     }
+  }
 
-    const duplicatePayment = payments.find(payment => {
-      const paymentBooking = payment.booking || payment.bookingId
+  const filteredPayments = useMemo(() => {
+    return payments.filter(payment => {
+      const searchText = [
+        payment.paymentId,
+        payment.farmer,
+        payment.bookingDisplay,
+        payment.bookingId,
+        payment.method,
+        payment.status,
+        payment.transactionId,
+      ].join(' ').toLowerCase()
+
+      const matchesSearch = searchText.includes(search.toLowerCase())
+
+      const matchesStatus =
+        statusFilter === 'All' || payment.status === statusFilter
+
+      const paymentDate = payment.createdAt
+        ? new Date(payment.createdAt)
+        : null
+
+      const validDate =
+        paymentDate && !Number.isNaN(paymentDate.getTime())
+
+      const matchesFromDate =
+        !fromDate ||
+        (validDate && paymentDate >= new Date(`${fromDate}T00:00:00`))
+
+      const matchesToDate =
+        !toDate ||
+        (validDate && paymentDate <= new Date(`${toDate}T23:59:59.999`))
 
       return (
-        paymentBooking === form.booking &&
-        payment.id !== editingId &&
-        payment.status !== 'Failed'
+        matchesSearch &&
+        matchesStatus &&
+        matchesFromDate &&
+        matchesToDate
       )
     })
-
-    if (duplicatePayment) {
-      window.alert(
-        'A non-failed payment record already exists for this booking.'
-      )
-      return
-    }
-
-    const now = new Date().toISOString()
-
-    if (editingId) {
-      setPayments(prev =>
-        prev.map(payment =>
-          payment.id === editingId
-            ? {
-                ...payment,
-                ...form,
-                bookingId: form.booking,
-                amount,
-                updatedAt: now
-              }
-            : payment
-        )
-      )
-    } else {
-      setPayments(prev => [
-        ...prev,
-        {
-          ...form,
-          id: `PAY${Date.now().toString().slice(-6)}`,
-          bookingId: form.booking,
-          amount,
-          createdAt: now
-        }
-      ])
-    }
-
-    resetForm()
-  }
-
-  const updateStatus = (id, status) => {
-    setPayments(prev =>
-      prev.map(payment =>
-        payment.id === id
-          ? {
-              ...payment,
-              status,
-              updatedAt: new Date().toISOString()
-            }
-          : payment
-      )
-    )
-  }
-
-  const deletePayment = id => {
-    if (window.confirm('Delete this payment record?')) {
-      setPayments(prev =>
-        prev.filter(payment => payment.id !== id)
-      )
-    }
-  }
-
-  const filteredPayments = payments.filter(payment => {
-    const searchText = [
-      payment.id,
-      payment.farmer,
-      payment.booking,
-      payment.bookingId,
-      payment.method,
-      payment.status
-    ]
-      .join(' ')
-      .toLowerCase()
-
-    const matchesSearch = searchText.includes(search.toLowerCase())
-
-    const matchesStatus =
-      statusFilter === 'All' || payment.status === statusFilter
-
-    const paymentDate = payment.createdAt
-      ? new Date(payment.createdAt)
-      : null
-
-    const validDate =
-      paymentDate && !Number.isNaN(paymentDate.getTime())
-
-    const matchesFromDate =
-      !fromDate ||
-      (validDate &&
-        paymentDate >= new Date(`${fromDate}T00:00:00`))
-
-    const matchesToDate =
-      !toDate ||
-      (validDate &&
-        paymentDate <= new Date(`${toDate}T23:59:59.999`))
-
-    return (
-      matchesSearch &&
-      matchesStatus &&
-      matchesFromDate &&
-      matchesToDate
-    )
-  })
+  }, [payments, search, statusFilter, fromDate, toDate])
 
   const exportPayments = () => {
-    if (filteredPayments.length === 0) {
+    if (!filteredPayments.length) {
       window.alert('There are no payment records to export.')
       return
     }
 
     const exportData = filteredPayments.map(payment => ({
-      'Payment ID': payment.id,
+      'Payment ID': payment.paymentId || payment.id,
       'Farmer Name': payment.farmer || '',
-      'Booking ID': payment.booking || payment.bookingId || '',
+      'Booking ID': payment.bookingDisplay || payment.bookingId || '',
       'Amount (INR)': Number(payment.amount || 0),
-      'Payment Method': payment.method || '',
+      'Payment Method': payment.paymentMethod || payment.method || '',
       'Payment Status': payment.status || '',
+      'Transaction ID': payment.transactionId || '',
       'Created Date': payment.createdAt
         ? new Date(payment.createdAt).toLocaleString('en-IN')
         : '',
-      'Last Updated': payment.updatedAt
-        ? new Date(payment.updatedAt).toLocaleString('en-IN')
-        : ''
     }))
 
     const worksheet = XLSX.utils.json_to_sheet(exportData)
@@ -293,7 +354,7 @@ function Payments() {
 
     XLSX.writeFile(
       workbook,
-      `Ricoz_Payments_${new Date().toISOString().slice(0, 10)}.xlsx`
+      `HarvestIQ_Payments_${new Date().toISOString().slice(0, 10)}.xlsx`
     )
   }
 
@@ -303,9 +364,11 @@ function Payments() {
       <div className="payments-header">
         <div>
           <span className="payments-eyebrow">
-            RICOZ INNOVATIONS • FINANCE
+            HARVESTIQ · FINANCE
           </span>
+
           <h1>Revenue & Payments 💰</h1>
+
           <p>
             Monitor farmer service payments, collections and outstanding balances.
           </p>
@@ -333,6 +396,18 @@ function Payments() {
           </button>
         </div>
       </div>
+
+      {error && (
+        <div className="payment-error" role="alert">
+          {error}
+        </div>
+      )}
+
+      {message && (
+        <div className="payment-success" role="status">
+          {message}
+        </div>
+      )}
 
       <div className="payments-summary">
 
@@ -373,8 +448,9 @@ function Payments() {
 
         <div className="collection-progress-area">
           <div className="collection-progress">
-            <div style={{ width: `${collectionRate}%` }}></div>
+            <div style={{ width: `${collectionRate}%` }} />
           </div>
+
           <small>
             {completedCount} of {payments.length} payments completed
           </small>
@@ -383,9 +459,11 @@ function Payments() {
 
       <div className="payment-insight-card">
         <div className="payment-insight-icon">🌻</div>
+
         <div>
-          <span>RICOZ TOLL-PROCESSING MODEL</span>
+          <span>HARVESTIQ TOLL-PROCESSING MODEL</span>
           <h2>Transparent Service-Based Collections</h2>
+
           <p>
             Record payments against farmer bookings for cold-press oil extraction,
             cleaning, grading and other agricultural processing services.
@@ -410,24 +488,29 @@ function Payments() {
             <div className="payment-form-grid">
 
               <label>
-                Booking ID *
+                Booking *
                 <select
                   required
                   value={form.booking}
-                  onChange={e => handleBookingChange(e.target.value)}
+                  onChange={event => handleBookingChange(event.target.value)}
                 >
-                  <option value="">Select Booking ID</option>
+                  <option value="">Select Booking</option>
 
-                  {bookings.map((booking, index) => {
-                    const bookingId = booking.id || booking.bookingId
-
-                    return (
-                      <option key={bookingId || index} value={bookingId}>
-                        {bookingId}
-                      </option>
-                    )
-                  })}
+                  {bookings.filter(booking => booking._id || booking.id).map(booking => (
+                    <option
+                      key={booking._id || booking.id}
+                      value={booking._id || booking.id}
+                    >
+                      {booking.bookingId || booking._id || booking.id}
+                      {' - '}
+                      {booking.farmer || booking.farmerName || 'Farmer'}
+                    </option>
+                  ))}
                 </select>
+
+                {bookings.length === 0 && (
+                  <small>No bookings available. Check booking access and records.</small>
+                )}
               </label>
 
               <label>
@@ -448,8 +531,11 @@ function Payments() {
                   step="0.01"
                   required
                   value={form.amount}
-                  onChange={e =>
-                    setForm(prev => ({ ...prev, amount: e.target.value }))
+                  onChange={event =>
+                    setForm(previous => ({
+                      ...previous,
+                      amount: event.target.value,
+                    }))
                   }
                   placeholder="Enter amount"
                 />
@@ -459,13 +545,18 @@ function Payments() {
                 Payment Method
                 <select
                   value={form.method}
-                  onChange={e =>
-                    setForm(prev => ({ ...prev, method: e.target.value }))
+                  onChange={event =>
+                    setForm(previous => ({
+                      ...previous,
+                      method: event.target.value,
+                    }))
                   }
                 >
                   <option>UPI</option>
                   <option>Cash</option>
+                  <option>Card</option>
                   <option>Bank Transfer</option>
+                  <option>Other</option>
                 </select>
               </label>
 
@@ -473,20 +564,23 @@ function Payments() {
                 Payment Status
                 <select
                   value={form.status}
-                  onChange={e =>
-                    setForm(prev => ({ ...prev, status: e.target.value }))
+                  onChange={event =>
+                    setForm(previous => ({
+                      ...previous,
+                      status: event.target.value,
+                    }))
                   }
                 >
                   <option>Pending</option>
                   <option>Completed</option>
                   <option>Failed</option>
+                  <option>Refunded</option>
                 </select>
               </label>
 
             </div>
 
             <div className="payment-form-actions">
-
               <button
                 type="button"
                 className="payment-cancel-btn"
@@ -495,10 +589,17 @@ function Payments() {
                 Cancel
               </button>
 
-              <button type="submit" className="add-payment-btn">
-                {editingId ? 'Update Payment' : 'Save Payment'}
+              <button
+                type="submit"
+                className="add-payment-btn"
+                disabled={saving || bookings.length === 0}
+              >
+                {saving
+                  ? 'Saving...'
+                  : editingId
+                    ? 'Update Payment'
+                    : 'Save Payment'}
               </button>
-
             </div>
 
           </form>
@@ -510,9 +611,7 @@ function Payments() {
         <div className="payment-table-heading">
           <div>
             <h2>Transaction Records</h2>
-            <p>
-              Review and manage all farmer payment entries.
-            </p>
+            <p>Review and manage all farmer payment entries.</p>
           </div>
 
           <button
@@ -531,17 +630,18 @@ function Payments() {
             className="payment-search"
             placeholder="🔍 Search farmer, payment or booking..."
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={event => setSearch(event.target.value)}
           />
 
           <select
             value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value)}
+            onChange={event => setStatusFilter(event.target.value)}
           >
             <option value="All">All Statuses</option>
             <option value="Completed">Completed</option>
             <option value="Pending">Pending</option>
             <option value="Failed">Failed</option>
+            <option value="Refunded">Refunded</option>
           </select>
 
           <label>
@@ -550,7 +650,7 @@ function Payments() {
               type="date"
               value={fromDate}
               max={toDate || undefined}
-              onChange={e => setFromDate(e.target.value)}
+              onChange={event => setFromDate(event.target.value)}
             />
           </label>
 
@@ -560,7 +660,7 @@ function Payments() {
               type="date"
               value={toDate}
               min={fromDate || undefined}
-              onChange={e => setToDate(e.target.value)}
+              onChange={event => setToDate(event.target.value)}
             />
           </label>
 
@@ -577,14 +677,23 @@ function Payments() {
             Clear Filters
           </button>
 
+          <button
+            type="button"
+            className="payment-clear-filters"
+            onClick={loadData}
+          >
+            Refresh
+          </button>
+
         </div>
 
         <div className="payment-filter-result">
-          Showing {filteredPayments.length} of {payments.length} payment records
+          {loading
+            ? 'Loading payment records and bookings...'
+            : `Showing ${filteredPayments.length} of ${payments.length} payment records · ${bookings.length} bookings loaded`}
         </div>
 
         <div className="payment-table-wrap">
-
           <table>
             <thead>
               <tr>
@@ -600,19 +709,23 @@ function Payments() {
             </thead>
 
             <tbody>
-
               {filteredPayments.map(payment => (
                 <tr key={payment.id}>
+                  <td>
+                    <strong>{payment.paymentId || payment.id}</strong>
+                  </td>
 
-                  <td><strong>{payment.id}</strong></td>
                   <td>{payment.farmer || '—'}</td>
-                  <td>{payment.booking || payment.bookingId || '—'}</td>
+
+                  <td>
+                    {payment.bookingDisplay || payment.bookingId || '—'}
+                  </td>
 
                   <td className="payment-amount">
                     {formatCurrency(payment.amount)}
                   </td>
 
-                  <td>{payment.method || '—'}</td>
+                  <td>{payment.paymentMethod || payment.method || '—'}</td>
 
                   <td>
                     {payment.createdAt &&
@@ -628,16 +741,19 @@ function Payments() {
                           ? 'payment-completed'
                           : payment.status === 'Pending'
                             ? 'payment-pending'
-                            : 'payment-failed'
+                            : payment.status === 'Refunded'
+                              ? 'payment-refunded'
+                              : 'payment-failed'
                       }`}
                       value={payment.status || 'Pending'}
-                      onChange={e =>
-                        updateStatus(payment.id, e.target.value)
+                      onChange={event =>
+                        updateStatus(payment.id, event.target.value)
                       }
                     >
                       <option>Pending</option>
                       <option>Completed</option>
                       <option>Failed</option>
+                      <option>Refunded</option>
                     </select>
                   </td>
 
@@ -660,11 +776,10 @@ function Payments() {
                       </button>
                     </div>
                   </td>
-
                 </tr>
               ))}
 
-              {filteredPayments.length === 0 && (
+              {!loading && filteredPayments.length === 0 && (
                 <tr>
                   <td colSpan="8" className="payment-empty">
                     {payments.length === 0
@@ -673,16 +788,14 @@ function Payments() {
                   </td>
                 </tr>
               )}
-
             </tbody>
           </table>
-
         </div>
       </div>
 
       <p className="payment-demo-note">
-        Demo prototype: Payment records are stored locally in this browser.
-        These figures represent entered demo transactions, not verified business revenue.
+        Payment records are stored in the HarvestIQ database.
+        A Completed status represents a recorded transaction, not automatic bank verification.
       </p>
 
     </div>

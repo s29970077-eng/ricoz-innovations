@@ -3,6 +3,26 @@ import { useMemo, useState } from 'react'
 import { useApp } from './context/AppContext'
 import './MobileUnits.css'
 
+function getCurrentUser() {
+  try {
+    const staff = JSON.parse(
+      localStorage.getItem('harvestiq_staff_user') || 'null'
+    )
+
+    if (staff?.role === 'staff') return staff
+
+    const admin = JSON.parse(
+      localStorage.getItem('harvestiq_admin_user') || 'null'
+    )
+
+    if (admin?.role === 'admin') return admin
+
+    return null
+  } catch {
+    return null
+  }
+}
+
 function MobileUnits() {
   const {
     units = [],
@@ -10,6 +30,31 @@ function MobileUnits() {
     services = [],
     bookings = []
   } = useApp()
+
+  const currentUser = getCurrentUser()
+  const isAdmin = currentUser?.role === 'admin'
+  const isStaff = currentUser?.role === 'staff'
+
+  const assignedModules = Array.isArray(currentUser?.assignedModules)
+    ? currentUser.assignedModules
+    : []
+
+  const permissions = currentUser?.permissions?.units || {}
+
+  const hasPermission = action => {
+    if (isAdmin) return true
+
+    return (
+      isStaff &&
+      assignedModules.includes('units') &&
+      permissions[action] === true
+    )
+  }
+
+  const canView = hasPermission('view')
+  const canAdd = hasPermission('add')
+  const canEdit = hasPermission('edit')
+  const canDelete = hasPermission('delete')
 
   const safeUnits = Array.isArray(units) ? units : []
   const safeServices = Array.isArray(services) ? services : []
@@ -83,6 +128,16 @@ function MobileUnits() {
   const handleSubmit = event => {
     event.preventDefault()
 
+    if (editingId !== null && !canEdit) {
+      alert('You do not have permission to edit mobile units.')
+      return
+    }
+
+    if (editingId === null && !canAdd) {
+      alert('You do not have permission to add mobile units.')
+      return
+    }
+
     const vehicleNumber = form.vehicleNumber.trim().toUpperCase()
     const driver = form.driver.trim()
     const location = form.location.trim()
@@ -104,7 +159,7 @@ function MobileUnits() {
 
       return (
         existingVehicle === normalizedVehicle &&
-        unit.id !== editingId
+        String(unit.id || unit._id) !== String(editingId)
       )
     })
 
@@ -121,10 +176,10 @@ function MobileUnits() {
       updatedAt: new Date().toISOString()
     }
 
-    if (editingId) {
+    if (editingId !== null) {
       setUnits(previous =>
         previous.map(unit =>
-          unit.id === editingId
+          String(unit.id || unit._id) === String(editingId)
             ? { ...unit, ...cleanedForm }
             : unit
         )
@@ -143,7 +198,12 @@ function MobileUnits() {
   }
 
   const editUnit = unit => {
-    setEditingId(unit.id)
+    if (!canEdit) {
+      alert('You do not have permission to edit mobile units.')
+      return
+    }
+
+    setEditingId(unit.id || unit._id)
 
     setForm({
       vehicleNumber: unit.vehicleNumber || unit.vehicle || '',
@@ -158,9 +218,14 @@ function MobileUnits() {
   }
 
   const updateStatus = (id, status) => {
+    if (!canEdit) {
+      alert('You do not have permission to change unit status.')
+      return
+    }
+
     setUnits(previous =>
       previous.map(unit =>
-        unit.id === id
+        String(unit.id || unit._id) === String(id)
           ? { ...unit, status, updatedAt: new Date().toISOString() }
           : unit
       )
@@ -168,8 +233,13 @@ function MobileUnits() {
   }
 
   const deleteUnit = id => {
+    if (!canDelete) {
+      alert('You do not have permission to delete mobile units.')
+      return
+    }
+
     const linkedBookings = safeBookings.filter(
-      booking => booking.assignedUnit === id
+      booking => String(booking.assignedUnit) === String(id)
     )
 
     const message = linkedBookings.length
@@ -178,9 +248,22 @@ function MobileUnits() {
 
     if (window.confirm(message)) {
       setUnits(previous =>
-        previous.filter(unit => unit.id !== id)
+        previous.filter(unit =>
+          String(unit.id || unit._id) !== String(id)
+        )
       )
     }
+  }
+
+  const openAddForm = () => {
+    if (!canAdd) {
+      alert('You do not have permission to add mobile units.')
+      return
+    }
+
+    setEditingId(null)
+    setForm(emptyForm)
+    setShowForm(true)
   }
 
   const filteredUnits = useMemo(() => {
@@ -240,6 +323,20 @@ function MobileUnits() {
     setSortOrder('vehicle')
   }
 
+  if (!canView) {
+    return (
+      <div className="units-page">
+        <div className="unit-form-card">
+          <h2>Access Restricted</h2>
+          <p>
+            You do not have permission to view Mobile Processing Fleet.
+            Please contact your Super Admin.
+          </p>
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="units-page">
 
@@ -254,21 +351,15 @@ function MobileUnits() {
           </p>
         </div>
 
-        <button
-          type="button"
-          className="add-unit-btn"
-          onClick={() => {
-            if (showForm) {
-              closeForm()
-            } else {
-              setEditingId(null)
-              setForm(emptyForm)
-              setShowForm(true)
-            }
-          }}
-        >
-          + Add Mobile Unit
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            className="add-unit-btn"
+            onClick={openAddForm}
+          >
+            + Add Mobile Unit
+          </button>
+        )}
       </div>
 
       <div className="units-summary">
@@ -378,7 +469,7 @@ function MobileUnits() {
             <div>
               <span>FLEET REGISTRATION</span>
               <h2>
-                {editingId ? 'Edit Mobile Unit' : 'Register New Mobile Unit'}
+                {editingId !== null ? 'Edit Mobile Unit' : 'Register New Mobile Unit'}
               </h2>
             </div>
 
@@ -452,7 +543,7 @@ function MobileUnits() {
                   <option value="">Select service</option>
 
                   {activeServices.map(service => (
-                    <option key={service.id} value={service.name}>
+                    <option key={service.id || service._id} value={service.name}>
                       {service.name}
                     </option>
                   ))}
@@ -496,7 +587,7 @@ function MobileUnits() {
               </button>
 
               <button type="submit" className="add-unit-btn">
-                {editingId ? 'Update Mobile Unit' : 'Save Mobile Unit'}
+                {editingId !== null ? 'Update Mobile Unit' : 'Save Mobile Unit'}
               </button>
 
             </div>
@@ -593,54 +684,62 @@ function MobileUnits() {
             <tbody>
 
               {filteredUnits.map(unit => (
-                <tr key={unit.id}>
-                  <td><strong>{unit.id}</strong></td>
+                <tr key={unit.id || unit._id}>
+                  <td><strong>{unit.id || unit._id}</strong></td>
                   <td>{unit.vehicleNumber || unit.vehicle || '—'}</td>
                   <td>{unit.driver || '—'}</td>
                   <td>📍 {unit.location || unit.village || '—'}</td>
                   <td>{unit.service || '—'}</td>
 
                   <td>
-                    <select
-                      className={`unit-status-select ${
-                        unit.status === 'Available'
-                          ? 'status-available'
-                          : unit.status === 'On Route'
-                            ? 'status-route'
-                            : unit.status === 'Processing'
-                              ? 'status-processing'
-                              : 'status-maintenance'
-                      }`}
-                      value={unit.status || 'Available'}
-                      onChange={event =>
-                        updateStatus(unit.id, event.target.value)
-                      }
-                    >
-                      <option>Available</option>
-                      <option>On Route</option>
-                      <option>Processing</option>
-                      <option>Under Maintenance</option>
-                    </select>
+                    {canEdit ? (
+                      <select
+                        className={`unit-status-select ${
+                          unit.status === 'Available'
+                            ? 'status-available'
+                            : unit.status === 'On Route'
+                              ? 'status-route'
+                              : unit.status === 'Processing'
+                                ? 'status-processing'
+                                : 'status-maintenance'
+                        }`}
+                        value={unit.status || 'Available'}
+                        onChange={event =>
+                          updateStatus(unit.id || unit._id, event.target.value)
+                        }
+                      >
+                        <option>Available</option>
+                        <option>On Route</option>
+                        <option>Processing</option>
+                        <option>Under Maintenance</option>
+                      </select>
+                    ) : (
+                      <span>{unit.status || 'Available'}</span>
+                    )}
                   </td>
 
                   <td>
                     <div className="unit-row-actions">
 
-                      <button
-                        type="button"
-                        className="unit-edit-btn"
-                        onClick={() => editUnit(unit)}
-                      >
-                        Edit
-                      </button>
+                      {canEdit && (
+                        <button
+                          type="button"
+                          className="unit-edit-btn"
+                          onClick={() => editUnit(unit)}
+                        >
+                          Edit
+                        </button>
+                      )}
 
-                      <button
-                        type="button"
-                        className="unit-delete-btn"
-                        onClick={() => deleteUnit(unit.id)}
-                      >
-                        Delete
-                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          className="unit-delete-btn"
+                          onClick={() => deleteUnit(unit.id || unit._id)}
+                        >
+                          Delete
+                        </button>
+                      )}
 
                     </div>
                   </td>

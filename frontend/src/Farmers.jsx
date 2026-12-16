@@ -1,20 +1,61 @@
 
-import { useMemo, useState } from 'react'
-import { useApp } from './context/AppContext'
+import { useEffect, useMemo, useState } from 'react'
 import './Farmers.css'
 
-function Farmers() {
-  const { farmers, setFarmers } = useApp()
+const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
-  const emptyForm = {
-    name: '',
-    phone: '',
-    village: '',
-    district: '',
-    landSize: '',
-    crop: '',
-    estimatedQuantity: '',
+function getCurrentUser() {
+  try {
+    const staff = JSON.parse(localStorage.getItem('harvestiq_staff_user') || 'null')
+    if (staff?.role === 'staff') return staff
+
+    const admin = JSON.parse(localStorage.getItem('harvestiq_admin_user') || 'null')
+    if (admin?.role === 'admin') return admin
+  } catch (error) {
+    console.error('Unable to read user session:', error)
   }
+  return null
+}
+
+function getToken() {
+  return (
+    localStorage.getItem('harvestiq_admin_token') ||
+    localStorage.getItem('harvestiq_staff_token')
+  )
+}
+
+function getFarmerId(farmer) {
+  return farmer._id || farmer.id
+}
+
+function getFarmerCrop(farmer) {
+  return farmer.crop || farmer.crops?.[0] || ''
+}
+
+function getFarmerDisplayId(farmer) {
+  if (farmer.farmerId) return farmer.farmerId
+  const id = String(getFarmerId(farmer) || '')
+  return id.length > 6 ? `FRM${id.slice(-6).toUpperCase()}` : id
+}
+
+const emptyForm = {
+  name: '',
+  phone: '',
+  village: '',
+  district: '',
+  landSize: '',
+  crop: '',
+  estimatedQuantity: ''
+}
+
+function Farmers() {
+  const currentUser = getCurrentUser()
+
+  const [farmers, setFarmers] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [pageError, setPageError] = useState('')
+  const [pageMessage, setPageMessage] = useState('')
 
   const [search, setSearch] = useState('')
   const [showForm, setShowForm] = useState(false)
@@ -24,44 +65,115 @@ function Farmers() {
   const [cropFilter, setCropFilter] = useState('All')
   const [sortOrder, setSortOrder] = useState('newest')
 
-  const totalLand = farmers.reduce(
-    (sum, farmer) => sum + (Number(farmer.landSize) || 0),
-    0
+  const hasPermission = action => {
+    if (currentUser?.role === 'admin') return true
+    if (currentUser?.role !== 'staff') return false
+
+    const assigned = Array.isArray(currentUser.assignedModules)
+      ? currentUser.assignedModules
+      : []
+
+    const permissions = currentUser.permissions
+    const modulePermissions = permissions instanceof Map
+      ? permissions.get('farmers')
+      : permissions?.farmers
+
+    return assigned.includes('farmers') && modulePermissions?.[action] === true
+  }
+
+  const canView = hasPermission('view')
+  const canAdd = hasPermission('add')
+  const canEdit = hasPermission('edit')
+  const canDelete = hasPermission('delete')
+  const showActions = canEdit || canDelete
+
+  const apiRequest = async (path, options = {}) => {
+    const token = getToken()
+
+    if (!token) {
+      throw new Error('Your login session was not found. Please log in again.')
+    }
+
+    const response = await fetch(`${API_BASE}${path}`, {
+      ...options,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        ...(options.headers || {})
+      }
+    })
+
+    const result = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      throw new Error(result.message || 'The request could not be completed.')
+    }
+
+    return result
+  }
+
+  const loadFarmers = async () => {
+    if (!canView) {
+      setLoading(false)
+      return
+    }
+
+    setLoading(true)
+    setPageError('')
+
+    try {
+      const result = await apiRequest('/api/farmers')
+      setFarmers(Array.isArray(result.farmers) ? result.farmers : [])
+    } catch (error) {
+      setPageError(error.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadFarmers()
+    // Load once when the page opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const safeFarmers = Array.isArray(farmers) ? farmers : []
+
+  const totalLand = safeFarmers.reduce(
+    (sum, farmer) => sum + (Number(farmer.landSize) || 0), 0
   )
 
-  const totalEstimatedQuantity = farmers.reduce(
-    (sum, farmer) => sum + (Number(farmer.estimatedQuantity) || 0),
-    0
+  const totalEstimatedQuantity = safeFarmers.reduce(
+    (sum, farmer) => sum + (Number(farmer.estimatedQuantity) || 0), 0
   )
 
   const districts = [...new Set(
-    farmers.map(f => f.district).filter(Boolean)
-  )]
+    safeFarmers.map(farmer => farmer.district).filter(Boolean)
+  )].sort()
 
   const crops = [...new Set(
-    farmers.map(f => f.crop).filter(Boolean)
-  )]
+    safeFarmers.map(getFarmerCrop).filter(Boolean)
+  )].sort()
 
   const filteredFarmers = useMemo(() => {
-    const results = farmers.filter(farmer => {
+    const results = safeFarmers.filter(farmer => {
+      const crop = getFarmerCrop(farmer)
+
       const searchText = [
-        farmer.id,
+        getFarmerDisplayId(farmer),
+        farmer._id,
         farmer.name,
         farmer.phone,
         farmer.village,
         farmer.district,
-        farmer.crop
+        crop
       ].join(' ').toLowerCase()
 
-      const matchesSearch = searchText.includes(search.toLowerCase())
-
-      const matchesDistrict =
-        districtFilter === 'All' || farmer.district === districtFilter
-
-      const matchesCrop =
-        cropFilter === 'All' || farmer.crop === cropFilter
-
-      return matchesSearch && matchesDistrict && matchesCrop
+      return (
+        searchText.includes(search.toLowerCase()) &&
+        (districtFilter === 'All' || farmer.district === districtFilter) &&
+        (cropFilter === 'All' || crop === cropFilter)
+      )
     })
 
     return [...results].sort((a, b) => {
@@ -69,17 +181,16 @@ function Farmers() {
         return (a.name || '').localeCompare(b.name || '')
       }
 
-      if (sortOrder === 'oldest') {
-        return new Date(a.createdAt || 0) - new Date(b.createdAt || 0)
-      }
+      const dateA = new Date(a.createdAt || 0).getTime()
+      const dateB = new Date(b.createdAt || 0).getTime()
 
-      return new Date(b.createdAt || 0) - new Date(a.createdAt || 0)
+      return sortOrder === 'oldest' ? dateA - dateB : dateB - dateA
     })
-  }, [farmers, search, districtFilter, cropFilter, sortOrder])
+  }, [safeFarmers, search, districtFilter, cropFilter, sortOrder])
 
-  const handleChange = (e) => {
-    const { name, value } = e.target
-    setForm(prev => ({ ...prev, [name]: value }))
+  const handleChange = event => {
+    const { name, value } = event.target
+    setForm(previous => ({ ...previous, [name]: value }))
   }
 
   const closeForm = () => {
@@ -88,99 +199,131 @@ function Farmers() {
     setForm(emptyForm)
   }
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  const openCreateForm = () => {
+    if (!canAdd) return
+    setForm(emptyForm)
+    setEditId(null)
+    setShowForm(true)
+    setPageError('')
+    setPageMessage('')
+  }
+
+  const handleSubmit = async event => {
+    event.preventDefault()
+
+    if (editId !== null ? !canEdit : !canAdd) return
 
     const name = form.name.trim()
     const phone = form.phone.trim()
     const village = form.village.trim()
     const district = form.district.trim()
-    const landSize = form.landSize === '' ? '' : Number(form.landSize)
-    const estimatedQuantity =
-      form.estimatedQuantity === '' ? '' : Number(form.estimatedQuantity)
+    const landSize = form.landSize === '' ? 0 : Number(form.landSize)
+    const estimatedQuantity = form.estimatedQuantity === ''
+      ? 0
+      : Number(form.estimatedQuantity)
 
     if (!name || !phone || !village || !district) {
-      alert('Please complete all required farmer details.')
+      setPageError('Please complete all required farmer details.')
       return
     }
 
     if (!/^[0-9]{10}$/.test(phone)) {
-      alert('Please enter a valid 10-digit mobile number.')
+      setPageError('Please enter a valid 10-digit mobile number.')
       return
     }
 
     if (
-      (landSize !== '' && (!Number.isFinite(landSize) || landSize < 0)) ||
-      (estimatedQuantity !== '' &&
-        (!Number.isFinite(estimatedQuantity) || estimatedQuantity < 0))
+      !Number.isFinite(landSize) || landSize < 0 ||
+      !Number.isFinite(estimatedQuantity) || estimatedQuantity < 0
     ) {
-      alert('Land size and estimated quantity cannot be negative.')
+      setPageError('Land size and estimated quantity must be valid non-negative numbers.')
       return
     }
 
-    const duplicatePhone = farmers.some(farmer =>
-      farmer.phone === phone && farmer.id !== editId
+    const duplicatePhone = safeFarmers.some(farmer =>
+      farmer.phone === phone &&
+      String(getFarmerId(farmer)) !== String(editId)
     )
 
     if (duplicatePhone) {
-      alert('This mobile number is already registered to another farmer.')
+      setPageError('This mobile number is already registered to another farmer.')
       return
     }
 
     const farmerData = {
-      ...form,
       name,
       phone,
       village,
       district,
       landSize,
-      estimatedQuantity,
-      updatedAt: new Date().toISOString(),
+      crops: form.crop ? [form.crop] : [],
+      estimatedQuantity
     }
 
-    if (editId) {
-      setFarmers(prev =>
-        prev.map(farmer =>
-          farmer.id === editId
-            ? { ...farmer, ...farmerData }
-            : farmer
-        )
-      )
-    } else {
-      const newFarmer = {
-        ...farmerData,
-        id: `FRM${Date.now().toString().slice(-6)}`,
-        createdAt: new Date().toISOString(),
+    setSaving(true)
+    setPageError('')
+    setPageMessage('')
+
+    try {
+      if (editId !== null) {
+        await apiRequest(`/api/farmers/${editId}`, {
+          method: 'PUT',
+          body: JSON.stringify(farmerData)
+        })
+        setPageMessage('Farmer details updated successfully.')
+      } else {
+        await apiRequest('/api/farmers', {
+          method: 'POST',
+          body: JSON.stringify(farmerData)
+        })
+        setPageMessage('Farmer registered successfully.')
       }
 
-      setFarmers(prev => [...prev, newFarmer])
+      closeForm()
+      await loadFarmers()
+    } catch (error) {
+      setPageError(error.message)
+    } finally {
+      setSaving(false)
     }
-
-    closeForm()
   }
 
-  const handleEdit = (farmer) => {
+  const handleEdit = farmer => {
+    if (!canEdit) return
+
     setForm({
       name: farmer.name || '',
       phone: farmer.phone || '',
       village: farmer.village || '',
       district: farmer.district || '',
       landSize: farmer.landSize ?? '',
-      crop: farmer.crop || '',
-      estimatedQuantity: farmer.estimatedQuantity ?? '',
+      crop: getFarmerCrop(farmer),
+      estimatedQuantity: farmer.estimatedQuantity ?? ''
     })
 
-    setEditId(farmer.id)
+    setEditId(getFarmerId(farmer))
     setShowForm(true)
-
+    setPageError('')
+    setPageMessage('')
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleDelete = (id) => {
-    if (window.confirm(
+  const handleDelete = async id => {
+    if (!canDelete) return
+
+    if (!window.confirm(
       'Are you sure you want to delete this farmer? Existing bookings may still refer to this farmer.'
-    )) {
-      setFarmers(prev => prev.filter(farmer => farmer.id !== id))
+    )) return
+
+    setPageError('')
+    setPageMessage('')
+
+    try {
+      await apiRequest(`/api/farmers/${id}`, { method: 'DELETE' })
+      setPageMessage('Farmer deleted successfully.')
+      await loadFarmers()
+    } catch (error) {
+      setPageError(error.message)
     }
   }
 
@@ -191,155 +334,115 @@ function Farmers() {
     setSortOrder('newest')
   }
 
+  if (!canView) {
+    return (
+      <div className="farmers-page">
+        <div className="booking-error" role="alert">
+          You do not have View permission for Farmers. Please contact your Super Admin.
+        </div>
+      </div>
+    )
+  }
+
   return (
     <div className="farmers-page">
-
       <div className="farmers-header">
         <div>
           <span className="farmer-eyebrow">HARVESTIQ</span>
-          <h1>Farmer Management 👨‍🌾</h1>
+          <h1>Farmer Management</h1>
           <p>Connect farming communities with accessible mobile processing services.</p>
         </div>
 
-        <button
-          type="button"
-          className="add-farmer-btn"
-          onClick={() => {
-            if (showForm) {
-              closeForm()
-            } else {
-              setForm(emptyForm)
-              setEditId(null)
-              setShowForm(true)
-            }
-          }}
-        >
-          + Register Farmer
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            className="add-farmer-btn"
+            onClick={() => showForm ? closeForm() : openCreateForm()}
+          >
+            {showForm ? 'Close Form' : '+ Register Farmer'}
+          </button>
+        )}
       </div>
 
+      {pageError && <div className="booking-error" role="alert">{pageError}</div>}
+      {pageMessage && <div className="farmer-success-message" role="status">{pageMessage}</div>}
+
       <div className="farmer-summary">
-
         <div className="farmer-summary-card">
-          <span>👨‍🌾 Registered Farmers</span>
-          <h2>{farmers.length}</h2>
-          <small>Total farmer records</small>
+          <span>Registered Farmers</span>
+          <h2>{safeFarmers.length}</h2>
+          <small>Total farmer records in database</small>
         </div>
-
         <div className="farmer-summary-card">
-          <span>🌾 Total Land Registered</span>
+          <span>Total Land Registered</span>
           <h2>{totalLand.toLocaleString('en-IN')}</h2>
           <small>Acres entered in the system</small>
         </div>
-
         <div className="farmer-summary-card">
-          <span>🌻 Estimated Quantity</span>
+          <span>Estimated Quantity</span>
           <h2>{totalEstimatedQuantity.toLocaleString('en-IN')}</h2>
           <small>Expected processing quantity (kg)</small>
         </div>
-
       </div>
 
       <div className="farmer-intro-card">
-        <div className="farmer-intro-icon">🌻</div>
+        <div className="farmer-intro-icon">🌾</div>
         <div>
           <span>FARMER-CENTRIC PROCESSING</span>
           <h2>Bringing Oil Processing Closer to Farmers</h2>
           <p>
-            Maintain farmer profiles, identify cultivated oilseeds and
-            understand estimated processing requirements for village-level
-            mobile service planning.
+            Maintain farmer profiles, identify cultivated oilseeds and understand
+            estimated processing requirements for village-level mobile service planning.
           </p>
         </div>
       </div>
 
       {showForm && (
         <div className="farmer-form-card">
-
           <div className="farmer-form-heading">
             <div>
               <span>FARMER REGISTRATION</span>
-              <h2>{editId ? 'Update Farmer Details' : 'Register New Farmer'}</h2>
+              <h2>{editId !== null ? 'Update Farmer Details' : 'Register New Farmer'}</h2>
             </div>
-
             <button type="button" onClick={closeForm}>✕</button>
           </div>
 
           <form onSubmit={handleSubmit}>
-
             <div className="farmer-form-grid">
-
               <label>
                 Farmer Name *
-                <input
-                  name="name"
-                  value={form.name}
-                  onChange={handleChange}
-                  placeholder="Enter full name"
-                  maxLength="100"
-                  required
-                />
+                <input name="name" value={form.name} onChange={handleChange}
+                  placeholder="Enter full name" maxLength="100" required />
               </label>
 
               <label>
                 Mobile Number *
-                <input
-                  name="phone"
-                  type="tel"
-                  value={form.phone}
-                  onChange={handleChange}
-                  placeholder="10-digit mobile number"
-                  pattern="[0-9]{10}"
-                  maxLength="10"
-                  title="Enter a 10-digit mobile number"
-                  required
-                />
+                <input name="phone" type="tel" value={form.phone} onChange={handleChange}
+                  placeholder="10-digit mobile number" pattern="[0-9]{10}"
+                  maxLength="10" required />
               </label>
 
               <label>
                 Village *
-                <input
-                  name="village"
-                  value={form.village}
-                  onChange={handleChange}
-                  placeholder="Enter village"
-                  maxLength="100"
-                  required
-                />
+                <input name="village" value={form.village} onChange={handleChange}
+                  placeholder="Enter village" maxLength="100" required />
               </label>
 
               <label>
                 District *
-                <input
-                  name="district"
-                  value={form.district}
-                  onChange={handleChange}
-                  placeholder="Enter district"
-                  maxLength="100"
-                  required
-                />
+                <input name="district" value={form.district} onChange={handleChange}
+                  placeholder="Enter district" maxLength="100" required />
               </label>
 
               <label>
                 Land Size (acres)
-                <input
-                  name="landSize"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={form.landSize}
-                  onChange={handleChange}
-                  placeholder="Enter land size"
-                />
+                <input name="landSize" type="number" min="0" step="0.01"
+                  value={form.landSize} onChange={handleChange} placeholder="Enter land size" />
               </label>
 
               <label>
                 Main Crop / Oilseed
-                <select
-                  name="crop"
-                  value={form.crop}
-                  onChange={handleChange}
-                >
+                <select name="crop" value={form.crop} onChange={handleChange}>
                   <option value="">Select crop</option>
                   <option>Groundnut</option>
                   <option>Sesame</option>
@@ -352,105 +455,69 @@ function Farmers() {
 
               <label>
                 Estimated Processing Quantity (kg)
-                <input
-                  name="estimatedQuantity"
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={form.estimatedQuantity}
-                  onChange={handleChange}
-                  placeholder="Expected quantity in kg"
-                />
+                <input name="estimatedQuantity" type="number" min="0" step="any"
+                  value={form.estimatedQuantity} onChange={handleChange}
+                  placeholder="Expected quantity in kg" />
               </label>
-
             </div>
 
             <div className="farmer-form-actions">
-
-              <button
-                type="button"
-                className="cancel-btn"
-                onClick={closeForm}
-              >
+              <button type="button" className="cancel-btn" onClick={closeForm}>
                 Cancel
               </button>
-
-              <button
-                type="submit"
-                className="add-farmer-btn"
-              >
-                {editId ? 'Update Farmer' : 'Save Farmer'}
+              <button type="submit" className="add-farmer-btn" disabled={saving}>
+                {saving ? 'Saving...' : editId !== null ? 'Update Farmer' : 'Save Farmer'}
               </button>
-
             </div>
-
           </form>
         </div>
       )}
 
       <div className="farmer-table-card">
-
         <div className="farmer-table-header">
           <div>
             <h2>Registered Farmers</h2>
             <p>Farmer profiles and agricultural processing requirements.</p>
           </div>
-
-          <input
-            className="farmer-search"
-            placeholder="🔍 Search name, village, crop..."
-            value={search}
-            onChange={e => setSearch(e.target.value)}
-          />
+          <input className="farmer-search"
+            placeholder="Search name, village, crop..."
+            value={search} onChange={event => setSearch(event.target.value)} />
         </div>
 
         <div className="farmer-filters">
-
-          <select
-            value={districtFilter}
-            onChange={e => setDistrictFilter(e.target.value)}
-          >
+          <select value={districtFilter} onChange={event => setDistrictFilter(event.target.value)}>
             <option value="All">All Districts</option>
-            {districts.map(district => (
-              <option key={district} value={district}>{district}</option>
-            ))}
+            {districts.map(district => <option key={district}>{district}</option>)}
           </select>
 
-          <select
-            value={cropFilter}
-            onChange={e => setCropFilter(e.target.value)}
-          >
+          <select value={cropFilter} onChange={event => setCropFilter(event.target.value)}>
             <option value="All">All Crops</option>
-            {crops.map(crop => (
-              <option key={crop} value={crop}>{crop}</option>
-            ))}
+            {crops.map(crop => <option key={crop}>{crop}</option>)}
           </select>
 
-          <select
-            value={sortOrder}
-            onChange={e => setSortOrder(e.target.value)}
-          >
+          <select value={sortOrder} onChange={event => setSortOrder(event.target.value)}>
             <option value="newest">Newest First</option>
             <option value="oldest">Oldest First</option>
-            <option value="name">Name A–Z</option>
+            <option value="name">Name A-Z</option>
           </select>
 
-          <button
-            type="button"
-            className="farmer-clear-filters"
-            onClick={clearFilters}
-          >
+          <button type="button" className="farmer-clear-filters" onClick={clearFilters}>
             Clear Filters
           </button>
 
+          <button type="button" className="farmer-clear-filters"
+            onClick={loadFarmers} disabled={loading}>
+            Refresh
+          </button>
         </div>
 
         <p className="farmer-filter-result">
-          Showing {filteredFarmers.length} of {farmers.length} registered farmers
+          {loading
+            ? 'Loading farmers from database...'
+            : `Showing ${filteredFarmers.length} of ${safeFarmers.length} registered farmers`}
         </p>
 
         <div className="farmer-table-wrapper">
-
           <table>
             <thead>
               <tr>
@@ -462,69 +529,62 @@ function Farmers() {
                 <th>Land (Acres)</th>
                 <th>Main Crop</th>
                 <th>Est. Quantity (kg)</th>
-                <th>Actions</th>
+                {showActions && <th>Actions</th>}
               </tr>
             </thead>
-
             <tbody>
-              {filteredFarmers.length > 0 ? (
-
-                filteredFarmers.map(farmer => (
-                  <tr key={farmer.id}>
-                    <td>{farmer.id}</td>
-                    <td>{farmer.name}</td>
-                    <td>{farmer.phone}</td>
-                    <td>{farmer.village}</td>
-                    <td>{farmer.district}</td>
-                    <td>{farmer.landSize || '—'}</td>
-                    <td>{farmer.crop || '—'}</td>
-                    <td>{farmer.estimatedQuantity || '—'}</td>
-
-                    <td>
-                      <div className="farmer-actions">
-
-                        <button
-                          type="button"
-                          onClick={() => handleEdit(farmer)}
-                        >
-                          ✏️ Edit
-                        </button>
-
-                        <button
-                          type="button"
-                          className="delete-btn"
-                          onClick={() => handleDelete(farmer.id)}
-                        >
-                          Delete
-                        </button>
-
-                      </div>
-                    </td>
-                  </tr>
-                ))
-
+              {loading ? (
+                <tr><td colSpan={showActions ? 9 : 8} className="empty-farmers">Loading farmer records...</td></tr>
+              ) : filteredFarmers.length > 0 ? (
+                filteredFarmers.map(farmer => {
+                  const id = getFarmerId(farmer)
+                  return (
+                    <tr key={id}>
+                      <td>{getFarmerDisplayId(farmer)}</td>
+                      <td>{farmer.name}</td>
+                      <td>{farmer.phone}</td>
+                      <td>{farmer.village}</td>
+                      <td>{farmer.district}</td>
+                      <td>{farmer.landSize || '—'}</td>
+                      <td>{getFarmerCrop(farmer) || '—'}</td>
+                      <td>{farmer.estimatedQuantity || '—'}</td>
+                      {showActions && (
+                        <td>
+                          <div className="farmer-actions">
+                            {canEdit && (
+                              <button type="button" onClick={() => handleEdit(farmer)}>
+                                Edit
+                              </button>
+                            )}
+                            {canDelete && (
+                              <button type="button" className="delete-btn"
+                                onClick={() => handleDelete(id)}>
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
+                    </tr>
+                  )
+                })
               ) : (
-
                 <tr>
-                  <td colSpan="9" className="empty-farmers">
-                    {farmers.length
-                      ? 'No matching farmers found. Try changing your filters.'
-                      : 'No farmers registered yet. Click Register Farmer to begin.'}
+                  <td colSpan={showActions ? 9 : 8} className="empty-farmers">
+                    {pageError ? 'Unable to load farmer records.' :
+                      safeFarmers.length ? 'No matching farmers found.' : 'No farmers registered yet.'}
                   </td>
                 </tr>
-
               )}
             </tbody>
           </table>
-
         </div>
       </div>
 
       <p className="farmer-demo-note">
-        Demo prototype: Farmer information is stored locally in this browser.
+        Farmer records are retrieved from the HarvestIQ backend database.
         Estimated crop quantities are entered by the user and are not verified production data.
       </p>
-
     </div>
   )
 }

@@ -1,13 +1,43 @@
 
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useApp } from '../context/AppContext'
 import './NotificationPanel.css'
 
+const STORAGE_KEY = 'harvestiq_notification_state'
+
 const normalizeStatus = status =>
-  String(status || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_-]+/g, '')
+  String(status || '').trim().toLowerCase().replace(/[\s_-]+/g, '')
+
+const getRecordId = (record, index) =>
+  record?._id ||
+  record?.id ||
+  record?.bookingId ||
+  record?.paymentId ||
+  record?.unitId ||
+  record?.jobId ||
+  index
+
+const getValidDate = date => {
+  if (!date) return null
+  const timestamp = new Date(date).getTime()
+  return Number.isNaN(timestamp) ? null : timestamp
+}
+
+const formatDate = date => {
+  const timestamp = getValidDate(date)
+  return timestamp === null
+    ? ''
+    : new Date(timestamp).toLocaleString('en-IN')
+}
+
+const loadNotificationState = () => {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY)
+    return saved ? JSON.parse(saved) : { read: [], dismissed: [] }
+  } catch {
+    return { read: [], dismissed: [] }
+  }
+}
 
 function NotificationPanel() {
   const {
@@ -18,125 +48,198 @@ function NotificationPanel() {
     processingJobs = []
   } = useApp()
 
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all')
+  const [readFilter, setReadFilter] = useState('all')
+  const [savedState, setSavedState] = useState(loadNotificationState)
+
+  const readIds = savedState.read || []
+  const dismissedIds = savedState.dismissed || []
+
+  const updateSavedState = updater => {
+    setSavedState(previous => {
+      const next = updater(previous)
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+      } catch {
+        // Notifications continue to work for the current session.
+      }
+      return next
+    })
+  }
+
   const notifications = useMemo(() => {
-    const records = [
-      // FARMER REGISTRATIONS
-      ...farmers.map((farmer, index) => ({
-        id: `farmer-${farmer.id || index}`,
-        icon: '👨‍🌾',
+    const safeFarmers = Array.isArray(farmers) ? farmers : []
+    const safeBookings = Array.isArray(bookings) ? bookings : []
+    const safePayments = Array.isArray(payments) ? payments : []
+    const safeUnits = Array.isArray(units) ? units : []
+    const safeJobs = Array.isArray(processingJobs) ? processingJobs : []
+
+    const records = []
+
+    safeFarmers.forEach((farmer, index) => {
+      records.push({
+        id: `farmer-${getRecordId(farmer, index)}`,
+        icon: 'F',
         title: 'Farmer Registered',
-        message: `${farmer.name || farmer.farmerName || 'New farmer'} has been added to the farmer records.`,
+        message: `${farmer.name || farmer.farmerName || 'New farmer'} has been added to farmer records.`,
         type: 'success',
-        date: farmer.createdAt || null
-      })),
+        category: 'success',
+        date: farmer.createdAt || farmer.updatedAt
+      })
+    })
 
-      // BOOKING UPDATES
-      ...bookings.map((booking, index) => {
-        const completed = normalizeStatus(booking.status) === 'completed'
+    safeBookings.forEach((booking, index) => {
+      const status = normalizeStatus(booking.status)
 
-        return {
-          id: `booking-${booking.id || booking.bookingId || index}`,
-          icon: completed ? '✅' : '📋',
-          title: completed ? 'Booking Completed' : 'Booking Update',
-          message: `${booking.farmer || booking.farmerName || 'Farmer'} · ${booking.service || booking.serviceName || 'Processing service'} · ${booking.status || 'Pending'}`,
-          type: completed ? 'success' : 'info',
-          date: booking.updatedAt || booking.createdAt || null
-        }
-      }),
+      let title = 'Booking Update'
+      let type = 'info'
+      let icon = 'B'
 
-      // PAYMENT ALERTS
-      ...payments
-        .filter(payment => normalizeStatus(payment.status) === 'pending')
-        .map((payment, index) => ({
-          id: `payment-${payment.id || index}`,
-          icon: '💰',
-          title: 'Payment Pending',
-          message: `${payment.farmer || payment.farmerName || 'Farmer'} · ₹${Number(payment.amount || 0).toLocaleString('en-IN')} awaiting payment`,
-          type: 'warning',
-          date: payment.updatedAt || payment.createdAt || null
-        })),
+      if (status === 'completed') {
+        title = 'Booking Completed'
+        type = 'success'
+        icon = '✓'
+      } else if (status === 'confirmed') {
+        title = 'Booking Confirmed'
+        type = 'success'
+        icon = '✓'
+      } else if (status === 'pending') {
+        title = 'New Booking Pending'
+        type = 'warning'
+        icon = '!'
+      } else if (status === 'cancelled') {
+        title = 'Booking Cancelled'
+        type = 'danger'
+        icon = '!'
+      } else if (status === 'inprogress') {
+        title = 'Booking In Progress'
+        icon = 'B'
+      }
 
-      // FAILED PAYMENT ALERTS
-      ...payments
-        .filter(payment => normalizeStatus(payment.status) === 'failed')
-        .map((payment, index) => ({
-          id: `failed-payment-${payment.id || index}`,
-          icon: '❌',
-          title: 'Payment Failed',
-          message: `${payment.farmer || payment.farmerName || 'Farmer'} · ₹${Number(payment.amount || 0).toLocaleString('en-IN')} payment requires attention.`,
-          type: 'danger',
-          date: payment.updatedAt || payment.createdAt || null
-        })),
+      records.push({
+        id: `booking-${getRecordId(booking, index)}`,
+        icon,
+        title,
+        message: `${booking.farmer || booking.farmerName || 'Farmer'} | ${booking.service || booking.serviceName || 'Processing service'} | ${booking.status || 'Pending'}`,
+        type,
+        category: ['warning', 'danger'].includes(type) ? 'alerts' : type,
+        date: booking.updatedAt || booking.createdAt
+      })
 
-      // PROCESSING JOB ALERTS
-      ...processingJobs.map((job, index) => {
-        const status = normalizeStatus(job.status)
-
-        return {
-          id: `processing-${job.id || index}`,
-          icon:
-            status === 'completed'
-              ? '🫒'
-              : status === 'inprogress'
-                ? '⚙️'
-                : '🌾',
-          title:
-            status === 'completed'
-              ? 'Processing Job Completed'
-              : status === 'inprogress'
-                ? 'Processing Started'
-                : 'Processing Job Update',
-          message: `${job.farmer || 'Farmer'} · ${job.service || 'Processing service'} · ${job.seedQuantity || 0} seed units · ${job.status || 'Pending'}`,
-          type:
-            status === 'completed'
-              ? 'success'
-              : status === 'pending'
-                ? 'warning'
-                : 'info',
-          date: job.updatedAt || job.createdAt || null
-        }
-      }),
-
-      // MOBILE UNIT MAINTENANCE
-      ...units
-        .filter(unit =>
-          ['undermaintenance', 'maintenance'].includes(
-            normalizeStatus(unit.status)
-          )
-        )
-        .map((unit, index) => ({
-          id: `maintenance-${unit.id || index}`,
-          icon: '🛠️',
-          title: 'Unit Maintenance Alert',
-          message: `${unit.vehicleNumber || unit.vehicle || 'Mobile unit'} · ${unit.location || unit.village || 'Location unavailable'}`,
-          type: 'danger',
-          date: unit.updatedAt || null
-        })),
-
-      // MOBILE UNIT ROUTE
-      ...units
-        .filter(unit => normalizeStatus(unit.status) === 'onroute')
-        .map((unit, index) => ({
-          id: `route-${unit.id || index}`,
-          icon: '🚛',
-          title: 'Mobile Unit On Route',
-          message: `${unit.vehicleNumber || unit.vehicle || 'Mobile unit'} is travelling near ${unit.location || unit.village || 'an assigned location'}.`,
+      if (booking.vendorId || booking.vendor) {
+        records.push({
+          id: `vendor-assignment-${getRecordId(booking, index)}`,
+          icon: 'V',
+          title: 'Vendor Assigned',
+          message: `A vendor has been assigned to booking ${booking.bookingId || booking._id || ''}.`,
           type: 'info',
-          date: unit.updatedAt || null
-        }))
-    ]
+          category: 'info',
+          date: booking.updatedAt || booking.createdAt
+        })
+      }
+    })
 
-    const getTimestamp = date => {
-      if (!date) return null
+    safePayments.forEach((payment, index) => {
+      const status = normalizeStatus(payment.status)
 
-      const timestamp = new Date(date).getTime()
+      if (!['pending', 'failed', 'refunded'].includes(status)) return
 
-      return Number.isNaN(timestamp) ? null : timestamp
-    }
+      const amount = Number(payment.amount || 0).toLocaleString('en-IN')
+      const farmer = payment.farmer || payment.farmerName || 'Customer'
+
+      let title = 'Payment Pending'
+      let message = `${farmer} | ₹${amount} payment is awaiting completion.`
+      let type = 'warning'
+
+      if (status === 'failed') {
+        title = 'Payment Failed'
+        message = `${farmer} | ₹${amount} payment has failed.`
+        type = 'danger'
+      } else if (status === 'refunded') {
+        title = 'Payment Refunded'
+        message = `${farmer} | ₹${amount} payment has been refunded.`
+        type = 'info'
+      }
+
+      records.push({
+        id: `payment-${getRecordId(payment, index)}`,
+        icon: '₹',
+        title,
+        message,
+        type,
+        category: ['warning', 'danger'].includes(type) ? 'alerts' : 'info',
+        date: payment.updatedAt || payment.createdAt
+      })
+    })
+
+    safeJobs.forEach((job, index) => {
+      const status = normalizeStatus(job.status)
+
+      let title = 'Processing Job Update'
+      let type = 'info'
+
+      if (status === 'completed') {
+        title = 'Processing Job Completed'
+        type = 'success'
+      } else if (status === 'pending') {
+        title = 'Processing Job Pending'
+        type = 'warning'
+      } else if (status === 'cancelled') {
+        title = 'Processing Job Cancelled'
+        type = 'danger'
+      } else if (status === 'inprogress') {
+        title = 'Processing Started'
+      }
+
+      records.push({
+        id: `processing-${getRecordId(job, index)}`,
+        icon: 'P',
+        title,
+        message: `${job.farmer || 'Farmer'} | ${job.serviceType || job.service || 'Processing'} | ${job.status || 'Pending'}`,
+        type,
+        category: ['warning', 'danger'].includes(type) ? 'alerts' : type,
+        date: job.updatedAt || job.createdAt || job.processingDate
+      })
+    })
+
+    safeUnits.forEach((unit, index) => {
+      const status = normalizeStatus(unit.status)
+      const vehicle = unit.vehicleNumber || unit.vehicle || 'Mobile unit'
+      const location =
+        unit.location ||
+        unit.village ||
+        unit.currentLocation?.village ||
+        'Location unavailable'
+
+      if (['maintenance', 'undermaintenance', 'repair', 'underrepair'].includes(status)) {
+        records.push({
+          id: `maintenance-${getRecordId(unit, index)}`,
+          icon: '!',
+          title: 'Unit Maintenance Alert',
+          message: `${vehicle} | ${location} | Status: ${unit.status}`,
+          type: 'danger',
+          category: 'alerts',
+          date: unit.updatedAt || unit.createdAt
+        })
+      }
+
+      if (['onroute', 'ontheroute', 'intransit'].includes(status)) {
+        records.push({
+          id: `route-${getRecordId(unit, index)}`,
+          icon: 'U',
+          title: 'Mobile Unit On Route',
+          message: `${vehicle} is travelling near ${location}.`,
+          type: 'info',
+          category: 'info',
+          date: unit.updatedAt || unit.createdAt
+        })
+      }
+    })
 
     return records.sort((a, b) => {
-      const dateA = getTimestamp(a.date)
-      const dateB = getTimestamp(b.date)
+      const dateA = getValidDate(a.date)
+      const dateB = getValidDate(b.date)
 
       if (dateA === null && dateB === null) return 0
       if (dateA === null) return 1
@@ -146,35 +249,89 @@ function NotificationPanel() {
     })
   }, [farmers, bookings, payments, units, processingJobs])
 
+  const visibleNotifications = useMemo(() => {
+    return notifications.filter(notification => {
+      if (dismissedIds.includes(notification.id)) return false
+
+      if (filter !== 'all' && notification.category !== filter) return false
+
+      const isRead = readIds.includes(notification.id)
+
+      if (readFilter === 'read' && !isRead) return false
+      if (readFilter === 'unread' && isRead) return false
+
+      const searchText =
+        `${notification.title} ${notification.message}`.toLowerCase()
+
+      return searchText.includes(search.trim().toLowerCase())
+    })
+  }, [notifications, dismissedIds, readIds, filter, readFilter, search])
+
+  const activeNotifications = notifications.filter(
+    notification => !dismissedIds.includes(notification.id)
+  )
+
+  const unreadCount = activeNotifications.filter(
+    notification => !readIds.includes(notification.id)
+  ).length
+
   const counts = {
-    total: notifications.length,
+    total: activeNotifications.length,
+    unread: unreadCount,
+    alerts: activeNotifications.filter(n => n.category === 'alerts').length,
+    info: activeNotifications.filter(n => n.category === 'info').length,
+    success: activeNotifications.filter(n => n.category === 'success').length
+  }
 
-    warning: notifications.filter(
-      notification =>
-        notification.type === 'warning' ||
-        notification.type === 'danger'
-    ).length,
+  const markAsRead = id => {
+    updateSavedState(previous => ({
+      ...previous,
+      read: [...new Set([...(previous.read || []), id])]
+    }))
+  }
 
-    info: notifications.filter(
-      notification => notification.type === 'info'
-    ).length,
+  const markAsUnread = id => {
+    updateSavedState(previous => ({
+      ...previous,
+      read: (previous.read || []).filter(item => item !== id)
+    }))
+  }
 
-    success: notifications.filter(
-      notification => notification.type === 'success'
-    ).length
+  const markAllAsRead = () => {
+    updateSavedState(previous => ({
+      ...previous,
+      read: [...new Set([
+        ...(previous.read || []),
+        ...activeNotifications.map(n => n.id)
+      ])]
+    }))
+  }
+
+  const dismissNotification = id => {
+    updateSavedState(previous => ({
+      ...previous,
+      dismissed: [...new Set([...(previous.dismissed || []), id])]
+    }))
+  }
+
+  const dismissAll = () => {
+    updateSavedState(previous => ({
+      ...previous,
+      dismissed: [...new Set([
+        ...(previous.dismissed || []),
+        ...activeNotifications.map(n => n.id)
+      ])]
+    }))
   }
 
   return (
     <div className="notification-page">
-
       <div className="notification-heading">
         <div>
           <span className="notification-eyebrow">
             HARVESTIQ OPERATIONS
           </span>
-
-          <h1>Notifications Centre 🔔</h1>
-
+          <h1>Notifications Centre</h1>
           <p>
             Stay updated on farmers, bookings, payments,
             processing jobs and mobile unit activity.
@@ -182,107 +339,156 @@ function NotificationPanel() {
         </div>
 
         <span className="notification-count">
-          {counts.total} Updates
+          {unreadCount} Unread
         </span>
       </div>
 
       <div className="notification-summary">
-
         <div className="notification-summary-card">
-          <span>🔔 Total Updates</span>
+          <span>Total Updates</span>
           <h2>{counts.total}</h2>
         </div>
-
         <div className="notification-summary-card">
-          <span>⚠️ Alerts</span>
-          <h2>{counts.warning}</h2>
+          <span>Unread</span>
+          <h2>{counts.unread}</h2>
         </div>
-
         <div className="notification-summary-card">
-          <span>📋 Information</span>
-          <h2>{counts.info}</h2>
+          <span>Alerts</span>
+          <h2>{counts.alerts}</h2>
         </div>
-
         <div className="notification-summary-card">
-          <span>✅ Completed</span>
+          <span>Success Updates</span>
           <h2>{counts.success}</h2>
         </div>
-
       </div>
 
       <section className="notification-list-card">
-
         <div className="notification-list-heading">
           <div>
             <h2>Recent Activity</h2>
-            <p>Updates generated from your application records</p>
+            <p>Updates generated from application records</p>
+          </div>
+
+          <div className="notification-actions">
+            <button
+              type="button"
+              onClick={markAllAsRead}
+              disabled={unreadCount === 0}
+            >
+              Mark All Read
+            </button>
+
+            <button
+              type="button"
+              onClick={dismissAll}
+              disabled={activeNotifications.length === 0}
+            >
+              Dismiss All
+            </button>
           </div>
         </div>
 
-        {notifications.length > 0 ? (
+        <div className="notification-controls">
+          <input
+            type="search"
+            placeholder="Search notifications..."
+            value={search}
+            onChange={event => setSearch(event.target.value)}
+          />
 
+          <select value={filter} onChange={event => setFilter(event.target.value)}>
+            <option value="all">All Notifications</option>
+            <option value="alerts">Alerts</option>
+            <option value="info">Information</option>
+            <option value="success">Success</option>
+          </select>
+
+          <select value={readFilter} onChange={event => setReadFilter(event.target.value)}>
+            <option value="all">Read and Unread</option>
+            <option value="unread">Unread Only</option>
+            <option value="read">Read Only</option>
+          </select>
+        </div>
+
+        {visibleNotifications.length > 0 ? (
           <div className="notification-list">
+            {visibleNotifications.map(notification => {
+              const isRead = readIds.includes(notification.id)
 
-            {notifications.map(notification => (
+              return (
+                <article
+                  className={`notification-item ${notification.type} ${isRead ? 'is-read' : 'is-unread'}`}
+                  key={notification.id}
+                >
+                  <div className="notification-icon">
+                    {notification.icon}
+                  </div>
 
-              <article
-                className={`notification-item ${notification.type}`}
-                key={notification.id}
-              >
-
-                <div className="notification-icon">
-                  {notification.icon}
-                </div>
-
-                <div className="notification-content">
-                  <h3>{notification.title}</h3>
-                  <p>{notification.message}</p>
-
-                  {notification.date &&
-                    !Number.isNaN(new Date(notification.date).getTime()) && (
-                      <small>
-                        {new Date(notification.date).toLocaleString('en-IN')}
-                      </small>
+                  <div className="notification-content">
+                    <h3>{notification.title}</h3>
+                    <p>{notification.message}</p>
+                    {notification.date && getValidDate(notification.date) !== null && (
+                      <small>{formatDate(notification.date)}</small>
                     )}
-                </div>
+                    <small>{isRead ? 'Read' : 'Unread'}</small>
+                  </div>
 
-                <span className="notification-status">
-                  {notification.type === 'success'
-                    ? 'Completed'
-                    : notification.type === 'warning'
-                      ? 'Pending'
-                      : notification.type === 'danger'
-                        ? 'Attention'
-                        : 'Update'}
-                </span>
+                  <span className="notification-status">
+                    {notification.type === 'success'
+                      ? 'Success'
+                      : notification.type === 'warning'
+                        ? 'Pending'
+                        : notification.type === 'danger'
+                          ? 'Attention'
+                          : 'Update'}
+                  </span>
 
-              </article>
+                  <div className="notification-actions">
+                    <button
+                      type="button"
+                      onClick={() => isRead
+                        ? markAsUnread(notification.id)
+                        : markAsRead(notification.id)}
+                    >
+                      {isRead ? 'Mark Unread' : 'Mark Read'}
+                    </button>
 
-            ))}
-
+                    <button
+                      type="button"
+                      className="notification-dismiss"
+                      onClick={() => dismissNotification(notification.id)}
+                      aria-label={`Dismiss ${notification.title}`}
+                      title="Dismiss notification"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </article>
+              )
+            })}
           </div>
-
         ) : (
-
           <div className="notification-empty">
-            <span>🎉</span>
-            <h3>You're all caught up!</h3>
+            <span>✓</span>
+            <h3>
+              {activeNotifications.length === 0
+                ? "You're all caught up!"
+                : 'No matching notifications'}
+            </h3>
             <p>
-              New farmer registrations, booking updates,
-              pending payments, processing activity and unit alerts
-              will appear here when records are added.
+              {activeNotifications.length === 0
+                ? 'New application activity will appear here when records are added.'
+                : 'Try changing your search or filters.'}
             </p>
           </div>
-
         )}
-
       </section>
 
       <p className="notification-disclaimer">
-        These are application-generated notifications based on saved records.
+        Notifications are generated from application records.
+        Read and dismissed preferences are saved in this browser.
         Push notifications and real-time external alerts are not enabled.
       </p>
-
     </div>
   )
 }

@@ -1,4 +1,5 @@
 
+import { useMemo } from 'react'
 import { useApp } from '../context/AppContext'
 import './InvestorOverview.css'
 
@@ -25,64 +26,122 @@ const services = [
   }
 ]
 
+const normalizeStatus = status =>
+  String(status || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s_-]+/g, '')
+
+const formatNumber = value =>
+  new Intl.NumberFormat('en-IN', {
+    maximumFractionDigits: 2
+  }).format(Number(value) || 0)
+
+const safeArray = value => Array.isArray(value) ? value : []
+
 function InvestorOverview() {
   const appData = useApp()
 
-  const farmers = appData.farmers || []
-  const bookings = appData.bookings || []
-  const units = appData.units || []
-  const processingJobs = appData.processingJobs || []
+  const farmers = safeArray(appData.farmers)
+  const bookings = safeArray(appData.bookings)
+  const units = safeArray(appData.units)
+  const processingJobs = safeArray(appData.processingJobs)
+  const payments = safeArray(appData.payments)
 
-  const totalJobs = processingJobs.length
+  const metrics = useMemo(() => {
+    const completedJobs = processingJobs.filter(
+      job => normalizeStatus(job.status) === 'completed'
+    ).length
 
-  const completedJobs = processingJobs.filter(
-    job => job.status?.toLowerCase() === 'completed'
-  ).length
+    const pendingJobs = processingJobs.filter(
+      job => normalizeStatus(job.status) === 'pending'
+    ).length
 
-  const pendingJobs = processingJobs.filter(
-    job => job.status?.toLowerCase() === 'pending'
-  ).length
+    const inProgressJobs = processingJobs.filter(
+      job => normalizeStatus(job.status) === 'inprogress'
+    ).length
 
-  const inProgressJobs = processingJobs.filter(
-    job => job.status?.toLowerCase().replace(/[\s-]+/g, '') === 'inprogress'
-  ).length
+    const cancelledJobs = processingJobs.filter(
+      job => normalizeStatus(job.status) === 'cancelled'
+    ).length
 
-  const totalSeedsProcessed = processingJobs.reduce(
-    (total, job) => total + (Number(job.seedQuantity) || 0),
-    0
-  )
+    const totalJobs = processingJobs.length
 
-  const totalOilExtracted = processingJobs.reduce(
-    (total, job) => total + (Number(job.oilExtracted) || 0),
-    0
-  )
+    const totalSeedsProcessed = processingJobs.reduce(
+      (total, job) =>
+        total + (Number(job.seedQuantity ?? job.quantity) || 0),
+      0
+    )
 
-  const completionRate = totalJobs
-    ? Math.round((completedJobs / totalJobs) * 100)
-    : 0
+    const totalOilExtracted = processingJobs.reduce(
+      (total, job) =>
+        total + (Number(job.oilExtracted) || 0),
+      0
+    )
 
-  const activeUnitIds = new Set(
-    processingJobs
-      .filter(job =>
-        job.status?.toLowerCase().replace(/[\s-]+/g, '') === 'inprogress'
-      )
-      .map(job => job.unitId)
-      .filter(Boolean)
-  )
+    const completionRate = totalJobs
+      ? Math.round((completedJobs / totalJobs) * 100)
+      : 0
 
-  const unitUtilization = units.length
-    ? Math.round((activeUnitIds.size / units.length) * 100)
-    : 0
+    const activeUnitIds = new Set(
+      processingJobs
+        .filter(job => normalizeStatus(job.status) === 'inprogress')
+        .map(job => job.unit?._id || job.unit?.id || job.unitId || job.unit)
+        .filter(Boolean)
+        .map(String)
+    )
 
-  const formatNumber = value =>
-    new Intl.NumberFormat('en-IN', {
-      maximumFractionDigits: 2
-    }).format(value)
+    const unitUtilization = units.length
+      ? Math.min(100, Math.round((activeUnitIds.size / units.length) * 100))
+      : 0
+
+    const confirmedBookings = bookings.filter(
+      booking => normalizeStatus(booking.status) === 'confirmed'
+    ).length
+
+    const completedBookings = bookings.filter(
+      booking => normalizeStatus(booking.status) === 'completed'
+    ).length
+
+    const pendingBookings = bookings.filter(
+      booking => normalizeStatus(booking.status) === 'pending'
+    ).length
+
+    const completedPayments = payments.filter(
+      payment => normalizeStatus(payment.status) === 'completed'
+    )
+
+    const recordedRevenue = completedPayments.reduce(
+      (total, payment) => total + (Number(payment.amount) || 0),
+      0
+    )
+
+    const cancelledBookings = bookings.filter(
+      booking => normalizeStatus(booking.status) === 'cancelled'
+    ).length
+
+    return {
+      totalJobs,
+      completedJobs,
+      pendingJobs,
+      inProgressJobs,
+      cancelledJobs,
+      totalSeedsProcessed,
+      totalOilExtracted,
+      completionRate,
+      unitUtilization,
+      confirmedBookings,
+      completedBookings,
+      pendingBookings,
+      cancelledBookings,
+      recordedRevenue
+    }
+  }, [processingJobs, bookings, payments, units])
 
   return (
     <div className="investor-page">
 
-      {/* HERO SECTION */}
+      {/* HERO */}
       <section className="investor-hero">
         <div className="investor-hero-content">
           <span className="investor-tag">
@@ -110,9 +169,7 @@ function InvestorOverview() {
       <section className="investor-intro">
         <span className="investor-eyebrow">THE HARVESTIQ VISION</span>
 
-        <h2>
-          Processing facilities that move closer to farmers.
-        </h2>
+        <h2>Processing facilities that move closer to farmers.</h2>
 
         <p>
           HarvestIQ aims to reduce the distance between agricultural
@@ -122,18 +179,18 @@ function InvestorOverview() {
         </p>
       </section>
 
-      {/* LIVE BUSINESS PERFORMANCE */}
+      {/* BUSINESS PERFORMANCE */}
       <section className="investor-live-performance">
         <div className="investor-section-heading">
           <span className="investor-eyebrow">
-            LIVE BUSINESS PERFORMANCE
+            RECORDED BUSINESS PERFORMANCE
           </span>
 
           <h2>Our operational performance at a glance.</h2>
 
           <p>
-            Business metrics calculated from the data recorded in the
-            HarvestIQ management platform.
+            Metrics calculated from records currently available in
+            the HarvestIQ management platform.
           </p>
         </div>
 
@@ -153,28 +210,47 @@ function InvestorOverview() {
 
           <article className="investor-metric-card">
             <span>⚙️</span>
-            <h3>{formatNumber(totalJobs)}</h3>
+            <h3>{formatNumber(metrics.totalJobs)}</h3>
             <p>Processing Jobs</p>
           </article>
 
           <article className="investor-metric-card">
             <span>🌾</span>
-            <h3>{formatNumber(totalSeedsProcessed)}</h3>
+            <h3>{formatNumber(metrics.totalSeedsProcessed)}</h3>
             <p>Total Seeds Processed</p>
           </article>
 
           <article className="investor-metric-card">
             <span>🫒</span>
-            <h3>{formatNumber(totalOilExtracted)}</h3>
+            <h3>{formatNumber(metrics.totalOilExtracted)}</h3>
             <p>Total Oil Extracted</p>
           </article>
 
           <article className="investor-metric-card">
             <span>✅</span>
-            <h3>{completionRate}%</h3>
+            <h3>{metrics.completionRate}%</h3>
             <p>Job Completion Rate</p>
           </article>
 
+        </div>
+
+        {/* RECORDED REVENUE */}
+        <div className="investor-operations-panel">
+          <div className="investor-operations-heading">
+            <div>
+              <span className="investor-eyebrow">
+                PAYMENT PERFORMANCE
+              </span>
+              <h3>Recorded revenue</h3>
+            </div>
+          </div>
+
+          <h2>₹{formatNumber(metrics.recordedRevenue)}</h2>
+
+          <small className="investor-data-note">
+            Calculated from payment records marked Completed.
+            This is recorded payment value, not audited revenue or profit.
+          </small>
         </div>
 
         {/* OPERATIONS OVERVIEW */}
@@ -194,25 +270,25 @@ function InvestorOverview() {
 
             <div>
               <span className="operation-dot pending-dot"></span>
-              <strong>{pendingJobs}</strong>
+              <strong>{metrics.pendingJobs}</strong>
               <p>Pending Jobs</p>
             </div>
 
             <div>
               <span className="operation-dot progress-dot"></span>
-              <strong>{inProgressJobs}</strong>
+              <strong>{metrics.inProgressJobs}</strong>
               <p>In Progress</p>
             </div>
 
             <div>
               <span className="operation-dot completed-dot"></span>
-              <strong>{completedJobs}</strong>
+              <strong>{metrics.completedJobs}</strong>
               <p>Completed Jobs</p>
             </div>
 
             <div>
               <span className="operation-dot unit-dot"></span>
-              <strong>{unitUtilization}%</strong>
+              <strong>{metrics.unitUtilization}%</strong>
               <p>Mobile Unit Utilization</p>
             </div>
 
@@ -221,21 +297,48 @@ function InvestorOverview() {
           <div className="investor-progress-section">
             <div className="investor-progress-label">
               <span>Processing completion</span>
-              <strong>{completionRate}%</strong>
+              <strong>{metrics.completionRate}%</strong>
             </div>
 
-            <div className="investor-progress-track">
+            <div
+              className="investor-progress-track"
+              role="progressbar"
+              aria-valuenow={metrics.completionRate}
+              aria-valuemin="0"
+              aria-valuemax="100"
+            >
               <div
                 className="investor-progress-fill"
-                style={{ width: `${completionRate}%` }}
+                style={{ width: `${metrics.completionRate}%` }}
               ></div>
             </div>
           </div>
 
+          <div className="investor-operation-stats">
+            <div>
+              <strong>{metrics.cancelledJobs}</strong>
+              <p>Cancelled Jobs</p>
+            </div>
+            <div>
+              <strong>{metrics.confirmedBookings}</strong>
+              <p>Confirmed Bookings</p>
+            </div>
+            <div>
+              <strong>{metrics.completedBookings}</strong>
+              <p>Completed Bookings</p>
+            </div>
+            <div>
+              <strong>{metrics.pendingBookings}</strong>
+              <p>Pending Bookings</p>
+            </div>
+          </div>
+
           <small className="investor-data-note">
-            Unit utilization represents the share of registered mobile
-            units currently assigned to in-progress processing jobs.
-            Figures depend on the records entered into the platform.
+            Unit utilization estimates the share of registered units
+            associated with in-progress jobs. Cancelled jobs are excluded
+            from the completion-rate denominator only if you later choose
+            to change the business reporting definition; currently all
+            recorded jobs are included.
           </small>
 
         </div>
@@ -246,7 +349,6 @@ function InvestorOverview() {
 
         <article className="investor-info-card problem-card">
           <span>⚠️ THE CHALLENGE</span>
-
           <h3>Challenges faced by farmers</h3>
 
           <ul>
@@ -259,7 +361,6 @@ function InvestorOverview() {
 
         <article className="investor-info-card solution-card">
           <span>💡 OUR SOLUTION</span>
-
           <h3>Processing at the farmer's doorstep</h3>
 
           <ul>
@@ -276,12 +377,8 @@ function InvestorOverview() {
       <section className="investor-services">
 
         <div className="investor-section-heading">
-          <span className="investor-eyebrow">
-            OUR CAPABILITIES
-          </span>
-
+          <span className="investor-eyebrow">OUR CAPABILITIES</span>
           <h2>One platform. Multiple processing services.</h2>
-
           <p>
             Essential post-harvest services delivered through mobile units.
           </p>
@@ -289,14 +386,10 @@ function InvestorOverview() {
 
         <div className="investor-service-grid">
           {services.map(service => (
-            <article
-              className="investor-service-card"
-              key={service.title}
-            >
+            <article className="investor-service-card" key={service.title}>
               <span className="investor-service-icon">
                 {service.icon}
               </span>
-
               <h3>{service.title}</h3>
               <p>{service.description}</p>
             </article>
@@ -308,9 +401,7 @@ function InvestorOverview() {
       {/* BUSINESS MODEL */}
       <section className="investor-model" id="business-model">
 
-        <span className="investor-eyebrow">
-          BUSINESS MODEL
-        </span>
+        <span className="investor-eyebrow">BUSINESS MODEL</span>
 
         <h2>A service-based toll processing model.</h2>
 
@@ -352,9 +443,7 @@ function InvestorOverview() {
       <section className="investor-growth">
 
         <div>
-          <span className="investor-eyebrow">
-            GROWTH OPPORTUNITY
-          </span>
+          <span className="investor-eyebrow">GROWTH OPPORTUNITY</span>
 
           <h2>Built for scalable village-level operations.</h2>
 
@@ -366,23 +455,10 @@ function InvestorOverview() {
         </div>
 
         <div className="growth-points">
-
-          <div>
-            🚛 <strong>Expand mobile unit network</strong>
-          </div>
-
-          <div>
-            📍 <strong>Reach more farming communities</strong>
-          </div>
-
-          <div>
-            🤝 <strong>Build local partnerships</strong>
-          </div>
-
-          <div>
-            📊 <strong>Use operational data for decisions</strong>
-          </div>
-
+          <div>🚛 <strong>Expand mobile unit network</strong></div>
+          <div>📍 <strong>Reach more farming communities</strong></div>
+          <div>🤝 <strong>Build local partnerships</strong></div>
+          <div>📊 <strong>Use operational data for decisions</strong></div>
         </div>
 
       </section>
@@ -392,9 +468,7 @@ function InvestorOverview() {
 
         <span>🌱 HARVESTIQ</span>
 
-        <h2>
-          Bringing processing closer to agriculture.
-        </h2>
+        <h2>Bringing processing closer to agriculture.</h2>
 
         <p>
           Technology · Accessibility · Agricultural Value Addition

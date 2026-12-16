@@ -1,0 +1,115 @@
+
+.staff-dashboard {
+  min-height: 100vh;
+  background: #f4f8f4;
+  color: #24352a;
+  font-family: Arial, sans-serif;
+}
+
+.staff-header {
+  background: #176b3a;
+  color: white;
+  padding: 20px 5%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.staff-header h1 {
+  margin: 0;
+  font-size: 26px;
+}
+
+.staff-header p {
+  margin: 5px 0 0;
+  opacity: 0.85;
+}
+
+.staff-header button {
+  background: white;
+  color: #176b3a;
+  border: none;
+  padding: 10px 22px;
+  border-radius: 7px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.staff-content {
+  max-width: 1100px;
+  margin: auto;
+  padding: 35px 20px;
+}
+
+.staff-welcome {
+  margin-bottom: 25px;
+}
+
+.staff-welcome h2 {
+  font-size: 27px;
+  margin-bottom: 8px;
+}
+
+.staff-welcome p {
+  color: #68766c;
+}
+
+.staff-info {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+  margin-bottom: 35px;
+}
+
+.staff-info div,
+.staff-module-card {
+  background: white;
+  border-radius: 12px;
+  padding: 22px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.05);
+}
+
+.staff-info span {
+  display: block;
+  color: #748078;
+  font-size: 13px;
+  margin-bottom: 9px;
+}
+
+.staff-info strong {
+  overflow-wrap: anywhere;
+}
+
+.staff-modules h2 {
+  margin-bottom: 20px;
+}
+
+.staff-module-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 18px;
+}
+
+.staff-module-card {
+  border-left: 4px solid #23834b;
+}
+
+.staff-module-icon {
+  font-size: 28px;
+}
+
+.staff-module-card h3 {
+  margin: 12px 0;
+}
+
+.staff-module-card span {
+  color: #23834b;
+  font-size: 13px;
+}
+
+@media (max-width: 700px) {
+  .staff-info,
+  .staff-module-grid {
+    grid-template-columns: 1fr;
+  }
+}

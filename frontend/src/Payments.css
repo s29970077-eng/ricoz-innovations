@@ -551,3 +551,18 @@
     align-items: stretch;
   }
 }
+.payment-error {
+  background: #fff0ef;
+  color: #b42318;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin: 12px 0;
+}
+
+.payment-success {
+  background: #eaf7ee;
+  color: #187443;
+  padding: 12px 16px;
+  border-radius: 8px;
+  margin: 12px 0;
+}

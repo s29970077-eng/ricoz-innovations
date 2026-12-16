@@ -2,6 +2,9 @@
 import { useRef, useState } from 'react'
 import './Settings.css'
 
+const SETTINGS_KEY = 'harvestiq_settings'
+const LEGACY_SETTINGS_KEY = 'ricoz_settings'
+
 const defaultProfile = {
   company: 'HarvestIQ',
   admin: 'Administrator',
@@ -9,20 +12,49 @@ const defaultProfile = {
   phone: '',
   location: 'Karnataka, India',
   notificationsEnabled: true,
-  compactMode: false,
+  compactMode: false
 }
+
+// Only application data keys are included in backups.
+// Authentication tokens and other sensitive keys are excluded.
+const BACKUP_KEYS = [
+  'harvestiq_settings',
+  'ricoz_settings',
+  'ricoz_farmers',
+  'ricoz_bookings',
+  'ricoz_services',
+  'ricoz_units',
+  'ricoz_payments',
+  'ricoz_processing_jobs',
+  'harvestiq_farmers',
+  'harvestiq_bookings',
+  'harvestiq_services',
+  'harvestiq_units',
+  'harvestiq_payments',
+  'harvestiq_processing_jobs'
+]
 
 function loadProfile() {
   try {
-    const savedProfile = localStorage.getItem('ricoz_settings')
+    const savedProfile =
+      localStorage.getItem(SETTINGS_KEY) ||
+      localStorage.getItem(LEGACY_SETTINGS_KEY)
 
-    return savedProfile
-      ? { ...defaultProfile, ...JSON.parse(savedProfile) }
-      : defaultProfile
+    if (!savedProfile) return defaultProfile
+
+    return {
+      ...defaultProfile,
+      ...JSON.parse(savedProfile),
+      company: 'HarvestIQ'
+    }
   } catch (error) {
     console.error('Error loading settings:', error)
     return defaultProfile
   }
+}
+
+function getApplicationKeys() {
+  return BACKUP_KEYS.filter(key => localStorage.getItem(key) !== null)
 }
 
 function Settings() {
@@ -32,9 +64,7 @@ function Settings() {
   const [messageType, setMessageType] = useState('success')
   const fileInputRef = useRef(null)
 
-  const appKeys = Object.keys(localStorage).filter(key =>
-    key.startsWith('ricoz_')
-  )
+  const appKeys = getApplicationKeys()
 
   const storageSize = appKeys.reduce((total, key) => {
     const value = localStorage.getItem(key) || ''
@@ -43,23 +73,33 @@ function Settings() {
 
   const storageKB = (storageSize * 2 / 1024).toFixed(2)
 
-  const handleChange = (e) => {
-    const { name, value } = e.target
+  const handleChange = event => {
+    const { name, value } = event.target
 
-    setProfile(prev => ({
-      ...prev,
-      [name]: value,
+    setProfile(previous => ({
+      ...previous,
+      [name]: value
     }))
 
     setSaved(false)
     setMessage('')
   }
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  const handleSubmit = event => {
+    event.preventDefault()
 
     try {
-      localStorage.setItem('ricoz_settings', JSON.stringify(profile))
+      const updatedProfile = {
+        ...profile,
+        company: 'HarvestIQ'
+      }
+
+      localStorage.setItem(
+        SETTINGS_KEY,
+        JSON.stringify(updatedProfile)
+      )
+
+      setProfile(updatedProfile)
       setSaved(true)
       setMessage('HarvestIQ company profile saved successfully.')
       setMessageType('success')
@@ -75,17 +115,19 @@ function Settings() {
     try {
       const data = {}
 
-      Object.keys(localStorage)
-        .filter(key => key.startsWith('ricoz_'))
-        .forEach(key => {
-          data[key] = localStorage.getItem(key)
-        })
+      BACKUP_KEYS.forEach(key => {
+        const value = localStorage.getItem(key)
+
+        if (value !== null) {
+          data[key] = value
+        }
+      })
 
       const backup = {
         application: 'HarvestIQ',
         backupVersion: 1,
         exportedAt: new Date().toISOString(),
-        data,
+        data
       }
 
       const blob = new Blob(
@@ -114,14 +156,14 @@ function Settings() {
     }
   }
 
-  const restoreBackup = async (e) => {
-    const file = e.target.files?.[0]
+  const restoreBackup = async event => {
+    const file = event.target.files?.[0]
 
     if (!file) return
 
     try {
-      const text = await file.text()
-      const backup = JSON.parse(text)
+      const fileText = await file.text()
+      const backup = JSON.parse(fileText)
 
       const validApplication =
         backup.application === 'HarvestIQ' ||
@@ -142,55 +184,89 @@ function Settings() {
       if (
         entries.length === 0 ||
         entries.some(([key, value]) =>
-          !key.startsWith('ricoz_') || typeof value !== 'string'
+          !BACKUP_KEYS.includes(key) ||
+          typeof value !== 'string'
         )
       ) {
         throw new Error('Backup data is invalid or empty.')
       }
 
-      const confirmed = window.confirm(
-        'Restoring this backup will replace the current HarvestIQ application data. Download a backup of your current data first if you need it. Continue?'
-      )
-
-      if (!confirmed) {
-        e.target.value = ''
-        return
-      }
-
-      const existingKeys = Object.keys(localStorage).filter(key =>
-        key.startsWith('ricoz_')
-      )
-
-      existingKeys.forEach(key => localStorage.removeItem(key))
-
+      // Validate stored JSON before replacing current records.
       entries.forEach(([key, value]) => {
-        localStorage.setItem(key, value)
+        try {
+          JSON.parse(value)
+        } catch {
+          throw new Error(`Invalid data found in backup: ${key}`)
+        }
       })
 
-      window.alert('HarvestIQ backup restored successfully. The application will reload.')
+      const confirmed = window.confirm(
+        'Restoring this backup will replace the current HarvestIQ application data. Download a backup of your current data first if needed. Continue?'
+      )
+
+      if (!confirmed) return
+
+      // Keep existing data if a storage write fails.
+      const previousData = {}
+
+      BACKUP_KEYS.forEach(key => {
+        previousData[key] = localStorage.getItem(key)
+      })
+
+      try {
+        BACKUP_KEYS.forEach(key => {
+          localStorage.removeItem(key)
+        })
+
+        entries.forEach(([key, value]) => {
+          localStorage.setItem(key, value)
+        })
+      } catch (restoreError) {
+        BACKUP_KEYS.forEach(key => {
+          localStorage.removeItem(key)
+
+          if (previousData[key] !== null) {
+            localStorage.setItem(key, previousData[key])
+          }
+        })
+
+        throw restoreError
+      }
+
+      window.alert(
+        'HarvestIQ backup restored successfully. The application will reload.'
+      )
+
       window.location.reload()
 
     } catch (error) {
       console.error('Restore error:', error)
 
       setMessage(
-        error.message === 'Invalid HarvestIQ backup file.' ||
-        error.message === 'Backup data is invalid or empty.'
+        error.message.startsWith('Invalid') ||
+        error.message.startsWith('Backup data') ||
+        error.message.startsWith('Invalid data')
           ? error.message
           : 'Unable to restore backup. Check the selected file and available browser storage.'
       )
 
       setMessageType('error')
     } finally {
-      e.target.value = ''
+      event.target.value = ''
     }
   }
 
   const resetProfile = () => {
-    if (window.confirm('Reset company profile details to HarvestIQ defaults?')) {
+    if (
+      window.confirm(
+        'Reset company profile details to HarvestIQ defaults?'
+      )
+    ) {
       setProfile(defaultProfile)
       setSaved(false)
-      setMessage('Default HarvestIQ profile restored. Save settings to apply.')
+      setMessage(
+        'Default HarvestIQ profile restored. Save settings to apply.'
+      )
       setMessageType('success')
     }
   }
@@ -200,8 +276,12 @@ function Settings() {
 
       <div className="settings-header">
         <div>
-          <span className="settings-eyebrow">HARVESTIQ · SMART AGRICULTURE</span>
+          <span className="settings-eyebrow">
+            HARVESTIQ · SMART AGRICULTURE
+          </span>
+
           <h1>Settings & Configuration ⚙️</h1>
+
           <p>
             Manage company information, application preferences and data backups.
           </p>
@@ -212,7 +292,7 @@ function Settings() {
 
         <div className="settings-overview-card">
           <span>🏢 Company</span>
-          <strong>{profile.company}</strong>
+          <strong>HarvestIQ</strong>
           <small>Business profile</small>
         </div>
 
@@ -225,11 +305,12 @@ function Settings() {
         <div className="settings-overview-card">
           <span>📦 Storage Used</span>
           <strong>{storageKB} KB</strong>
-          <small>Approximate HarvestIQ data size</small>
+          <small>Approximate application data size</small>
         </div>
 
       </div>
 
+      {/* COMPANY PROFILE */}
       <div className="settings-card">
 
         <div className="settings-section-heading">
@@ -238,6 +319,7 @@ function Settings() {
             <h2>Company Profile</h2>
             <p>Maintain your organisation and administrator details.</p>
           </div>
+
           <span className="settings-section-icon">🏢</span>
         </div>
 
@@ -249,10 +331,8 @@ function Settings() {
               Company Name *
               <input
                 name="company"
-                value={profile.company}
-                onChange={handleChange}
-                required
-                maxLength="100"
+                value="HarvestIQ"
+                readOnly
               />
             </label>
 
@@ -275,6 +355,7 @@ function Settings() {
                 value={profile.email}
                 onChange={handleChange}
                 required
+                maxLength="150"
               />
             </label>
 
@@ -286,6 +367,7 @@ function Settings() {
                 value={profile.phone}
                 onChange={handleChange}
                 placeholder="Enter contact number"
+                maxLength="20"
               />
             </label>
 
@@ -296,12 +378,14 @@ function Settings() {
                 value={profile.location}
                 onChange={handleChange}
                 placeholder="Enter operating location"
+                maxLength="150"
               />
             </label>
 
           </div>
 
           <div className="settings-form-actions">
+
             <button type="button" onClick={resetProfile}>
               Reset Profile
             </button>
@@ -309,6 +393,7 @@ function Settings() {
             <button type="submit" className="settings-save-btn">
               Save Settings
             </button>
+
           </div>
 
           {saved && (
@@ -320,6 +405,7 @@ function Settings() {
         </form>
       </div>
 
+      {/* PREFERENCES */}
       <div className="settings-card">
 
         <div className="settings-section-heading">
@@ -328,6 +414,7 @@ function Settings() {
             <h2>System Preferences</h2>
             <p>Manage basic application preferences.</p>
           </div>
+
           <span className="settings-section-icon">🔔</span>
         </div>
 
@@ -341,11 +428,11 @@ function Settings() {
             <input
               type="checkbox"
               checked={Boolean(profile.notificationsEnabled)}
-              onChange={e =>
+              onChange={event =>
                 handleChange({
                   target: {
                     name: 'notificationsEnabled',
-                    value: e.target.checked,
+                    value: event.target.checked
                   }
                 })
               }
@@ -364,11 +451,11 @@ function Settings() {
             <input
               type="checkbox"
               checked={Boolean(profile.compactMode)}
-              onChange={e =>
+              onChange={event =>
                 handleChange({
                   target: {
                     name: 'compactMode',
-                    value: e.target.checked,
+                    value: event.target.checked
                   }
                 })
               }
@@ -385,6 +472,7 @@ function Settings() {
 
       </div>
 
+      {/* BACKUP AND RESTORE */}
       <div className="settings-card">
 
         <div className="settings-section-heading">
@@ -393,6 +481,7 @@ function Settings() {
             <h2>Backup & Restore</h2>
             <p>Protect your locally stored HarvestIQ application records.</p>
           </div>
+
           <span className="settings-section-icon">💾</span>
         </div>
 
@@ -400,7 +489,9 @@ function Settings() {
 
           <div className="settings-backup-item">
             <div className="settings-backup-icon">📥</div>
+
             <h3>Download Backup</h3>
+
             <p>
               Export your HarvestIQ application data into a JSON backup file
               that you can keep safely.
@@ -417,7 +508,9 @@ function Settings() {
 
           <div className="settings-backup-item">
             <div className="settings-backup-icon">📤</div>
+
             <h3>Restore Backup</h3>
+
             <p>
               Import a previously downloaded HarvestIQ backup.
               Existing application records will be replaced.
@@ -444,17 +537,21 @@ function Settings() {
 
         <div className="settings-storage-info">
           <strong>Current browser storage</strong>
+
           <span>
             {appKeys.length} application entries · Approximately {storageKB} KB
           </span>
+
           <small>
             Data is stored in this browser's local storage. It is not
             automatically synchronised with a cloud server.
+            Authentication tokens are excluded from backups.
           </small>
         </div>
 
       </div>
 
+      {/* ABOUT */}
       <div className="settings-card settings-about-card">
 
         <div className="settings-section-heading">
@@ -463,6 +560,7 @@ function Settings() {
             <h2>About HarvestIQ</h2>
             <p>Application overview and data information.</p>
           </div>
+
           <span className="settings-section-icon">🌾</span>
         </div>
 
@@ -478,7 +576,7 @@ function Settings() {
 
         <div className="settings-about-row">
           <span>Data Storage</span>
-          <strong>Browser Local Storage</strong>
+          <strong>Browser Local Storage and Backend APIs</strong>
         </div>
 
         <div className="settings-about-row">

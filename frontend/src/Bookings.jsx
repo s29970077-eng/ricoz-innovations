@@ -1,16 +1,99 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useApp } from './context/AppContext'
 import './Bookings.css'
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+
+function getSession() {
+  const staff = localStorage.getItem('harvestiq_staff_user')
+  const admin = localStorage.getItem('harvestiq_admin_user')
+
+  if (staff) {
+    try {
+      const user = JSON.parse(staff)
+      if (user?.role === 'staff') {
+        return {
+          user,
+          token: localStorage.getItem('harvestiq_staff_token'),
+        }
+      }
+    } catch {}
+  }
+
+  if (admin) {
+    try {
+      const user = JSON.parse(admin)
+      if (user?.role === 'admin') {
+        return {
+          user,
+          token: localStorage.getItem('harvestiq_admin_token'),
+        }
+      }
+    } catch {}
+  }
+
+  return { user: null, token: null }
+}
+
+const session = getSession()
+const currentUser = session.user
+
+function hasPermission(action) {
+  if (currentUser?.role === 'admin') return true
+  if (currentUser?.role !== 'staff') return false
+
+  const assigned = Array.isArray(currentUser.assignedModules)
+    ? currentUser.assignedModules
+    : []
+
+  const permissions = currentUser.permissions
+  const modulePermissions =
+    permissions instanceof Map
+      ? permissions.get('bookings')
+      : permissions?.bookings
+
+  return (
+    assigned.includes('bookings') &&
+    modulePermissions?.[action] === true
+  )
+}
+
+async function apiRequest(endpoint, options = {}) {
+  if (!session.token) {
+    throw new Error('Please log in to HarvestIQ before managing bookings.')
+  }
+
+  const response = await fetch(`${API_URL}/api${endpoint}`, {
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${session.token}`,
+      ...options.headers,
+    },
+  })
+
+  const data = await response.json()
+
+  if (!response.ok || data.success === false) {
+    throw new Error(data.message || 'Something went wrong.')
+  }
+
+  return data
+}
+
 function Bookings() {
-  const {
-    bookings,
-    setBookings,
-    farmers,
-    services,
-    units
-  } = useApp()
+  const { farmers, services, units } = useApp()
+
+  const canView = hasPermission('view')
+  const canAdd = hasPermission('add')
+  const canEdit = hasPermission('edit')
+  const canDelete = hasPermission('delete')
+
+  const [bookings, setBookings] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState('')
 
   const emptyForm = {
     farmer: '',
@@ -34,6 +117,33 @@ function Bookings() {
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
 
+  const loadBookings = async () => {
+    if (!canView) {
+      setLoading(false)
+      return
+    }
+
+    try {
+      setError('')
+      const data = await apiRequest('/bookings')
+
+      setBookings(
+        (data.bookings || []).map(booking => ({
+          ...booking,
+          id: booking._id || booking.id || booking.bookingId,
+        }))
+      )
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    loadBookings()
+  }, [])
+
   const total = bookings.length
   const pending = bookings.filter(b => b.status === 'Pending').length
   const confirmed = bookings.filter(b => b.status === 'Confirmed').length
@@ -48,19 +158,21 @@ function Bookings() {
 
   const activeServices = services.filter(s => s.status === 'Active')
 
-  const handleChange = (e) => {
+  const handleChange = e => {
     const { name, value } = e.target
     setForm(prev => ({ ...prev, [name]: value }))
   }
 
-  const handleFarmerChange = (e) => {
-    const selected = farmers.find(f => f.id === e.target.value)
+  const handleFarmerChange = e => {
+    const selected = farmers.find(
+      f => String(f.id || f._id) === e.target.value
+    )
 
     setForm(prev => ({
       ...prev,
       farmer: selected ? selected.name : '',
-      farmerId: selected ? selected.id : '',
-      village: selected ? selected.village || '' : ''
+      farmerId: selected ? String(selected.id || selected._id) : '',
+      village: selected ? selected.village || '' : '',
     }))
   }
 
@@ -70,15 +182,24 @@ function Bookings() {
     setShowForm(false)
   }
 
-  const handleEdit = (booking) => {
+  const openCreateForm = () => {
+    if (!canAdd) return
+    setForm(emptyForm)
+    setEditingId(null)
+    setShowForm(true)
+  }
+
+  const handleEdit = booking => {
+    if (!canEdit) return
+
     const linkedFarmer = farmers.find(f =>
-      f.id === booking.farmerId ||
+      String(f.id || f._id) === String(booking.farmerId) ||
       f.name?.toLowerCase() === booking.farmer?.toLowerCase()
     )
 
     setForm({
       farmer: booking.farmer || '',
-      farmerId: booking.farmerId || linkedFarmer?.id || '',
+      farmerId: booking.farmerId || String(linkedFarmer?.id || linkedFarmer?._id || ''),
       service: booking.service || '',
       quantity: booking.quantity || '',
       crop: booking.crop || '',
@@ -88,14 +209,16 @@ function Bookings() {
       status: booking.status || 'Pending',
     })
 
-    setEditingId(booking.id || booking.bookingId)
+    setEditingId(booking._id || booking.id)
     setShowForm(true)
 
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async e => {
     e.preventDefault()
+
+    if (editingId ? !canEdit : !canAdd) return
 
     const quantity = Number(form.quantity)
 
@@ -109,7 +232,9 @@ function Bookings() {
       return
     }
 
-    const selectedFarmer = farmers.find(f => f.id === form.farmerId)
+    const selectedFarmer = farmers.find(
+      f => String(f.id || f._id) === String(form.farmerId)
+    )
 
     if (!selectedFarmer) {
       alert('Please select a valid registered farmer.')
@@ -126,50 +251,90 @@ function Bookings() {
     }
 
     const bookingData = {
-      ...form,
       farmer: selectedFarmer.name,
-      farmerId: selectedFarmer.id,
+      farmerId: String(selectedFarmer.id || selectedFarmer._id),
+      service: form.service,
       quantity,
+      crop: form.crop,
       village: form.village.trim(),
-      updatedAt: new Date().toISOString(),
+      date: form.date,
+      assignedUnit: form.assignedUnit,
+      status: form.status,
     }
 
-    if (editingId) {
-      setBookings(prev =>
-        prev.map(b =>
-          (b.id || b.bookingId) === editingId
-            ? { ...b, ...bookingData }
-            : b
-        )
-      )
-    } else {
-      const newBooking = {
-        ...bookingData,
-        id: `BK${Date.now().toString().slice(-6)}`,
-        createdAt: new Date().toISOString(),
+    try {
+      setSaving(true)
+      setError('')
+
+      if (editingId) {
+        await apiRequest(`/bookings/${editingId}`, {
+          method: 'PUT',
+          body: JSON.stringify(bookingData),
+        })
+        alert('Booking updated successfully!')
+      } else {
+        await apiRequest('/bookings', {
+          method: 'POST',
+          body: JSON.stringify(bookingData),
+        })
+        alert('Booking created successfully!')
       }
 
-      setBookings(prev => [...prev, newBooking])
+      await loadBookings()
+      resetForm()
+    } catch (err) {
+      setError(err.message)
+      alert(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const updateStatus = async (id, status) => {
+    if (!canEdit) return
+
+    try {
+      setError('')
+
+      await apiRequest(`/bookings/${id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status }),
+      })
+
+      setBookings(prev =>
+        prev.map(b =>
+          (b._id || b.id) === id ? { ...b, status } : b
+        )
+      )
+    } catch (err) {
+      setError(err.message)
+      alert(err.message)
+      await loadBookings()
+    }
+  }
+
+  const deleteBooking = async id => {
+    if (!canDelete) return
+
+    if (!window.confirm('Are you sure you want to delete this booking?')) {
+      return
     }
 
-    resetForm()
-  }
+    try {
+      setError('')
 
-  const updateStatus = (id, status) => {
-    setBookings(prev =>
-      prev.map(b =>
-        (b.id || b.bookingId) === id
-          ? { ...b, status, updatedAt: new Date().toISOString() }
-          : b
-      )
-    )
-  }
+      await apiRequest(`/bookings/${id}`, {
+        method: 'DELETE',
+      })
 
-  const deleteBooking = (id) => {
-    if (window.confirm('Are you sure you want to delete this booking?')) {
       setBookings(prev =>
-        prev.filter(b => (b.id || b.bookingId) !== id)
+        prev.filter(b => (b._id || b.id) !== id)
       )
+
+      alert('Booking deleted successfully!')
+    } catch (err) {
+      setError(err.message)
+      alert(err.message)
     }
   }
 
@@ -191,7 +356,7 @@ function Bookings() {
         b.village,
         b.status,
         b.crop,
-        b.assignedUnit
+        b.assignedUnit,
       ].join(' ').toLowerCase()
 
       const matchesSearch = searchText.includes(search.toLowerCase())
@@ -199,7 +364,6 @@ function Bookings() {
         statusFilter === 'All' || b.status === statusFilter
       const matchesService =
         serviceFilter === 'All' || b.service === serviceFilter
-
       const matchesFromDate = !fromDate || (b.date && b.date >= fromDate)
       const matchesToDate = !toDate || (b.date && b.date <= toDate)
 
@@ -213,14 +377,26 @@ function Bookings() {
     })
   }, [bookings, search, statusFilter, serviceFilter, fromDate, toDate])
 
-  const getUnitName = (unitId) => {
+  const getUnitName = unitId => {
     if (!unitId) return 'Not assigned'
 
-    const unit = units.find(u => u.id === unitId)
+    const unit = units.find(
+      u => String(u.id || u._id) === String(unitId)
+    )
 
     return unit
-      ? unit.vehicleNumber || unit.name || unit.id
+      ? unit.vehicleNumber || unit.name || unit.id || unit._id
       : unitId
+  }
+
+  if (!canView) {
+    return (
+      <div className="bookings-page">
+        <div className="booking-error" role="alert">
+          You do not have View permission for Bookings. Please contact your Super Admin.
+        </div>
+      </div>
+    )
   }
 
   return (
@@ -233,24 +409,27 @@ function Bookings() {
           <p>Manage village-level agricultural and cold-press oil processing requests.</p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            if (showForm) {
-              resetForm()
-            } else {
-              setForm(emptyForm)
-              setEditingId(null)
-              setShowForm(true)
-            }
-          }}
-        >
-          + Create Booking
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            onClick={() => {
+              if (showForm) resetForm()
+              else openCreateForm()
+            }}
+          >
+            + Create Booking
+          </button>
+        )}
       </div>
 
-      <div className="booking-summary">
+      {error && (
+        <div role="alert" className="booking-error">
+          {error}
+          <button type="button" onClick={loadBookings}>Retry</button>
+        </div>
+      )}
 
+      <div className="booking-summary">
         <div className="booking-summary-card">
           <span>📋 Total Bookings</span>
           <h2>{total}</h2>
@@ -274,7 +453,6 @@ function Bookings() {
           <h2>{completed}</h2>
           <small>Successfully completed</small>
         </div>
-
       </div>
 
       <div className="oil-booking-highlight">
@@ -290,14 +468,8 @@ function Bookings() {
       </div>
 
       <div className="booking-status-overview">
-        <div>
-          <strong>{confirmed}</strong>
-          <span>Confirmed</span>
-        </div>
-        <div>
-          <strong>{cancelled}</strong>
-          <span>Cancelled</span>
-        </div>
+        <div><strong>{confirmed}</strong><span>Confirmed</span></div>
+        <div><strong>{cancelled}</strong><span>Cancelled</span></div>
         <div>
           <strong>{total ? Math.round((completed / total) * 100) : 0}%</strong>
           <span>Completion Rate</span>
@@ -306,7 +478,6 @@ function Bookings() {
 
       {showForm && (
         <div className="booking-form-card">
-
           <div className="booking-form-heading">
             <div>
               <span>{editingId ? 'UPDATE PROCESSING REQUEST' : 'NEW PROCESSING REQUEST'}</span>
@@ -316,9 +487,7 @@ function Bookings() {
           </div>
 
           <form onSubmit={handleSubmit}>
-
             <div className="booking-form-grid">
-
               <label>
                 Registered Farmer *
                 <select
@@ -328,11 +497,14 @@ function Bookings() {
                   required
                 >
                   <option value="">Select farmer</option>
-                  {farmers.map(f => (
-                    <option key={f.id} value={f.id}>
-                      {f.name} — {f.village || 'Village not specified'}
-                    </option>
-                  ))}
+                  {farmers.map(f => {
+                    const farmerId = String(f.id || f._id)
+                    return (
+                      <option key={farmerId} value={farmerId}>
+                        {f.name} — {f.village || 'Village not specified'}
+                      </option>
+                    )
+                  })}
                 </select>
               </label>
 
@@ -346,7 +518,7 @@ function Bookings() {
                 >
                   <option value="">Select service</option>
                   {activeServices.map(s => (
-                    <option key={s.id} value={s.name}>
+                    <option key={s.id || s._id || s.name} value={s.name}>
                       {s.name} — ₹{s.rate ?? s.price ?? 0}/{s.unit || 'kg'}
                     </option>
                   ))}
@@ -355,11 +527,7 @@ function Bookings() {
 
               <label>
                 Oilseed / Crop Type
-                <select
-                  name="crop"
-                  value={form.crop}
-                  onChange={handleChange}
-                >
+                <select name="crop" value={form.crop} onChange={handleChange}>
                   <option value="">Select crop</option>
                   <option>Groundnut</option>
                   <option>Sesame</option>
@@ -416,23 +584,23 @@ function Bookings() {
                   <option value="">Not assigned</option>
                   {units
                     .filter(u =>
-                      u.status === 'Available' || u.id === form.assignedUnit
+                      u.status === 'Available' ||
+                      String(u.id || u._id) === String(form.assignedUnit)
                     )
-                    .map(u => (
-                      <option key={u.id} value={u.id}>
-                        {u.vehicleNumber || u.name || u.id} — {u.location || 'Location unavailable'}
-                      </option>
-                    ))}
+                    .map(u => {
+                      const unitId = String(u.id || u._id)
+                      return (
+                        <option key={unitId} value={unitId}>
+                          {u.vehicleNumber || u.name || unitId} — {u.location || 'Location unavailable'}
+                        </option>
+                      )
+                    })}
                 </select>
               </label>
 
               <label>
                 Booking Status
-                <select
-                  name="status"
-                  value={form.status}
-                  onChange={handleChange}
-                >
+                <select name="status" value={form.status} onChange={handleChange}>
                   <option>Pending</option>
                   <option>Confirmed</option>
                   <option>In Progress</option>
@@ -440,22 +608,23 @@ function Bookings() {
                   <option>Cancelled</option>
                 </select>
               </label>
-
             </div>
 
             <div className="booking-form-actions">
               <button type="button" onClick={resetForm}>Cancel</button>
-              <button type="submit">
-                {editingId ? '✓ Update Booking' : '✓ Save Booking'}
+              <button type="submit" disabled={saving}>
+                {saving
+                  ? 'Saving...'
+                  : editingId
+                    ? '✓ Update Booking'
+                    : '✓ Save Booking'}
               </button>
             </div>
-
           </form>
         </div>
       )}
 
       <div className="booking-table-card">
-
         <div className="booking-table-header">
           <div>
             <h2>All Processing Bookings</h2>
@@ -470,11 +639,7 @@ function Bookings() {
         </div>
 
         <div className="booking-filters">
-
-          <select
-            value={statusFilter}
-            onChange={e => setStatusFilter(e.target.value)}
-          >
+          <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
             <option value="All">All Statuses</option>
             <option>Pending</option>
             <option>Confirmed</option>
@@ -483,10 +648,7 @@ function Bookings() {
             <option>Cancelled</option>
           </select>
 
-          <select
-            value={serviceFilter}
-            onChange={e => setServiceFilter(e.target.value)}
-          >
+          <select value={serviceFilter} onChange={e => setServiceFilter(e.target.value)}>
             <option value="All">All Services</option>
             {[...new Set(bookings.map(b => b.service).filter(Boolean))].map(service => (
               <option key={service} value={service}>{service}</option>
@@ -495,11 +657,7 @@ function Bookings() {
 
           <label>
             From
-            <input
-              type="date"
-              value={fromDate}
-              onChange={e => setFromDate(e.target.value)}
-            />
+            <input type="date" value={fromDate} onChange={e => setFromDate(e.target.value)} />
           </label>
 
           <label>
@@ -512,14 +670,9 @@ function Bookings() {
             />
           </label>
 
-          <button
-            type="button"
-            className="booking-clear-filters"
-            onClick={clearFilters}
-          >
+          <button type="button" className="booking-clear-filters" onClick={clearFilters}>
             Clear Filters
           </button>
-
         </div>
 
         <p className="booking-filter-result">
@@ -527,7 +680,6 @@ function Bookings() {
         </p>
 
         <div className="booking-table-wrapper">
-
           <table>
             <thead>
               <tr>
@@ -540,18 +692,25 @@ function Bookings() {
                 <th>Date</th>
                 <th>Mobile Unit</th>
                 <th>Status</th>
-                <th>Actions</th>
+                {(canEdit || canDelete) && <th>Actions</th>}
               </tr>
             </thead>
 
             <tbody>
-              {filteredBookings.length > 0 ? (
+              {loading ? (
+                <tr>
+                  <td colSpan={canEdit || canDelete ? 10 : 9}>
+                    Loading bookings from MongoDB...
+                  </td>
+                </tr>
+              ) : filteredBookings.length > 0 ? (
                 filteredBookings.map(b => {
-                  const bookingId = b.id || b.bookingId
+                  const mongoId = b._id || b.id
+                  const displayId = b.bookingId || b.id
 
                   return (
-                    <tr key={bookingId}>
-                      <td>{bookingId}</td>
+                    <tr key={mongoId}>
+                      <td>{displayId}</td>
                       <td>{b.farmer}</td>
                       <td>{b.service}</td>
                       <td>{b.crop || '—'}</td>
@@ -561,44 +720,54 @@ function Bookings() {
                       <td>{getUnitName(b.assignedUnit)}</td>
 
                       <td>
-                        <select
-                          className={`booking-status-select ${(b.status || 'pending').toLowerCase().replaceAll(' ', '-')}`}
-                          value={b.status || 'Pending'}
-                          onChange={e => updateStatus(bookingId, e.target.value)}
-                        >
-                          <option>Pending</option>
-                          <option>Confirmed</option>
-                          <option>In Progress</option>
-                          <option>Completed</option>
-                          <option>Cancelled</option>
-                        </select>
+                        {canEdit ? (
+                          <select
+                            className={`booking-status-select ${(b.status || 'pending').toLowerCase().replaceAll(' ', '-')}`}
+                            value={b.status || 'Pending'}
+                            onChange={e => updateStatus(mongoId, e.target.value)}
+                          >
+                            <option>Pending</option>
+                            <option>Confirmed</option>
+                            <option>In Progress</option>
+                            <option>Completed</option>
+                            <option>Cancelled</option>
+                          </select>
+                        ) : (
+                          <span>{b.status || 'Pending'}</span>
+                        )}
                       </td>
 
-                      <td>
-                        <div className="booking-row-actions">
-                          <button
-                            type="button"
-                            className="booking-edit-button"
-                            onClick={() => handleEdit(b)}
-                          >
-                            Edit
-                          </button>
+                      {(canEdit || canDelete) && (
+                        <td>
+                          <div className="booking-row-actions">
+                            {canEdit && (
+                              <button
+                                type="button"
+                                className="booking-edit-button"
+                                onClick={() => handleEdit(b)}
+                              >
+                                Edit
+                              </button>
+                            )}
 
-                          <button
-                            type="button"
-                            className="booking-delete-button"
-                            onClick={() => deleteBooking(bookingId)}
-                          >
-                            Delete
-                          </button>
-                        </div>
-                      </td>
+                            {canDelete && (
+                              <button
+                                type="button"
+                                className="booking-delete-button"
+                                onClick={() => deleteBooking(mongoId)}
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   )
                 })
               ) : (
                 <tr>
-                  <td colSpan="10">
+                  <td colSpan={canEdit || canDelete ? 10 : 9}>
                     {total
                       ? 'No matching bookings found. Try changing your filters.'
                       : 'No bookings found. Click Create Booking to begin.'}
@@ -607,15 +776,13 @@ function Bookings() {
               )}
             </tbody>
           </table>
-
         </div>
       </div>
 
       <p className="booking-demo-note">
-        Demo prototype: Booking records are stored locally in this browser.
-        No live farmer dispatch or GPS tracking is connected.
+        Live MongoDB connection: Booking records are retrieved and managed through the HarvestIQ backend.
+        Mobile unit GPS tracking is not connected yet.
       </p>
-
     </div>
   )
 }

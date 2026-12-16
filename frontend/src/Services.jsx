@@ -3,8 +3,55 @@ import { useState } from 'react'
 import { useApp } from './context/AppContext'
 import './Services.css'
 
+function getCurrentUser() {
+  try {
+    const staff = JSON.parse(
+      localStorage.getItem('harvestiq_staff_user') || 'null'
+    )
+
+    if (staff?.role === 'staff') return staff
+
+    const admin = JSON.parse(
+      localStorage.getItem('harvestiq_admin_user') || 'null'
+    )
+
+    if (admin?.role === 'admin') return admin
+
+    return null
+  } catch {
+    return null
+  }
+}
+
 function Services() {
-  const { services, setServices } = useApp()
+  const { services = [], setServices } = useApp()
+
+  const currentUser = getCurrentUser()
+  const isAdmin = currentUser?.role === 'admin'
+  const isStaff = currentUser?.role === 'staff'
+
+  const assignedModules = Array.isArray(currentUser?.assignedModules)
+    ? currentUser.assignedModules
+    : []
+
+  const permissions = currentUser?.permissions?.services || {}
+
+  const hasPermission = action => {
+    if (isAdmin) return true
+
+    return (
+      isStaff &&
+      assignedModules.includes('services') &&
+      permissions[action] === true
+    )
+  }
+
+  const canView = hasPermission('view')
+  const canAdd = hasPermission('add')
+  const canEdit = hasPermission('edit')
+  const canDelete = hasPermission('delete')
+
+  const safeServices = Array.isArray(services) ? services : []
 
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState(null)
@@ -20,37 +67,60 @@ function Services() {
 
   const [form, setForm] = useState(emptyForm)
 
-  const activeCount = services.filter(
-    s => s.status === 'Active'
-  ).length
+  const isCoreOilService = service => {
+    const name = service?.name?.toLowerCase() || ''
 
-  const inactiveCount = services.filter(
-    s => s.status === 'Inactive'
-  ).length
-
-  const featuredService = services.find(service =>
-    service.name?.toLowerCase().includes('cold press') ||
-    service.name?.toLowerCase().includes('oil extraction')
-  )
-
-  const supportingServices = services.filter(
-    service => service.id !== featuredService?.id
-  )
-
-  const filteredServices = supportingServices.filter(service =>
-    service.name?.toLowerCase().includes(search.toLowerCase())
-  )
-
-  const handleChange = (e) => {
-    setForm({
-      ...form,
-      [e.target.name]: e.target.value
-    })
+    return (
+      name.includes('cold press') ||
+      name.includes('cold-press') ||
+      name.includes('oil extraction')
+    )
   }
 
-  // ADD OR UPDATE SERVICE
-  const handleSubmit = (e) => {
-    e.preventDefault()
+  const featuredService = safeServices.find(isCoreOilService)
+
+  const supportingServices = safeServices.filter(
+    service => !isCoreOilService(service)
+  )
+
+  const activeCount = safeServices.filter(
+    service => service.status === 'Active'
+  ).length
+
+  const inactiveCount = safeServices.filter(
+    service => service.status === 'Inactive'
+  ).length
+
+  const filteredServices = supportingServices.filter(service => {
+    const searchText = search.toLowerCase()
+
+    return (
+      service.name?.toLowerCase().includes(searchText) ||
+      service.description?.toLowerCase().includes(searchText)
+    )
+  })
+
+  const handleChange = event => {
+    const { name, value } = event.target
+
+    setForm(previous => ({
+      ...previous,
+      [name]: value
+    }))
+  }
+
+  const handleSubmit = event => {
+    event.preventDefault()
+
+    if (editId !== null && !canEdit) {
+      alert('You do not have permission to edit services.')
+      return
+    }
+
+    if (editId === null && !canAdd) {
+      alert('You do not have permission to add services.')
+      return
+    }
 
     const serviceName = form.name.trim()
 
@@ -59,9 +129,9 @@ function Services() {
       return
     }
 
-    const duplicate = services.some(service =>
+    const duplicate = safeServices.some(service =>
       service.name?.trim().toLowerCase() === serviceName.toLowerCase() &&
-      service.id !== editId
+      String(service.id || service._id) !== String(editId)
     )
 
     if (duplicate) {
@@ -71,7 +141,11 @@ function Services() {
 
     const rate = Number(form.rate)
 
-    if (!Number.isFinite(rate) || rate < 0 || form.rate === '') {
+    if (
+      form.rate === '' ||
+      !Number.isFinite(rate) ||
+      rate < 0
+    ) {
       alert('Please enter a valid processing rate.')
       return
     }
@@ -79,20 +153,21 @@ function Services() {
     const serviceData = {
       ...form,
       name: serviceName,
+      description: form.description.trim(),
       rate
     }
 
     if (editId !== null) {
-      setServices(prev =>
-        prev.map(service =>
-          service.id === editId
+      setServices(previous =>
+        previous.map(service =>
+          String(service.id || service._id) === String(editId)
             ? { ...service, ...serviceData }
             : service
         )
       )
     } else {
-      setServices(prev => [
-        ...prev,
+      setServices(previous => [
+        ...previous,
         {
           ...serviceData,
           id: `SRV${Date.now()}`
@@ -103,41 +178,57 @@ function Services() {
     closeForm()
   }
 
-  // EDIT SERVICE
-  const handleEdit = (service) => {
+  const handleEdit = service => {
+    if (!canEdit) {
+      alert('You do not have permission to edit services.')
+      return
+    }
+
     setForm({
-      name: service.name,
+      name: service.name || '',
       description: service.description || '',
       rate: String(service.rate ?? service.price ?? ''),
       unit: service.unit || 'kg',
       status: service.status || 'Active',
     })
 
-    setEditId(service.id)
+    setEditId(service.id || service._id)
     setShowForm(true)
   }
 
-  // DELETE SERVICE
-  const handleDelete = (id) => {
-    if (id === featuredService?.id) {
-      alert(
-        'The core Cold-Press Oil Extraction service cannot be deleted.'
-      )
+  const handleDelete = service => {
+    if (!canDelete) {
+      alert('You do not have permission to delete services.')
       return
     }
 
-    if (window.confirm('Are you sure you want to delete this service?')) {
-      setServices(prev =>
-        prev.filter(service => service.id !== id)
-      )
+    if (isCoreOilService(service)) {
+      alert('The core Cold-Press Oil Extraction service cannot be deleted.')
+      return
     }
+
+    if (!window.confirm(`Are you sure you want to delete ${service.name}?`)) {
+      return
+    }
+
+    const id = service.id || service._id
+
+    setServices(previous =>
+      previous.filter(item =>
+        String(item.id || item._id) !== String(id)
+      )
+    )
   }
 
-  // ACTIVATE OR DEACTIVATE SERVICE
-  const toggleStatus = (id) => {
-    setServices(prev =>
-      prev.map(service =>
-        service.id === id
+  const toggleStatus = id => {
+    if (!canEdit) {
+      alert('You do not have permission to change service status.')
+      return
+    }
+
+    setServices(previous =>
+      previous.map(service =>
+        String(service.id || service._id) === String(id)
           ? {
               ...service,
               status: service.status === 'Active' ? 'Inactive' : 'Active'
@@ -153,15 +244,27 @@ function Services() {
     setForm(emptyForm)
   }
 
-  // SERVICE CARD
-  const renderServiceCard = (service) => {
+  const openAddForm = () => {
+    if (!canAdd) {
+      alert('You do not have permission to add services.')
+      return
+    }
+
+    setForm(emptyForm)
+    setEditId(null)
+    setShowForm(true)
+  }
+
+  const renderServiceCard = service => {
+    const id = service.id || service._id
     const price = service.rate ?? service.price ?? 0
 
     return (
-      <div className="service-card" key={service.id}>
+      <div className="service-card" key={id}>
         <div className="service-card-top">
           <div>
             <h2>{service.name}</h2>
+
             <span className={`service-status ${(service.status || 'Active').toLowerCase()}`}>
               {service.status || 'Active'}
             </span>
@@ -178,21 +281,40 @@ function Services() {
         </p>
 
         <div className="service-card-actions">
-          <button type="button" onClick={() => handleEdit(service)}>
-            ✏️ Edit
-          </button>
+          {canEdit && (
+            <>
+              <button onClick={() => handleEdit(service)}>
+                Edit
+              </button>
 
-          <button type="button" onClick={() => toggleStatus(service.id)}>
-            {service.status === 'Active' ? 'Deactivate' : 'Activate'}
-          </button>
+              <button onClick={() => toggleStatus(id)}>
+                {service.status === 'Active' ? 'Deactivate' : 'Activate'}
+              </button>
+            </>
+          )}
 
-          <button
-            type="button"
-            className="service-delete"
-            onClick={() => handleDelete(service.id)}
-          >
-            Delete
-          </button>
+          {canDelete && (
+            <button
+              className="service-delete"
+              onClick={() => handleDelete(service)}
+            >
+              Delete
+            </button>
+          )}
+        </div>
+      </div>
+    )
+  }
+
+  if (!canView) {
+    return (
+      <div className="services-page">
+        <div className="service-form-card">
+          <h2>Access Restricted</h2>
+          <p>
+            You do not have permission to view Processing Services.
+            Please contact your Super Admin.
+          </p>
         </div>
       </div>
     )
@@ -200,36 +322,28 @@ function Services() {
 
   return (
     <div className="services-page">
-
-      {/* HEADER */}
       <div className="services-header">
         <div>
-          <span className="services-eyebrow">
-            HARVESTIQ
-          </span>
-          <h1>Processing Services 🌿</h1>
+          <span className="services-eyebrow">HARVESTIQ</span>
+
+          <h1>Processing Services</h1>
+
           <p>
             Mobile agricultural processing solutions for farming communities.
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setForm(emptyForm)
-            setEditId(null)
-            setShowForm(true)
-          }}
-        >
-          + Add Service
-        </button>
+        {canAdd && (
+          <button onClick={openAddForm}>
+            + Add Service
+          </button>
+        )}
       </div>
 
-      {/* SUMMARY */}
       <div className="services-summary">
         <div className="service-summary-card">
           <span>Total Services</span>
-          <h2>{services.length}</h2>
+          <h2>{safeServices.length}</h2>
           <small>All registered services</small>
         </div>
 
@@ -246,12 +360,9 @@ function Services() {
         </div>
       </div>
 
-      {/* ADD / EDIT FORM */}
       {showForm && (
         <div className="service-form-card">
-          <h2>
-            {editId !== null ? 'Edit Service' : 'Add New Service'}
-          </h2>
+          <h2>{editId !== null ? 'Edit Service' : 'Add New Service'}</h2>
 
           <form onSubmit={handleSubmit}>
             <label>
@@ -311,8 +422,8 @@ function Services() {
                   value={form.status}
                   onChange={handleChange}
                 >
-                  <option>Active</option>
-                  <option>Inactive</option>
+                  <option value="Active">Active</option>
+                  <option value="Inactive">Inactive</option>
                 </select>
               </label>
             </div>
@@ -330,7 +441,6 @@ function Services() {
         </div>
       )}
 
-      {/* FEATURED OIL EXTRACTION SERVICE */}
       {featuredService && (
         <section className="featured-oil-service">
           <div className="featured-oil-image">
@@ -338,12 +448,13 @@ function Services() {
               src="https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=1000&q=85"
               alt="Golden cooking oil"
             />
-            <span>⭐ HARVESTIQ CORE SERVICE</span>
+
+            <span>HARVESTIQ CORE SERVICE</span>
           </div>
 
           <div className="featured-oil-content">
             <span className="oil-service-label">
-              🌻 FEATURED PROCESSING SOLUTION
+              FEATURED PROCESSING SOLUTION
             </span>
 
             <h2>Cold-Press Oil Extraction</h2>
@@ -356,17 +467,17 @@ function Services() {
 
             <div className="oil-service-highlights">
               <div>
-                <strong>🚛 Mobile Units</strong>
+                <strong>Mobile Units</strong>
                 <small>Village-level processing</small>
               </div>
 
               <div>
-                <strong>🌻 Oilseed Processing</strong>
+                <strong>Oilseed Processing</strong>
                 <small>Local oil extraction service</small>
               </div>
 
               <div>
-                <strong>🤝 Farmer Focus</strong>
+                <strong>Farmer Focus</strong>
                 <small>Convenient toll processing</small>
               </div>
             </div>
@@ -374,41 +485,43 @@ function Services() {
             <div className="featured-oil-bottom">
               <div>
                 <span>Processing rate</span>
+
                 <h3>
                   ₹{featuredService.rate ?? featuredService.price ?? 0}
                   <small> / {featuredService.unit || 'kg'}</small>
                 </h3>
+
                 <small>
                   Demo rate – subject to business validation
                 </small>
               </div>
 
               <div className="featured-oil-actions">
-                <button
-                  type="button"
-                  onClick={() => handleEdit(featuredService)}
-                >
-                  ✏️ Edit Service
-                </button>
+                {canEdit && (
+                  <>
+                    <button onClick={() => handleEdit(featuredService)}>
+                      Edit Service
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={() => toggleStatus(featuredService.id)}
-                >
-                  {featuredService.status === 'Active'
-                    ? 'Deactivate'
-                    : 'Activate'}
-                </button>
+                    <button onClick={() =>
+                      toggleStatus(featuredService.id || featuredService._id)
+                    }>
+                      {featuredService.status === 'Active'
+                        ? 'Deactivate'
+                        : 'Activate'}
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           </div>
         </section>
       )}
 
-      {/* SUPPORTING SERVICES */}
       <div className="supporting-services-heading">
         <div>
           <h2>Supporting Agricultural Services</h2>
+
           <p>
             Additional services available through the HarvestIQ processing model.
           </p>
@@ -420,8 +533,8 @@ function Services() {
       <input
         className="service-search"
         value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        placeholder="🔍 Search supporting services..."
+        onChange={event => setSearch(event.target.value)}
+        placeholder="Search supporting services..."
       />
 
       <div className="service-list">
@@ -436,7 +549,6 @@ function Services() {
         Note: Displayed processing rates are demonstration values for this
         prototype, not confirmed commercial quotations.
       </p>
-
     </div>
   )
 }
