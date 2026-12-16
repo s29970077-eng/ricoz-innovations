@@ -1,8 +1,4 @@
 
-const dns = require("dns");
-
-dns.setServers(["8.8.8.8", "8.8.4.4"]);
-
 require("dotenv").config();
 
 const express = require("express");
@@ -19,8 +15,11 @@ app.use(
   cors({
     origin: [
       "http://localhost:5173",
-      "http://127.0.0.1:5173"
-    ]
+      "http://127.0.0.1:5173",
+      "https://ricoz-innovations.vercel.app"
+    ],
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"]
   })
 );
 
@@ -90,19 +89,15 @@ app.get("/api/health", (req, res) => {
 // =====================================
 
 async function connectDB() {
-  try {
-    if (!process.env.MONGODB_URI) {
-      throw new Error("MONGODB_URI is missing in .env file");
-    }
-
-    await mongoose.connect(process.env.MONGODB_URI, {
-      serverSelectionTimeoutMS: 10000
-    });
-
-    console.log("MongoDB connected successfully!");
-  } catch (error) {
-    console.error("MongoDB connection error:", error.message);
+  if (!process.env.MONGODB_URI) {
+    throw new Error("MONGODB_URI is missing");
   }
+
+  await mongoose.connect(process.env.MONGODB_URI, {
+    serverSelectionTimeoutMS: 10000
+  });
+
+  console.log("MongoDB connected successfully!");
 }
 
 // =====================================
@@ -111,9 +106,17 @@ async function connectDB() {
 
 const PORT = process.env.PORT || 5000;
 
-app.listen(PORT, async () => {
-  console.log(`HarvestIQ server running on port ${PORT}`);
-  console.log(`Local URL: http://localhost:${PORT}`);
+async function startServer() {
+  try {
+    await connectDB();
 
-  await connectDB();
-});
+    app.listen(PORT, "0.0.0.0", () => {
+      console.log(`HarvestIQ backend running on port ${PORT}`);
+    });
+  } catch (error) {
+    console.error("Backend startup failed:", error.message);
+    process.exit(1);
+  }
+}
+
+startServer();
