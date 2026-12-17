@@ -30,39 +30,69 @@ export default function CustomerDashboard({ onNavigate }) {
         </button>
       </div>
 
-      {error && <div style={{ background: "#f7e0dd", color: "var(--cp-danger)", padding: 12, borderRadius: 8, marginTop: 18 }}>{error}</div>}
+      {error && (
+        <div style={{ background: "#fce8e8", color: "#b84a4a", padding: 12, borderRadius: 8, marginTop: 18 }}>
+          {error}
+        </div>
+      )}
 
       <div className="cp-grid-4" style={{ marginTop: 18 }}>
-        <div className="cp-card"><div className="cp-stat-label">Total bookings</div><div className="cp-stat-value">{bookings.length}</div></div>
-        <div className="cp-card"><div className="cp-stat-label">Pending</div><div className="cp-stat-value">{countOf("Pending")}</div></div>
-        <div className="cp-card"><div className="cp-stat-label">In progress</div><div className="cp-stat-value">{countOf("In Progress")}</div></div>
-        <div className="cp-card"><div className="cp-stat-label">Completed</div><div className="cp-stat-value">{countOf("Completed")}</div></div>
+        <div className="cp-card">
+          <div className="cp-stat-label">Total bookings</div>
+          <div className="cp-stat-value">{bookings.length}</div>
+        </div>
+        <div className="cp-card">
+          <div className="cp-stat-label">Pending</div>
+          <div className="cp-stat-value">{countOf("Pending")}</div>
+        </div>
+        <div className="cp-card">
+          <div className="cp-stat-label">In progress</div>
+          <div className="cp-stat-value">{countOf("In Progress")}</div>
+        </div>
+        <div className="cp-card">
+          <div className="cp-stat-label">Completed</div>
+          <div className="cp-stat-value">{countOf("Completed")}</div>
+        </div>
       </div>
 
       <div className="cp-card" style={{ marginTop: 18 }}>
-        <div className="cp-section-title">
-          <h3>Recent bookings</h3>
-          <button className="cp-btn" onClick={() => onNavigate("history")}>View all</button>
+        <div className="cp-section-heading">
+          <div>
+            <h2>Recent Bookings 📋</h2>
+            <p>Latest farmer processing requests</p>
+          </div>
+          <button className="cp-btn" onClick={() => onNavigate("history")}>
+            View All
+          </button>
         </div>
 
         {bookings.length === 0 ? (
-          <p style={{ color: "var(--cp-muted)" }}>No bookings yet. Tap "Book a service" to create your first one.</p>
+          <p style={{ color: "var(--cp-muted)", padding: "24px 0" }}>
+            No bookings yet. Click "Book a service" to create your first one.
+          </p>
         ) : (
-          <table className="cp-table">
-            <thead>
-              <tr><th>Booking</th><th>Service</th><th>Date</th><th>Status</th></tr>
-            </thead>
-            <tbody>
-              {bookings.slice(0, 5).map((b) => (
-                <tr key={b._id}>
-                  <td><b>{b.bookingId}</b></td>
-                  <td>{b.service}</td>
-                  <td>{new Date(b.date).toLocaleDateString()}</td>
-                  <td><StatusBadge status={b.status} /></td>
+          <div className="cp-table-wrap">
+            <table className="cp-table">
+              <thead>
+                <tr>
+                  <th>Booking ID</th>
+                  <th>Service</th>
+                  <th>Date</th>
+                  <th>Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {bookings.slice(0, 5).map((b) => (
+                  <tr key={b._id}>
+                    <td><b>{b.bookingId}</b></td>
+                    <td>{b.service}</td>
+                    <td>{b.date}</td>
+                    <td><StatusBadge status={b.status} /></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
     </div>
