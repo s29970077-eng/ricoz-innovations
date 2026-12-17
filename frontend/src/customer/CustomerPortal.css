@@ -267,7 +267,7 @@
 @media (max-width: 900px) {
   .cp-layout { grid-template-columns: 1fr; }
   .cp-sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; align-items: center; padding: 12px; }
-  .cp-brand, .cp-brand-sub, .cp-menu-label { display: none; }
+  .cp-brand-sub, .cp-menu-label { display: none; }
   .cp-content, .cp-topbar { padding-left: 18px; padding-right: 18px; }
   .cp-topbar { flex-direction: column; align-items: flex-start; }
 }
