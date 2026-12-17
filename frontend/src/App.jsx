@@ -14,6 +14,7 @@ import InvestorOverview from './components/InvestorOverview'
 import MapView from './components/MapView'
 import NotificationPanel from './components/NotificationPanel'
 import ProcessingManagement from './components/ProcessingManagement'
+import CustomerPortal from './customer/CustomerPortal'
 
 import './App.css'
 
@@ -496,6 +497,11 @@ function App() {
     </header>
   )
 
+
+    // TEMPORARY TEST ROUTE: open ?customer=1 to test the customer portal. Remove before merge.
+  if (new URLSearchParams(window.location.search).get('customer') === '1') {
+    return <CustomerPortal />
+  }
   return (
     <div className="app">
 
