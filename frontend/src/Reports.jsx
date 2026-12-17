@@ -13,8 +13,6 @@ import {
   Cell,
   Legend
 } from 'recharts'
-import * as XLSX from 'xlsx'
-import { jsPDF } from 'jspdf'
 import { useApp } from './context/AppContext'
 import './Reports.css'
 
@@ -351,8 +349,9 @@ function Reports() {
 
   // EXCEL EXPORT
 
-  const exportExcel = () => {
+  const exportExcel = async () => {
     try {
+      const XLSX = await import('xlsx');
       const workbook = XLSX.utils.book_new()
 
       const summary = [
@@ -412,8 +411,9 @@ function Reports() {
 
   // PDF EXPORT
 
-  const exportPDF = () => {
+  const exportPDF = async () => {
     try {
+      const { jsPDF } = await import('jspdf');
       const pdf = new jsPDF()
 
       pdf.setFillColor(23, 75, 53)

@@ -1,20 +1,20 @@
 
-import { useMemo, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import { useApp } from './context/AppContext'
 
-import Farmers from './Farmers'
-import Bookings from './Bookings'
-import Services from './Services'
-import MobileUnits from './MobileUnits'
-import Payments from './Payments'
-import Reports from './Reports'
-import Settings from './Settings'
+const Farmers = lazy(() => import('./Farmers'))
+const Bookings = lazy(() => import('./Bookings'))
+const Services = lazy(() => import('./Services'))
+const MobileUnits = lazy(() => import('./MobileUnits'))
+const Payments = lazy(() => import('./Payments'))
+const Reports = lazy(() => import('./Reports'))
+const Settings = lazy(() => import('./Settings'))
 
-import InvestorOverview from './components/InvestorOverview'
-import MapView from './components/MapView'
-import NotificationPanel from './components/NotificationPanel'
-import ProcessingManagement from './components/ProcessingManagement'
-import CustomerPortal from './customer/CustomerPortal'
+const InvestorOverview = lazy(() => import('./components/InvestorOverview'))
+const MapView = lazy(() => import('./components/MapView'))
+const NotificationPanel = lazy(() => import('./components/NotificationPanel'))
+const ProcessingManagement = lazy(() => import('./components/ProcessingManagement'))
+const CustomerPortal = lazy(() => import('./customer/CustomerPortal'))
 
 import './App.css'
 
@@ -500,7 +500,11 @@ function App() {
 
     // TEMPORARY TEST ROUTE: open ?customer=1 to test the customer portal. Remove before merge.
   if (new URLSearchParams(window.location.search).get('customer') === '1') {
-    return <CustomerPortal />
+    return (
+      <Suspense fallback={<div className="content-card">Loading Customer Portal...</div>}>
+        <CustomerPortal />
+      </Suspense>
+    )
   }
   return (
     <div className="app">
@@ -577,6 +581,7 @@ function App() {
       </aside>
 
       {/* MAIN CONTENT */}
+      <Suspense fallback={<div className="content-card">Loading module...</div>}>
       <main className="main-content">
 
         {activePage === 'dashboard' ? (
@@ -1181,6 +1186,7 @@ function App() {
         )}
 
       </main>
+      </Suspense>
     </div>
   )
 }
