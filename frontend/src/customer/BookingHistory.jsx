@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { getMyBookings } from "./customerApi";
 import StatusBadge from "./StatusBadge";
 
-const FILTERS = ["All", "Pending", "In Progress", "Completed", "Cancelled"];
+const FILTERS = ["All", "Pending", "Confirmed", "In Progress", "Completed", "Cancelled"];
 
 export default function BookingHistory({ onOpenBooking }) {
   const [bookings, setBookings] = useState([]);
@@ -92,3 +92,4 @@ export default function BookingHistory({ onOpenBooking }) {
     </div>
   );
 }
+

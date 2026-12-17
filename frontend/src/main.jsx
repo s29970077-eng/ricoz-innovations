@@ -7,7 +7,7 @@ import MainPortal from './MainPortal.jsx'
 import AdminPortal from './AdminPortal.jsx'
 import StaffPortal from './StaffPortal.jsx'
 import VendorPortal from './VendorPortal.jsx'
-import CustomerPortal from './CustomerPortal.jsx'
+import CustomerPortal from './customer/CustomerPortal.jsx'
 
 const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
 

@@ -1,8 +1,8 @@
-import { useState } from "react";
+﻿import { useState } from "react";
 import { createCustomerBooking } from "./customerApi";
 
 // TEMPORARY service list. It will be replaced by the real list once Mam approves the services route.
-const TEMP_SERVICES = ["Cleaning", "Grading", "Dehydration", "Cold-Press Oil Extraction"];
+const TEMP_SERVICES = ["Cleaning", "Grading", "Dehydration", "Cold Press Oil Extraction"];
 
 export default function NewBooking({ onBooked }) {
   const today = new Date().toISOString().slice(0, 10);
@@ -102,3 +102,4 @@ export default function NewBooking({ onBooked }) {
     </div>
   );
 }
+
