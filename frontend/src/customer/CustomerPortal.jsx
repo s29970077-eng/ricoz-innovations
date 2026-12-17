@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import "./CustomerPortal.css";
 import { getMe } from "./customerApi";
-import { getCustomerToken, getCustomerUser, saveCustomerSession, clearCustomerSession } from "./customerAuth";
+import { getCustomerToken, saveCustomerSession, clearCustomerSession } from "./customerAuth";
 import CustomerLogin from "./CustomerLogin";
 import CustomerRegister from "./CustomerRegister";
 import CustomerDashboard from "./CustomerDashboard";
@@ -12,19 +12,19 @@ import BookingStatus from "./BookingStatus";
 const PAGES = [
   { key: "dashboard", label: "Dashboard", icon: "▦" },
   { key: "new", label: "New Booking", icon: "＋" },
-  { key: "history", label: "My Bookings", icon: "☰" }
+  { key: "history", label: "My Bookings", icon: "☰" },
 ];
 
 const TITLES = {
   dashboard: "Dashboard",
   new: "New Booking",
   history: "My Bookings",
-  status: "Booking Status"
+  status: "Booking Status",
 };
 
 export default function CustomerPortal() {
   const [user, setUser] = useState(null);
-  const [authScreen, setAuthScreen] = useState("login"); // "login" or "register"
+  const [authScreen, setAuthScreen] = useState("login");
   const [page, setPage] = useState("dashboard");
   const [selectedBookingId, setSelectedBookingId] = useState(null);
   const [checking, setChecking] = useState(true);
@@ -78,7 +78,7 @@ export default function CustomerPortal() {
     return (
       <div className="cp-root">
         {notice && (
-          <div style={{ background: "#f7e0dd", color: "var(--cp-danger)", padding: 12, textAlign: "center" }}>{notice}</div>
+          <div style={{ background: "#fce8e8", color: "#b84a4a", padding: 12, textAlign: "center" }}>{notice}</div>
         )}
         {authScreen === "login" ? (
           <CustomerLogin onLoggedIn={handleLoggedIn} onGoToRegister={() => setAuthScreen("register")} />
@@ -94,28 +94,61 @@ export default function CustomerPortal() {
     <div className="cp-root">
       <div className="cp-layout">
         <aside className="cp-sidebar">
-          <div className="cp-brand">🌿 HarvestIQ</div>
+          <div className="cp-brand">
+            <span style={{ fontSize: 34 }}>🌱</span>
+            <span>HarvestIQ</span>
+          </div>
+          <div className="cp-brand-sub">SMART AGRICULTURE</div>
+
+          <div className="cp-menu-label">Main menu</div>
           {PAGES.map((p) => (
             <button
               key={p.key}
               className={`cp-nav-btn ${page === p.key ? "active" : ""}`}
               onClick={() => setPage(p.key)}
             >
-              {p.icon}&nbsp;&nbsp;{p.label}
+              <span>{p.icon}</span>
+              {p.label}
             </button>
           ))}
+
           <div style={{ flex: 1 }} />
-          <div style={{ background: "rgba(255,255,255,0.08)", borderRadius: 12, padding: 12, fontSize: 13, marginBottom: 8 }}>
-            <b style={{ display: "block", fontSize: 14 }}>{user.name}</b>
-            {user.email}
+
+          <div style={{ display: "flex", alignItems: "center", gap: 12, paddingTop: 22, borderTop: "1px solid rgba(255,255,255,0.15)" }}>
+            <div style={{ background: "#d9f1df", color: "#17442e", width: 42, height: 42, borderRadius: 13, display: "grid", placeItems: "center", fontWeight: 800 }}>
+              {(user.name || "C").charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <strong style={{ fontSize: 13 }}>{user.name}</strong>
+              <p style={{ color: "#b8d4c1", fontSize: 11, marginTop: 4 }}>Customer Account</p>
+            </div>
           </div>
-          <button className="cp-nav-btn" onClick={handleLogout}>⏻&nbsp;&nbsp;Log out</button>
         </aside>
 
         <div className="cp-main">
           <div className="cp-topbar">
-            <div className="cp-crumb">Customer Portal / {TITLES[page]}</div>
-            <h2>{TITLES[page]}</h2>
+            <div>
+              <div className="cp-crumb">HarvestIQ · Customer Portal</div>
+              <h2>{TITLES[page]}</h2>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+              <span
+                style={{
+                  background: "#fff",
+                  padding: "11px 18px",
+                  borderRadius: 12,
+                  border: "1px solid #e5ece6",
+                  color: "#284b35",
+                  fontWeight: 600,
+                }}
+              >
+                {user.name}
+              </span>
+              <button type="button" className="cp-btn cp-btn-ghost" onClick={handleLogout}>
+                Sign Out
+              </button>
+            </div>
           </div>
 
           <div className="cp-content">
@@ -130,4 +163,4 @@ export default function CustomerPortal() {
       </div>
     </div>
   );
-}
+      }
