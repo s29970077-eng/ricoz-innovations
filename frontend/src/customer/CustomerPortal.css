@@ -14,6 +14,16 @@
   --cp-card: #ffffff;
   --cp-border: #e5ece6;
   --cp-danger: #c14c3e;
+    /* Aliases so older screen styles keep working */
+  --cp-forest: #123d2c;
+  --cp-green: #1d7046;
+  --cp-leaf: #6fae5e;
+  --cp-mint: #e6f4e9;
+  --cp-sand: #f6f1e7;
+  --cp-soil: #7a5230;
+  --cp-line: #e5ece6;
+  --cp-info: #2c6aa8;
+  --cp-warn: #8a6410;
 
   font-family: 'DM Sans', system-ui, sans-serif;
   background: var(--cp-bg);
