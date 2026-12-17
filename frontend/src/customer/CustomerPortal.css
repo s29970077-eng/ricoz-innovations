@@ -460,3 +460,25 @@
 
   .cp-card { padding: 17px; }
   }
+
+/* Section headings (same as admin panel) */
+.cp-section-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 21px;
+}
+
+.cp-section-heading h2 {
+  margin: 0;
+  font-family: 'Outfit', sans-serif;
+  font-size: 21px;
+  color: #193e2b;
+}
+
+.cp-section-heading p {
+  margin: 6px 0 0;
+  color: var(--cp-muted);
+  font-size: 13px;
+}
