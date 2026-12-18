@@ -100,18 +100,18 @@ router.patch("/bookings/:id/status", async (req, res) => {
       });
     }
 
-    const allowedStatuses = [
-      "Confirmed",
-      "In Progress",
-      "Completed"
-    ];
-
     const { status } = req.body;
 
-    if (!allowedStatuses.includes(status)) {
+    const allowedTransitions = {
+      Pending: "Confirmed",
+      Confirmed: "In Progress",
+      "In Progress": "Completed"
+    };
+
+    if (!Object.values(allowedTransitions).includes(status)) {
       return res.status(400).json({
         success: false,
-        message: "Invalid status. Choose Confirmed, In Progress or Completed."
+        message: "Invalid status. Vendors can only move bookings through Confirmed, In Progress and Completed."
       });
     }
 
@@ -127,10 +127,19 @@ router.patch("/bookings/:id/status", async (req, res) => {
       });
     }
 
-    if (booking.status === "Cancelled") {
+    const expectedNextStatus = allowedTransitions[booking.status];
+
+    if (!expectedNextStatus) {
       return res.status(400).json({
         success: false,
-        message: "Cancelled bookings cannot be updated"
+        message: `${booking.status} bookings cannot be updated by vendors.`
+      });
+    }
+
+    if (status !== expectedNextStatus) {
+      return res.status(400).json({
+        success: false,
+        message: `Invalid transition. A ${booking.status} booking can only move to ${expectedNextStatus}.`
       });
     }
 

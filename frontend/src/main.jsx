@@ -14,17 +14,17 @@ const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Suspense fallback={<div className="portal-loading">Loading HarvestIQ...</div>}>
-    {currentPath === '/admin' ? (
-      <AdminPortal />
-    ) : currentPath === '/staff' ? (
-      <StaffPortal />
-    ) : currentPath === '/vendor' ? (
-      <VendorPortal />
-    ) : currentPath === '/customer' ? (
-      <CustomerPortal />
-    ) : (
-      <MainPortal />
-    )}
+      {currentPath === '/admin' ? (
+        <AdminPortal />
+      ) : currentPath === '/staff' ? (
+        <StaffPortal />
+      ) : currentPath === '/vendor' ? (
+        <VendorPortal />
+      ) : currentPath === '/customer' ? (
+        <CustomerPortal />
+      ) : (
+        <MainPortal />
+      )}
     </Suspense>
   </StrictMode>
 )

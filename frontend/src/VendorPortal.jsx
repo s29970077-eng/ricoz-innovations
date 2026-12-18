@@ -291,24 +291,28 @@ function VendorPortal() {
                             disabled={updatingId === booking._id}
                             onClick={() => updateBookingStatus(booking._id, 'Confirmed')}
                           >
-                            Confirm
+                            {updatingId === booking._id ? 'Updating...' : 'Confirm'}
                           </button>
                         )}
-                        {booking.status !== 'In Progress' && (
+
+                        {booking.status === 'Confirmed' && (
                           <button
                             disabled={updatingId === booking._id}
                             onClick={() => updateBookingStatus(booking._id, 'In Progress')}
                           >
-                            Start Processing
+                            {updatingId === booking._id ? 'Updating...' : 'Start Processing'}
                           </button>
                         )}
-                        <button
-                          className="complete"
-                          disabled={updatingId === booking._id}
-                          onClick={() => updateBookingStatus(booking._id, 'Completed')}
-                        >
-                          {updatingId === booking._id ? 'Updating...' : 'Mark Completed'}
-                        </button>
+
+                        {booking.status === 'In Progress' && (
+                          <button
+                            className="complete"
+                            disabled={updatingId === booking._id}
+                            onClick={() => updateBookingStatus(booking._id, 'Completed')}
+                          >
+                            {updatingId === booking._id ? 'Updating...' : 'Mark Completed'}
+                          </button>
+                        )}
                       </div>
                     )}
                   </article>

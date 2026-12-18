@@ -2,6 +2,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Booking = require("../models/Booking");
+const Service = require("../models/Service");
 
 const {
   protect,
@@ -132,11 +133,15 @@ router.post(
         date
       } = req.body;
 
+      // Validate required fields
       if (
-        !service?.trim() ||
+        typeof service !== "string" ||
+        !service.trim() ||
         quantity === undefined ||
-        !village?.trim() ||
-        !date
+        typeof village !== "string" ||
+        !village.trim() ||
+        typeof date !== "string" ||
+        !date.trim()
       ) {
         return res.status(400).json({
           success: false,
@@ -144,6 +149,7 @@ router.post(
         });
       }
 
+      // Validate quantity
       if (
         !Number.isFinite(Number(quantity)) ||
         Number(quantity) <= 0
@@ -154,16 +160,35 @@ router.post(
         });
       }
 
+      // Verify that the requested service exists and is active
+      const serviceName = service.trim();
+
+      const activeService = await Service.findOne({
+        name: serviceName,
+        status: "Active"
+      }).collation({
+        locale: "en",
+        strength: 2
+      });
+
+      if (!activeService) {
+        return res.status(400).json({
+          success: false,
+          message: "This service is unavailable. Please select an active service."
+        });
+      }
+
+      // Create booking using authenticated customer's identity
       const booking = await Booking.create({
         bookingId: `BK${Date.now()}${Math.floor(Math.random() * 1000)}`,
         customerId: req.user._id,
         farmer: req.user.name,
         farmerId: req.user._id.toString(),
-        service: service.trim(),
+        service: activeService.name,
         quantity: Number(quantity),
         crop: crop || "",
         village: village.trim(),
-        date,
+        date: date.trim(),
         status: "Pending"
       });
 
