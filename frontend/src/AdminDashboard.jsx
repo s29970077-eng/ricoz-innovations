@@ -31,17 +31,21 @@ const capitalize = value =>
 
 const moduleLabel = value => capitalize(value)
 
+// Designation defines the maximum permission level.
+// Existing restrictions are preserved when changing roles.
 const createDefaultPermissions = (modules, role, existing = {}) => {
   const result = {}
+  const roleLimit = roleDefaults[role] || roleDefaults.Viewer
 
   modules.forEach(module => {
     result[module] = {}
 
     actions.forEach(action => {
+      const requested = existing?.[module]?.[action]
+
       result[module][action] =
-        typeof existing[module]?.[action] === 'boolean'
-          ? existing[module][action]
-          : roleDefaults[role][action]
+        roleLimit[action] &&
+        (typeof requested === 'boolean' ? requested : true)
     })
   })
 
@@ -465,42 +469,60 @@ function AdminDashboard({ profile, onLogout }) {
   // SHARED FORM COMPONENTS
   // =====================================
 
-  const renderPermissionEditor = (assignedModules, permissions, onChange) => (
-    <div style={{ marginTop: 20 }}>
-      <h3>Individual Module Permissions</h3>
+  const renderPermissionEditor = (
+    assignedModules,
+    permissions,
+    onChange,
+    staffRole
+  ) => {
+    const roleLimit = roleDefaults[staffRole] || roleDefaults.Viewer
 
-      <p style={mutedText}>
-        Select exactly what this staff member can do in each assigned module.
-      </p>
+    return (
+      <div style={{ marginTop: 20 }}>
+        <h3>Individual Module Permissions</h3>
 
-      {assignedModules.length === 0 && (
         <p style={mutedText}>
-          Assign at least one module to configure permissions.
+          Select exactly what this staff member can do in each assigned module.
+          Their designation sets the maximum permissions.
         </p>
-      )}
 
-      {assignedModules.map(module => (
-        <div key={module} style={permissionCard}>
-          <strong>{moduleLabel(module)}</strong>
+        {assignedModules.length === 0 && (
+          <p style={mutedText}>
+            Assign at least one module to configure permissions.
+          </p>
+        )}
 
-          <div style={permissionGrid}>
-            {actions.map(action => (
-              <label key={action} style={permissionLabel}>
-                <input
-                  type="checkbox"
-                  checked={permissions[module]?.[action] === true}
-                  onChange={e =>
-                    onChange(module, action, e.target.checked)
-                  }
-                />{' '}
-                {capitalize(action)}
-              </label>
-            ))}
+        {assignedModules.map(module => (
+          <div key={module} style={permissionCard}>
+            <strong>{moduleLabel(module)}</strong>
+
+            <div style={permissionGrid}>
+              {actions.map(action => (
+                <label
+                  key={action}
+                  style={{
+                    ...permissionLabel,
+                    opacity: roleLimit[action] ? 1 : 0.5,
+                    cursor: roleLimit[action] ? 'pointer' : 'not-allowed'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={permissions[module]?.[action] === true}
+                    disabled={!roleLimit[action]}
+                    onChange={e =>
+                      onChange(module, action, e.target.checked)
+                    }
+                  />{' '}
+                  {capitalize(action)}
+                </label>
+              ))}
+            </div>
           </div>
-        </div>
-      ))}
-    </div>
-  )
+        ))}
+      </div>
+    )
+  }
 
   const renderModuleSelector = (assignedModules, onChange) => (
     <div style={moduleGrid}>
@@ -664,7 +686,8 @@ function AdminDashboard({ profile, onLogout }) {
           {renderPermissionEditor(
             form.assignedModules,
             form.permissions,
-            changeCreatePermission
+            changeCreatePermission,
+            form.staffRole
           )}
 
           <button
@@ -745,7 +768,8 @@ function AdminDashboard({ profile, onLogout }) {
             {renderPermissionEditor(
               editingStaff.assignedModules,
               editingStaff.permissions,
-              changeEditPermission
+              changeEditPermission,
+              editingStaff.staffRole
             )}
 
             <button
@@ -1017,9 +1041,7 @@ function AdminDashboard({ profile, onLogout }) {
           ))}
         </section>
 
-        {bookingsLoading && (
-          <p>Loading bookings...</p>
-        )}
+        {bookingsLoading && <p>Loading bookings...</p>}
 
         {!bookingsLoading && bookings.length === 0 && (
           <p style={mutedText}>
@@ -1032,29 +1054,12 @@ function AdminDashboard({ profile, onLogout }) {
             <div style={{ flex: 1, minWidth: 220 }}>
               <h3>{booking.bookingId || booking._id}</h3>
 
-              <p>
-                <strong>Farmer:</strong> {booking.farmer}
-              </p>
-
-              <p>
-                <strong>Service:</strong> {booking.service}
-              </p>
-
-              <p>
-                <strong>Quantity:</strong> {booking.quantity}
-              </p>
-
-              <p>
-                <strong>Village:</strong> {booking.village}
-              </p>
-
-              <p>
-                <strong>Date:</strong> {booking.date}
-              </p>
-
-              <p>
-                <strong>Booking Status:</strong> {booking.status}
-              </p>
+              <p><strong>Farmer:</strong> {booking.farmer}</p>
+              <p><strong>Service:</strong> {booking.service}</p>
+              <p><strong>Quantity:</strong> {booking.quantity} {booking.quantityUnit || 'kg'}</p>
+              <p><strong>Village:</strong> {booking.village}</p>
+              <p><strong>Date:</strong> {booking.date}</p>
+              <p><strong>Booking Status:</strong> {booking.status}</p>
 
               <p>
                 <strong>Assignment:</strong>{' '}

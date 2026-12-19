@@ -1,9 +1,12 @@
 
-import { useEffect, useState, useCallback } from 'react';
-import './CustomerPortal.css';
+import { useEffect, useState, useCallback } from 'react'
+import './CustomerPortal.css'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
-const TOKEN_KEY = 'harvestiq_customer_token';
+const API_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+).replace(/\/+$/, '')
+
+const TOKEN_KEY = 'harvestiq_customer_token'
 
 const initialForm = {
   service: 'Cold Press Oil Extraction',
@@ -11,180 +14,285 @@ const initialForm = {
   crop: '',
   village: '',
   date: ''
-};
+}
+
+const initialAuthForm = {
+  name: '',
+  email: '',
+  password: ''
+}
 
 function CustomerPortal() {
-  const [mode, setMode] = useState('login');
-  const [form, setForm] = useState({
-    name: '',
-    email: '',
-    password: ''
-  });
+  const [mode, setMode] = useState('login')
+  const [form, setForm] = useState(initialAuthForm)
 
-  const [customer, setCustomer] = useState(null);
-  const [bookings, setBookings] = useState([]);
-  const [bookingForm, setBookingForm] = useState(initialForm);
-  const [showBookingForm, setShowBookingForm] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [bookingLoading, setBookingLoading] = useState(false);
-  const [historyLoading, setHistoryLoading] = useState(false);
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [customer, setCustomer] = useState(null)
+  const [bookings, setBookings] = useState([])
+  const [bookingForm, setBookingForm] = useState(initialForm)
 
-  const token = () => localStorage.getItem(TOKEN_KEY);
+  const [showBookingForm, setShowBookingForm] = useState(false)
+  const [loading, setLoading] = useState(false)
+  const [bookingLoading, setBookingLoading] = useState(false)
+  const [historyLoading, setHistoryLoading] = useState(false)
+
+  const [message, setMessage] = useState('')
+  const [error, setError] = useState('')
+
+  const getToken = () => localStorage.getItem(TOKEN_KEY)
+
+  const handleUnauthorized = () => {
+    localStorage.removeItem(TOKEN_KEY)
+    setCustomer(null)
+    setBookings([])
+    setShowBookingForm(false)
+  }
 
   const apiRequest = async (path, options = {}) => {
+    const savedToken = getToken()
+
+    if (!savedToken) {
+      handleUnauthorized()
+      throw new Error('Your session has expired. Please sign in again.')
+    }
+
     const response = await fetch(`${API_URL}${path}`, {
       ...options,
       headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token()}`,
+        ...(options.body
+          ? { 'Content-Type': 'application/json' }
+          : {}),
+        Authorization: `Bearer ${savedToken}`,
         ...options.headers
       }
-    });
+    })
 
-    const data = await response.json().catch(() => ({}));
-
-    if (!response.ok || data.success === false) {
-      throw new Error(data.message || 'Request failed. Please try again.');
-    }
-
-    return data;
-  };
-
-  const updateField = (e) => {
-    setForm(previous => ({
-      ...previous,
-      [e.target.name]: e.target.value
-    }));
-  };
-
-  const updateBookingField = (e) => {
-    setBookingForm(previous => ({
-      ...previous,
-      [e.target.name]: e.target.value
-    }));
-  };
-
-  const loadBookings = useCallback(async () => {
-    setHistoryLoading(true);
+    let data = {}
 
     try {
-      const data = await apiRequest('/api/bookings/customer/my-bookings');
+      data = await response.json()
+    } catch {
+      data = {}
+    }
+
+    if (!response.ok || data.success === false) {
+      if (response.status === 401 || response.status === 403) {
+        handleUnauthorized()
+      }
+
+      throw new Error(
+        data.message || 'Request failed. Please try again.'
+      )
+    }
+
+    return data
+  }
+
+  const updateField = (event) => {
+    setForm(previous => ({
+      ...previous,
+      [event.target.name]: event.target.value
+    }))
+  }
+
+  const updateBookingField = (event) => {
+    setBookingForm(previous => ({
+      ...previous,
+      [event.target.name]: event.target.value
+    }))
+  }
+
+  const loadBookings = useCallback(async () => {
+    setHistoryLoading(true)
+
+    try {
+      const data = await apiRequest(
+        '/api/bookings/customer/my-bookings'
+      )
+
       const records = Array.isArray(data)
         ? data
-        : data.bookings || data.data || [];
+        : Array.isArray(data.bookings)
+          ? data.bookings
+          : Array.isArray(data.data)
+            ? data.data
+            : []
 
-      setBookings(records);
+      setBookings(records)
+      setError('')
     } catch (err) {
-      setError(err.message);
+      setError(err.message)
     } finally {
-      setHistoryLoading(false);
+      setHistoryLoading(false)
     }
-  }, []);
+  }, [])
 
   const loadProfile = async (savedToken) => {
     try {
-      const response = await fetch(`${API_URL}/api/customer/profile`, {
-        headers: { Authorization: `Bearer ${savedToken}` }
-      });
+      const response = await fetch(
+        `${API_URL}/api/customer/profile`,
+        {
+          headers: {
+            Authorization: `Bearer ${savedToken}`
+          }
+        }
+      )
 
-      const data = await response.json();
+      let data = {}
+
+      try {
+        data = await response.json()
+      } catch {
+        data = {}
+      }
 
       if (!response.ok || data.success === false) {
-        throw new Error(data.message || 'Unable to load customer profile.');
+        if (response.status === 401 || response.status === 403) {
+          handleUnauthorized()
+        }
+
+        throw new Error(
+          data.message || 'Unable to load customer profile.'
+        )
       }
 
-      const profile = data.customer || data.user || data.profile || data;
+      const profile =
+        data.customer ||
+        data.user ||
+        data.profile ||
+        null
+
+      if (!profile) {
+        throw new Error('Customer profile was not returned by the server.')
+      }
 
       if (profile.role && profile.role !== 'customer') {
-        throw new Error('This portal is only for customer accounts.');
+        handleUnauthorized()
+        throw new Error(
+          'This portal is only for customer accounts.'
+        )
       }
 
-      setCustomer(profile);
-      await loadBookings();
+      setCustomer(profile)
+      await loadBookings()
     } catch (err) {
-      localStorage.removeItem(TOKEN_KEY);
-      setCustomer(null);
-      setError(err.message);
+      if (getToken() === savedToken) {
+        if (/token|authoriz|access|expired/i.test(err.message)) {
+          handleUnauthorized()
+        }
+      }
+
+      setError(err.message)
     }
-  };
+  }
 
   useEffect(() => {
-    const savedToken = token();
-    if (savedToken) loadProfile(savedToken);
-  }, []);
+    const savedToken = getToken()
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true);
-    setError('');
-    setMessage('');
+    if (savedToken) {
+      loadProfile(savedToken)
+    }
+  }, [])
+
+  const handleSubmit = async (event) => {
+    event.preventDefault()
+
+    setLoading(true)
+    setError('')
+    setMessage('')
 
     try {
-      const registering = mode === 'register';
+      const registering = mode === 'register'
 
       const endpoint = registering
         ? '/api/auth/register/customer'
-        : '/api/auth/login';
+        : '/api/auth/login'
 
       const payload = registering
         ? {
             name: form.name.trim(),
-            email: form.email.trim(),
+            email: form.email.trim().toLowerCase(),
             password: form.password
           }
         : {
-            email: form.email.trim(),
+            email: form.email.trim().toLowerCase(),
             password: form.password
-          };
+          }
+
+      if (registering && !payload.name) {
+        throw new Error('Please enter your full name.')
+      }
 
       const response = await fetch(`${API_URL}${endpoint}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json'
+        },
         body: JSON.stringify(payload)
-      });
+      })
 
-      const data = await response.json();
+      let data = {}
+
+      try {
+        data = await response.json()
+      } catch {
+        data = {}
+      }
 
       if (!response.ok || data.success === false) {
-        throw new Error(data.message || 'Unable to complete request.');
+        throw new Error(
+          data.message || 'Unable to complete request.'
+        )
       }
 
       if (registering) {
-        setMode('login');
+        setMode('login')
+
         setForm({
           name: '',
           email: form.email,
           password: ''
-        });
-        setMessage('Registration successful. Please sign in.');
-        return;
+        })
+
+        setMessage(
+          'Registration successful. Please sign in.'
+        )
+
+        return
       }
 
       if (data.user?.role !== 'customer') {
-        throw new Error('This portal is only for customer accounts.');
+        throw new Error(
+          'This portal is only for customer accounts.'
+        )
       }
 
       if (!data.token) {
-        throw new Error('Login succeeded but no authentication token was returned.');
+        throw new Error(
+          'Login succeeded but no authentication token was returned.'
+        )
       }
 
-      localStorage.setItem(TOKEN_KEY, data.token);
-      setCustomer(data.user);
-      await loadBookings();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+      localStorage.setItem(TOKEN_KEY, data.token)
 
-  const createBooking = async (e) => {
-    e.preventDefault();
-    setBookingLoading(true);
-    setError('');
-    setMessage('');
+      setCustomer(data.user)
+      setBookings([])
+      setShowBookingForm(false)
+      setBookingForm(initialForm)
+
+      await loadBookings()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const createBooking = async (event) => {
+    event.preventDefault()
+
+    setBookingLoading(true)
+    setError('')
+    setMessage('')
 
     try {
       const payload = {
@@ -193,45 +301,71 @@ function CustomerPortal() {
         crop: bookingForm.crop.trim(),
         village: bookingForm.village.trim(),
         date: bookingForm.date
-      };
+      }
 
-      if (!payload.quantity || payload.quantity <= 0) {
-        throw new Error('Please enter a valid quantity.');
+      if (
+        !Number.isFinite(payload.quantity) ||
+        payload.quantity <= 0
+      ) {
+        throw new Error('Please enter a valid quantity.')
       }
 
       if (!payload.village || !payload.date) {
-        throw new Error('Please enter your village and preferred date.');
+        throw new Error(
+          'Please enter your village and preferred date.'
+        )
       }
 
-      const data = await apiRequest('/api/bookings/customer', {
-        method: 'POST',
-        body: JSON.stringify(payload)
-      });
+      const data = await apiRequest(
+        '/api/bookings/customer',
+        {
+          method: 'POST',
+          body: JSON.stringify(payload)
+        }
+      )
 
-      setMessage(data.message || 'Your booking has been submitted successfully.');
-      setBookingForm(initialForm);
-      setShowBookingForm(false);
-      await loadBookings();
+      setMessage(
+        data.message ||
+        'Your booking has been submitted successfully.'
+      )
+
+      setBookingForm(initialForm)
+      setShowBookingForm(false)
+
+      await loadBookings()
     } catch (err) {
-      setError(err.message);
+      setError(err.message)
     } finally {
-      setBookingLoading(false);
+      setBookingLoading(false)
     }
-  };
+  }
 
   const logout = () => {
-    localStorage.removeItem(TOKEN_KEY);
-    setCustomer(null);
-    setBookings([]);
-    setForm({ name: '', email: '', password: '' });
-    setBookingForm(initialForm);
-    setMode('login');
-    setError('');
-    setMessage('');
-  };
+    localStorage.removeItem(TOKEN_KEY)
+
+    setCustomer(null)
+    setBookings([])
+    setForm(initialAuthForm)
+    setBookingForm(initialForm)
+    setMode('login')
+    setShowBookingForm(false)
+    setError('')
+    setMessage('')
+  }
 
   const getStatusClass = (status) =>
-    String(status || 'Pending').toLowerCase().replace(/\s+/g, '-');
+    String(status || 'Pending')
+      .toLowerCase()
+      .replace(/\s+/g, '-')
+
+  const getLocalDate = () => {
+    const today = new Date()
+    const year = today.getFullYear()
+    const month = String(today.getMonth() + 1).padStart(2, '0')
+    const day = String(today.getDate()).padStart(2, '0')
+
+    return `${year}-${month}-${day}`
+  }
 
   if (customer) {
     return (
@@ -241,27 +375,48 @@ function CustomerPortal() {
             <h2>HarvestIQ</h2>
             <span>CUSTOMER PORTAL</span>
           </div>
-          <button type="button" onClick={logout}>Logout</button>
+
+          <button type="button" onClick={logout}>
+            Logout
+          </button>
         </header>
 
         <main className="customer-content">
           <section className="customer-welcome">
             <span>HARVESTIQ CUSTOMER NETWORK</span>
-            <h1>Welcome, {customer.name || 'Customer'}!</h1>
+
+            <h1>
+              Welcome, {customer.name || 'Customer'}!
+            </h1>
+
             <p>
               Book agricultural processing services and track your
               processing requests from one place.
             </p>
           </section>
 
-          {error && <p className="customer-error">{error}</p>}
-          {message && <p className="customer-success">{message}</p>}
+          {error && (
+            <p className="customer-error">{error}</p>
+          )}
+
+          {message && (
+            <p className="customer-success">{message}</p>
+          )}
 
           <section className="customer-card">
             <h2>My Profile</h2>
-            <p><strong>Name:</strong> {customer.name || '—'}</p>
-            <p><strong>Email:</strong> {customer.email || '—'}</p>
-            <p><strong>Account:</strong> Customer</p>
+
+            <p>
+              <strong>Name:</strong> {customer.name || '—'}
+            </p>
+
+            <p>
+              <strong>Email:</strong> {customer.email || '—'}
+            </p>
+
+            <p>
+              <strong>Account:</strong> Customer
+            </p>
           </section>
 
           <section className="customer-services">
@@ -271,25 +426,33 @@ function CustomerPortal() {
               <article>
                 <span>Cleaning</span>
                 <h3>Cleaning</h3>
-                <p>Remove impurities from harvested produce.</p>
+                <p>
+                  Remove impurities from harvested produce.
+                </p>
               </article>
 
               <article>
                 <span>Grading</span>
                 <h3>Grading</h3>
-                <p>Sort produce according to quality and grade.</p>
+                <p>
+                  Sort produce according to quality and grade.
+                </p>
               </article>
 
               <article>
                 <span>Dehydration</span>
                 <h3>Dehydration</h3>
-                <p>Reduce moisture for improved storage.</p>
+                <p>
+                  Reduce moisture for improved storage.
+                </p>
               </article>
 
               <article>
                 <span>Cold Press</span>
                 <h3>Cold-Press Oil Extraction</h3>
-                <p>Extract oil through mobile processing units.</p>
+                <p>
+                  Extract oil through mobile processing units.
+                </p>
               </article>
             </div>
           </section>
@@ -298,39 +461,51 @@ function CustomerPortal() {
             <div className="customer-booking-heading">
               <div>
                 <h2>My Bookings</h2>
-                <p>Create a processing request and track its progress.</p>
+                <p>
+                  Create a processing request and track its progress.
+                </p>
               </div>
 
               <button
                 type="button"
                 onClick={() => {
-                  setShowBookingForm(!showBookingForm);
-                  setError('');
-                  setMessage('');
+                  setShowBookingForm(previous => !previous)
+                  setError('')
+                  setMessage('')
                 }}
               >
-                {showBookingForm ? 'Close Form' : '+ New Booking'}
+                {showBookingForm
+                  ? 'Close Form'
+                  : '+ New Booking'}
               </button>
             </div>
 
             {showBookingForm && (
-              <form className="customer-form customer-booking-form" onSubmit={createBooking}>
+              <form
+                className="customer-form customer-booking-form"
+                onSubmit={createBooking}
+              >
                 <h3>Request Processing Service</h3>
 
                 <label>Processing Service *</label>
+
                 <select
                   name="service"
                   value={bookingForm.service}
                   onChange={updateBookingField}
                   required
                 >
-                  <option value="Cold Press Oil Extraction">Cold Press Oil Extraction</option>
+                  <option value="Cold Press Oil Extraction">
+                    Cold Press Oil Extraction
+                  </option>
+
                   <option value="Cleaning">Cleaning</option>
                   <option value="Grading">Grading</option>
                   <option value="Dehydration">Dehydration</option>
                 </select>
 
                 <label>Quantity (kg) *</label>
+
                 <input
                   type="number"
                   name="quantity"
@@ -343,6 +518,7 @@ function CustomerPortal() {
                 />
 
                 <label>Crop / Seed Type</label>
+
                 <input
                   type="text"
                   name="crop"
@@ -352,6 +528,7 @@ function CustomerPortal() {
                 />
 
                 <label>Village *</label>
+
                 <input
                   type="text"
                   name="village"
@@ -362,17 +539,23 @@ function CustomerPortal() {
                 />
 
                 <label>Preferred Processing Date *</label>
+
                 <input
                   type="date"
                   name="date"
-                  min={new Date().toISOString().split('T')[0]}
+                  min={getLocalDate()}
                   value={bookingForm.date}
                   onChange={updateBookingField}
                   required
                 />
 
-                <button type="submit" disabled={bookingLoading}>
-                  {bookingLoading ? 'Submitting...' : 'Submit Booking'}
+                <button
+                  type="submit"
+                  disabled={bookingLoading}
+                >
+                  {bookingLoading
+                    ? 'Submitting...'
+                    : 'Submit Booking'}
                 </button>
               </form>
             )}
@@ -380,8 +563,15 @@ function CustomerPortal() {
             <div className="customer-booking-history">
               <div className="customer-booking-heading">
                 <h3>Booking History</h3>
-                <button type="button" onClick={loadBookings} disabled={historyLoading}>
-                  {historyLoading ? 'Refreshing...' : 'Refresh'}
+
+                <button
+                  type="button"
+                  onClick={loadBookings}
+                  disabled={historyLoading}
+                >
+                  {historyLoading
+                    ? 'Refreshing...'
+                    : 'Refresh'}
                 </button>
               </div>
 
@@ -392,18 +582,45 @@ function CustomerPortal() {
                   {bookings.map((booking, index) => (
                     <article
                       className="customer-booking-item"
-                      key={booking._id || booking.bookingId || index}
+                      key={
+                        booking._id ||
+                        booking.bookingId ||
+                        index
+                      }
                     >
                       <div>
-                        <h4>{booking.bookingId || 'Processing Booking'}</h4>
-                        <p><strong>Service:</strong> {booking.service}</p>
-                        <p><strong>Quantity:</strong> {booking.quantity} kg</p>
-                        <p><strong>Crop:</strong> {booking.crop || 'Not specified'}</p>
-                        <p><strong>Village:</strong> {booking.village}</p>
-                        <p><strong>Date:</strong> {booking.date}</p>
+                        <h4>
+                          {booking.bookingId ||
+                            'Processing Booking'}
+                        </h4>
+
+                        <p>
+                          <strong>Service:</strong> {booking.service}
+                        </p>
+
+                        <p>
+                          <strong>Quantity:</strong> {booking.quantity} kg
+                        </p>
+
+                        <p>
+                          <strong>Crop:</strong>{' '}
+                          {booking.crop || 'Not specified'}
+                        </p>
+
+                        <p>
+                          <strong>Village:</strong> {booking.village}
+                        </p>
+
+                        <p>
+                          <strong>Date:</strong> {booking.date}
+                        </p>
                       </div>
 
-                      <span className={`customer-booking-status status-${getStatusClass(booking.status)}`}>
+                      <span
+                        className={`customer-booking-status status-${getStatusClass(
+                          booking.status
+                        )}`}
+                      >
                         {booking.status || 'Pending'}
                       </span>
                     </article>
@@ -412,14 +629,17 @@ function CustomerPortal() {
               ) : (
                 <div className="customer-empty-bookings">
                   <h3>No bookings yet</h3>
-                  <p>Your processing requests will appear here after submission.</p>
+
+                  <p>
+                    Your processing requests will appear here after submission.
+                  </p>
                 </div>
               )}
             </div>
           </section>
         </main>
       </div>
-    );
+    )
   }
 
   return (
@@ -429,46 +649,63 @@ function CustomerPortal() {
           <h2>HarvestIQ</h2>
           <span>CUSTOMER PORTAL</span>
         </div>
+
         <a href="/">Main Portal</a>
       </header>
 
       <main className="customer-auth">
         <section className="customer-intro">
           <span>SMART AGRICULTURAL PROCESSING</span>
-          <h1>Better processing. Better value for farmers.</h1>
+
+          <h1>
+            Better processing. Better value for farmers.
+          </h1>
+
           <p>
             Connect with mobile agricultural processing services
             through the HarvestIQ platform.
           </p>
         </section>
 
-        <form className="customer-form" onSubmit={handleSubmit}>
-          <h2>{mode === 'login' ? 'Customer Login' : 'Create Account'}</h2>
+        <form
+          className="customer-form"
+          onSubmit={handleSubmit}
+        >
+          <h2>
+            {mode === 'login'
+              ? 'Customer Login'
+              : 'Create Account'}
+          </h2>
 
           {mode === 'register' && (
             <>
               <label>Full Name</label>
+
               <input
                 name="name"
                 value={form.name}
                 onChange={updateField}
                 placeholder="Enter your full name"
+                autoComplete="name"
                 required
               />
             </>
           )}
 
           <label>Email Address</label>
+
           <input
             name="email"
             type="email"
             value={form.email}
             onChange={updateField}
             placeholder="Enter your email"
+            autoComplete="email"
             required
           />
 
           <label>Password</label>
+
           <input
             name="password"
             type="password"
@@ -476,11 +713,21 @@ function CustomerPortal() {
             onChange={updateField}
             placeholder="Minimum 8 characters"
             minLength={8}
+            autoComplete={
+              mode === 'login'
+                ? 'current-password'
+                : 'new-password'
+            }
             required
           />
 
-          {error && <p className="customer-error">{error}</p>}
-          {message && <p className="customer-success">{message}</p>}
+          {error && (
+            <p className="customer-error">{error}</p>
+          )}
+
+          {message && (
+            <p className="customer-success">{message}</p>
+          )}
 
           <button type="submit" disabled={loading}>
             {loading
@@ -491,23 +738,34 @@ function CustomerPortal() {
           </button>
 
           <p className="customer-switch">
-            {mode === 'login' ? "Don't have an account?" : 'Already registered?'}
+            {mode === 'login'
+              ? "Don't have an account?"
+              : 'Already registered?'}
+
             {' '}
+
             <button
               type="button"
               onClick={() => {
-                setMode(mode === 'login' ? 'register' : 'login');
-                setError('');
-                setMessage('');
+                setMode(previous =>
+                  previous === 'login'
+                    ? 'register'
+                    : 'login'
+                )
+
+                setError('')
+                setMessage('')
               }}
             >
-              {mode === 'login' ? 'Create Account' : 'Sign In'}
+              {mode === 'login'
+                ? 'Create Account'
+                : 'Sign In'}
             </button>
           </p>
         </form>
       </main>
     </div>
-  );
+  )
 }
 
-export default CustomerPortal;
+export default CustomerPortal

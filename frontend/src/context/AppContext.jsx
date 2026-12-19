@@ -11,7 +11,7 @@ import { loadData, saveData } from '../utils/storage'
 const AppContext = createContext(null)
 
 const API_BASE =
-  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+  (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '')
 
 const initialFarmers = []
 const initialBookings = []
@@ -88,18 +88,52 @@ const getRecords = (result, keys) => {
   return null
 }
 
+const readStoredUser = key => {
+  try {
+    const value = localStorage.getItem(key)
+    return value ? JSON.parse(value) : null
+  } catch (error) {
+    console.error(`Unable to read ${key}:`, error)
+    return null
+  }
+}
+
 const getLoginSession = () => {
   try {
     const adminToken = localStorage.getItem('harvestiq_admin_token')
     const staffToken = localStorage.getItem('harvestiq_staff_token')
 
+    const adminUser = readStoredUser('harvestiq_admin_user')
+    const staffUser = readStoredUser('harvestiq_staff_user')
+
+    const pathname =
+      typeof window !== 'undefined'
+        ? window.location.pathname.toLowerCase()
+        : ''
+
+    // Respect the portal currently being accessed.
+    if (pathname.startsWith('/staff') && staffToken) {
+      return {
+        token: staffToken,
+        role: 'staff',
+        user: staffUser || {}
+      }
+    }
+
+    if (pathname.startsWith('/admin') && adminToken) {
+      return {
+        token: adminToken,
+        role: 'admin',
+        user: adminUser || {}
+      }
+    }
+
+    // Default portal fallback.
     if (adminToken) {
       return {
         token: adminToken,
         role: 'admin',
-        user: JSON.parse(
-          localStorage.getItem('harvestiq_admin_user') || '{}'
-        )
+        user: adminUser || {}
       }
     }
 
@@ -107,9 +141,7 @@ const getLoginSession = () => {
       return {
         token: staffToken,
         role: 'staff',
-        user: JSON.parse(
-          localStorage.getItem('harvestiq_staff_user') || '{}'
-        )
+        user: staffUser || {}
       }
     }
   } catch (error) {
@@ -120,7 +152,10 @@ const getLoginSession = () => {
 }
 
 const canLoadModule = (session, moduleName) => {
+  if (!session) return false
+
   if (session.role === 'admin') return true
+  if (session.role !== 'staff') return false
 
   const user = session.user || {}
 
@@ -129,7 +164,11 @@ const canLoadModule = (session, moduleName) => {
     : []
 
   const permissions = user.permissions || {}
-  const modulePermissions = permissions[moduleName]
+
+  const modulePermissions =
+    permissions instanceof Map
+      ? permissions.get(moduleName)
+      : permissions[moduleName]
 
   const canView =
     modulePermissions instanceof Map
@@ -269,6 +308,7 @@ export function AppProvider({ children }) {
             }
           } else {
             failedEndpoints.push(permittedEndpoints[index].url)
+
             console.error(
               'Backend loading error:',
               permittedEndpoints[index].url,

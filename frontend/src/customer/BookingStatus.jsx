@@ -5,6 +5,25 @@ import StatusBadge from "./StatusBadge";
 
 const STEPS = ["Pending", "Confirmed", "In Progress", "Completed"];
 
+function formatBookingDate(dateValue) {
+  if (!dateValue) return "Not specified";
+
+  // Avoid timezone shifts for YYYY-MM-DD date strings.
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateValue);
+
+  if (match) {
+    return `${match[3]}/${match[2]}/${match[1]}`;
+  }
+
+  const date = new Date(dateValue);
+
+  if (Number.isNaN(date.getTime())) {
+    return dateValue;
+  }
+
+  return date.toLocaleDateString("en-IN");
+}
+
 export default function BookingStatus({ bookingId, onBack }) {
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -13,26 +32,41 @@ export default function BookingStatus({ bookingId, onBack }) {
   useEffect(() => {
     let active = true;
 
-    getMyBookings()
-      .then((data) => {
-        if (!active) return;
+    async function loadBooking() {
+      setLoading(true);
+      setError("");
+      setBooking(null);
 
-        const found = (data.bookings || []).find(
-          (b) => b.bookingId === bookingId
+      try {
+        const data = await getMyBookings();
+
+        if (!data?.success || !Array.isArray(data.bookings)) {
+          throw new Error("Unable to load booking details.");
+        }
+
+        const found = data.bookings.find(
+          (item) => item.bookingId === bookingId
         );
+
+        if (!active) return;
 
         if (!found) {
           setError("This booking could not be found.");
         }
 
         setBooking(found || null);
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      } catch (err) {
+        if (active) {
+          setError(err.message || "Unable to load booking details.");
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadBooking();
 
     return () => {
       active = false;
@@ -49,6 +83,7 @@ export default function BookingStatus({ bookingId, onBack }) {
         <p style={{ color: "var(--cp-danger)" }}>
           {error || "Booking not found."}
         </p>
+
         <button className="cp-btn" onClick={onBack}>
           Back to bookings
         </button>
@@ -80,16 +115,18 @@ export default function BookingStatus({ bookingId, onBack }) {
           <div style={{ color: "var(--cp-muted)", fontSize: 13 }}>
             Booking {booking.bookingId}
           </div>
+
           <h3 style={{ fontSize: 22 }}>{booking.service}</h3>
         </div>
+
         <StatusBadge status={booking.status} />
       </div>
 
       {!cancelled && (
         <div style={{ display: "flex", margin: "16px 0 8px" }}>
-          {STEPS.map((step, i) => {
-            const done = i < currentIndex;
-            const now = i === currentIndex;
+          {STEPS.map((step, index) => {
+            const done = index < currentIndex;
+            const now = index === currentIndex;
 
             return (
               <div
@@ -118,13 +155,14 @@ export default function BookingStatus({ bookingId, onBack }) {
                     background: done
                       ? "var(--cp-green)"
                       : now
-                      ? "var(--cp-leaf)"
-                      : "#e9eee6",
+                        ? "var(--cp-leaf)"
+                        : "#e9eee6",
                     color: done || now ? "#fff" : "var(--cp-muted)"
                   }}
                 >
-                  {done ? "✓" : i + 1}
+                  {done ? "✓" : index + 1}
                 </div>
+
                 {step}
               </div>
             );
@@ -156,14 +194,20 @@ export default function BookingStatus({ bookingId, onBack }) {
         }}
       >
         <div>
-          <div style={{ fontSize: 12, color: "var(--cp-muted)" }}>QUANTITY</div>
-          <b>{booking.quantity} kg</b>
+          <div style={{ fontSize: 12, color: "var(--cp-muted)" }}>
+            QUANTITY
+          </div>
+
+          <b>
+            {booking.quantity} {booking.quantityUnit || "kg"}
+          </b>
         </div>
 
         <div>
           <div style={{ fontSize: 12, color: "var(--cp-muted)" }}>
             VILLAGE / LOCATION
           </div>
+
           <b>{booking.village}</b>
         </div>
 
@@ -171,11 +215,15 @@ export default function BookingStatus({ bookingId, onBack }) {
           <div style={{ fontSize: 12, color: "var(--cp-muted)" }}>
             PREFERRED DATE
           </div>
-          <b>{new Date(booking.date).toLocaleDateString()}</b>
+
+          <b>{formatBookingDate(booking.date)}</b>
         </div>
 
         <div>
-          <div style={{ fontSize: 12, color: "var(--cp-muted)" }}>CROP</div>
+          <div style={{ fontSize: 12, color: "var(--cp-muted)" }}>
+            CROP
+          </div>
+
           <b>{booking.crop || "Not specified"}</b>
         </div>
       </div>

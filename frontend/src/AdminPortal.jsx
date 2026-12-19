@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import AdminLogin from './AdminLogin'
 import AdminDashboard from './AdminDashboard'
 
-const API_URL = 'http://localhost:5000'
+const API_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+).replace(/\/+$/, '')
 
 function AdminPortal() {
   const [profile, setProfile] = useState(null)
@@ -11,6 +13,8 @@ function AdminPortal() {
   const [error, setError] = useState('')
 
   useEffect(() => {
+    let active = true
+
     const checkSession = async () => {
       const token = localStorage.getItem('harvestiq_admin_token')
       const savedUser = localStorage.getItem('harvestiq_admin_user')
@@ -18,41 +22,67 @@ function AdminPortal() {
       if (!token || !savedUser) {
         localStorage.removeItem('harvestiq_admin_token')
         localStorage.removeItem('harvestiq_admin_user')
-        setProfile(null)
-        setLoading(false)
+
+        if (active) {
+          setProfile(null)
+          setLoading(false)
+        }
         return
       }
 
       try {
         const user = JSON.parse(savedUser)
 
-        // Verify that the saved login is still valid
+        if (user?.role !== 'admin') {
+          throw new Error('Invalid administrator session.')
+        }
+
         const response = await fetch(`${API_URL}/api/admin/staff`, {
           headers: {
             Authorization: `Bearer ${token}`
           }
         })
 
-        if (!response.ok) {
+        if (response.status === 401 || response.status === 403) {
           localStorage.removeItem('harvestiq_admin_token')
           localStorage.removeItem('harvestiq_admin_user')
-          setProfile(null)
-        } else {
+
+          if (active) setProfile(null)
+          return
+        }
+
+        if (!response.ok) {
+          throw new Error('Admin session verification failed. Please retry.')
+        }
+
+        if (active) {
           setProfile(user)
+          setError('')
         }
       } catch (err) {
         console.error('Admin session check failed:', err)
-        setError('Cannot connect to the backend. Please make sure the server is running.')
-        setProfile(null)
+
+        if (active) {
+          setProfile(null)
+          setError(
+            err.message === 'Invalid administrator session.'
+              ? 'Your administrator session is invalid. Please sign in again.'
+              : 'Cannot connect to the backend. Please check the server and try again.'
+          )
+        }
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     checkSession()
+
+    return () => {
+      active = false
+    }
   }, [])
 
-  const handleLogin = (user) => {
+  const handleLogin = user => {
     setProfile(user)
     setError('')
   }
@@ -61,10 +91,15 @@ function AdminPortal() {
     localStorage.removeItem('harvestiq_admin_token')
     localStorage.removeItem('harvestiq_admin_user')
     setProfile(null)
+    setError('')
   }
 
   if (loading) {
-    return <p style={{ padding: '30px' }}>Loading Admin Portal...</p>
+    return (
+      <p style={{ padding: '30px' }}>
+        Loading Admin Portal...
+      </p>
+    )
   }
 
   if (error) {

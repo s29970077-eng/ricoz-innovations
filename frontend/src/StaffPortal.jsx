@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react'
 import StaffLogin from './StaffLogin'
 import StaffDashboard from './StaffDashboard'
 
-const API_URL = 'http://localhost:5000'
+const API_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+).replace(/\/+$/, '')
 
 function StaffPortal() {
   const [profile, setProfile] = useState(null)
@@ -11,12 +13,18 @@ function StaffPortal() {
   const [error, setError] = useState('')
 
   useEffect(() => {
+    let active = true
+
     const checkSession = async () => {
       const token = localStorage.getItem('harvestiq_staff_token')
 
       if (!token) {
-        setProfile(null)
-        setLoading(false)
+        localStorage.removeItem('harvestiq_staff_user')
+
+        if (active) {
+          setProfile(null)
+          setLoading(false)
+        }
         return
       }
 
@@ -27,31 +35,58 @@ function StaffPortal() {
           }
         })
 
-        const data = await response.json()
+        const data = await response.json().catch(() => ({}))
 
-        if (!response.ok || !data.success || data.user.role !== 'staff') {
+        if (response.status === 401 || response.status === 403) {
           localStorage.removeItem('harvestiq_staff_token')
           localStorage.removeItem('harvestiq_staff_user')
-          setProfile(null)
-        } else {
+
+          if (active) setProfile(null)
+          return
+        }
+
+        if (!response.ok) {
+          throw new Error('Staff session verification failed. Please retry.')
+        }
+
+        if (!data?.success || data.user?.role !== 'staff') {
+          localStorage.removeItem('harvestiq_staff_token')
+          localStorage.removeItem('harvestiq_staff_user')
+
+          if (active) setProfile(null)
+          return
+        }
+
+        if (active) {
           localStorage.setItem(
             'harvestiq_staff_user',
             JSON.stringify(data.user)
           )
+
           setProfile(data.user)
+          setError('')
         }
       } catch (err) {
         console.error('Staff session verification failed:', err)
-        setError('Cannot connect to the backend. Please check your server.')
+
+        if (active) {
+          setError(
+            'Cannot connect to the backend. Please check your server and try again.'
+          )
+        }
       } finally {
-        setLoading(false)
+        if (active) setLoading(false)
       }
     }
 
     checkSession()
+
+    return () => {
+      active = false
+    }
   }, [])
 
-  const handleLogin = (user) => {
+  const handleLogin = user => {
     setProfile(user)
     setError('')
   }
@@ -60,10 +95,15 @@ function StaffPortal() {
     localStorage.removeItem('harvestiq_staff_token')
     localStorage.removeItem('harvestiq_staff_user')
     setProfile(null)
+    setError('')
   }
 
   if (loading) {
-    return <p style={{ padding: '30px' }}>Loading Staff Portal...</p>
+    return (
+      <p style={{ padding: '30px' }}>
+        Loading Staff Portal...
+      </p>
+    )
   }
 
   if (error) {

@@ -1,7 +1,9 @@
 
 import { useState } from 'react'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+const API_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+).replace(/\/+$/, '')
 
 function StaffLogin({ onLogin }) {
   const [email, setEmail] = useState('')
@@ -11,30 +13,43 @@ function StaffLogin({ onLogin }) {
 
   const handleLogin = async (e) => {
     e.preventDefault()
+
+    if (loading) return
+
     setError('')
     setLoading(true)
 
     try {
       const response = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password
+        })
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
 
       if (!response.ok || !data.success) {
-        throw new Error(data.message || 'Login failed')
+        throw new Error(data.message || 'Login failed.')
       }
 
       if (data.user?.role !== 'staff') {
         throw new Error('This login is only for staff accounts.')
       }
 
-      // Clear any previous Admin management session.
+      if (!data.token) {
+        throw new Error('Login response did not contain a valid token.')
+      }
+
+      // Clear any previous Admin session.
       localStorage.removeItem('harvestiq_admin_token')
       localStorage.removeItem('harvestiq_admin_user')
 
+      // Save Staff session.
       localStorage.setItem('harvestiq_staff_token', data.token)
       localStorage.setItem(
         'harvestiq_staff_user',
@@ -81,6 +96,7 @@ function StaffLogin({ onLogin }) {
           value={email}
           onChange={e => setEmail(e.target.value)}
           required
+          autoComplete="username"
           placeholder="Enter your email"
           style={{
             width: '100%',
@@ -98,6 +114,7 @@ function StaffLogin({ onLogin }) {
           value={password}
           onChange={e => setPassword(e.target.value)}
           required
+          autoComplete="current-password"
           placeholder="Enter your password"
           style={{
             width: '100%',

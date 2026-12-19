@@ -1,7 +1,9 @@
 
 import { useState } from 'react'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+const API_URL = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+).replace(/\/+$/, '')
 
 function AdminLogin({ onLogin }) {
   const [email, setEmail] = useState('')
@@ -11,17 +13,25 @@ function AdminLogin({ onLogin }) {
 
   const handleLogin = async (e) => {
     e.preventDefault()
+
+    if (loading) return
+
     setLoading(true)
     setError('')
 
     try {
       const response = await fetch(`${API_URL}/api/auth/login`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, password })
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          email: email.trim().toLowerCase(),
+          password
+        })
       })
 
-      const data = await response.json()
+      const data = await response.json().catch(() => ({}))
 
       if (!response.ok || !data.success) {
         throw new Error(data.message || 'Login failed.')
@@ -31,10 +41,15 @@ function AdminLogin({ onLogin }) {
         throw new Error('You do not have administrator access.')
       }
 
-      // Clear any previous Staff management session.
+      if (!data.token) {
+        throw new Error('Login response did not contain a valid token.')
+      }
+
+      // Clear any previous Staff session.
       localStorage.removeItem('harvestiq_staff_token')
       localStorage.removeItem('harvestiq_staff_user')
 
+      // Save Admin session.
       localStorage.setItem('harvestiq_admin_token', data.token)
       localStorage.setItem(
         'harvestiq_admin_user',
@@ -73,6 +88,7 @@ function AdminLogin({ onLogin }) {
           value={email}
           onChange={e => setEmail(e.target.value)}
           required
+          autoComplete="username"
           style={{
             width: '100%',
             padding: '12px',
@@ -87,6 +103,7 @@ function AdminLogin({ onLogin }) {
           value={password}
           onChange={e => setPassword(e.target.value)}
           required
+          autoComplete="current-password"
           style={{
             width: '100%',
             padding: '12px',
@@ -95,7 +112,9 @@ function AdminLogin({ onLogin }) {
           }}
         />
 
-        {error && <p style={{ color: '#c0392b' }}>{error}</p>}
+        {error && (
+          <p style={{ color: '#c0392b' }}>{error}</p>
+        )}
 
         <button
           type="submit"
