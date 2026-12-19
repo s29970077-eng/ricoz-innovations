@@ -1,20 +1,19 @@
-
-import { lazy, Suspense, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useApp } from './context/AppContext'
 
-const Farmers = lazy(() => import('./Farmers'))
-const Bookings = lazy(() => import('./Bookings'))
-const Services = lazy(() => import('./Services'))
-const MobileUnits = lazy(() => import('./MobileUnits'))
-const Payments = lazy(() => import('./Payments'))
-const Reports = lazy(() => import('./Reports'))
-const Settings = lazy(() => import('./Settings'))
+import Farmers from './Farmers'
+import Bookings from './Bookings'
+import Services from './Services'
+import MobileUnits from './MobileUnits'
+import Payments from './Payments'
+import Reports from './Reports'
+import Settings from './Settings'
 
-const InvestorOverview = lazy(() => import('./components/InvestorOverview'))
-const MapView = lazy(() => import('./components/MapView'))
-const NotificationPanel = lazy(() => import('./components/NotificationPanel'))
-const ProcessingManagement = lazy(() => import('./components/ProcessingManagement'))
-const CustomerPortal = lazy(() => import('./customer/CustomerPortal'))
+import InvestorOverview from './components/InvestorOverview'
+import MapView from './components/MapView'
+import NotificationPanel from './components/NotificationPanel'
+import ProcessingManagement from './components/ProcessingManagement'
+import CustomerPortal from './customer/CustomerPortal'
 
 import './App.css'
 
@@ -497,15 +496,11 @@ function App() {
     </header>
   )
 
-
-    // TEMPORARY TEST ROUTE: open ?customer=1 to test the customer portal. Remove before merge.
+  // TEMPORARY TEST ROUTE: open ?customer=1 to test the customer portal. Remove before merge.
   if (new URLSearchParams(window.location.search).get('customer') === '1') {
-    return (
-      <Suspense fallback={<div className="content-card">Loading Customer Portal...</div>}>
-        <CustomerPortal />
-      </Suspense>
-    )
+    return <CustomerPortal />
   }
+
   return (
     <div className="app">
 
@@ -581,7 +576,6 @@ function App() {
       </aside>
 
       {/* MAIN CONTENT */}
-      <Suspense fallback={<div className="content-card">Loading module...</div>}>
       <main className="main-content">
 
         {activePage === 'dashboard' ? (
@@ -1036,159 +1030,4 @@ function App() {
                       <div className="stat-card">
                         <div className="stat-top">
                           <span>Pending Payments</span>
-                          <span className="stat-icon">⏳</span>
-                        </div>
-                        <h2>₹{paymentSummary.pendingAmount.toLocaleString('en-IN')}</h2>
-                        <p>{paymentSummary.pendingCount} payments awaiting collection</p>
-                      </div>
-
-                      <div className="stat-card">
-                        <div className="stat-top">
-                          <span>Failed Payments</span>
-                          <span className="stat-icon">!</span>
-                        </div>
-                        <h2>{paymentSummary.failedCount}</h2>
-                        <p>Payments requiring attention</p>
-                      </div>
-
-                      <div className="stat-card">
-                        <div className="stat-top">
-                          <span>Completed Payments</span>
-                          <span className="stat-icon">✓</span>
-                        </div>
-                        <h2>{paymentSummary.completedCount}</h2>
-                        <p>Successful transactions</p>
-                      </div>
-                    </>
-                  )}
-
-                  {canView('units') && (
-                    <div className="stat-card">
-                      <div className="stat-top">
-                        <span>Available Units</span>
-                        <span className="stat-icon">🚛</span>
-                      </div>
-                      <h2>{availableUnits}</h2>
-                      <p>Units marked available</p>
-                    </div>
-                  )}
-
-                  {canView('processing') && (
-                    <div className="stat-card">
-                      <div className="stat-top">
-                        <span>Pending Processing</span>
-                        <span className="stat-icon">⏳</span>
-                      </div>
-                      <h2>{processingSummary.pending}</h2>
-                      <p>Jobs awaiting processing</p>
-                    </div>
-                  )}
-
-                </div>
-
-              </section>
-            )}
-
-            {/* QUICK ACCESS */}
-            {(canView('investor') ||
-              canView('map') ||
-              canView('notifications') ||
-              canView('reports')) && (
-              <section className="content-card">
-
-                <div className="section-heading">
-                  <div>
-                    <h2>Quick Access 🚀</h2>
-                    <p>Explore HarvestIQ business tools</p>
-                  </div>
-                </div>
-
-                <div className="stats-grid">
-
-                  {canView('investor') && (
-                    <button
-                      type="button"
-                      className="stat-card"
-                      onClick={() => navigateTo('investor')}
-                    >
-                      <span className="stat-icon">💼</span>
-                      <h3>Investor Overview</h3>
-                      <p>Explore the HarvestIQ business model</p>
-                    </button>
-                  )}
-
-                  {canView('map') && (
-                    <button
-                      type="button"
-                      className="stat-card"
-                      onClick={() => navigateTo('map')}
-                    >
-                      <span className="stat-icon">🗺️</span>
-                      <h3>Village Map</h3>
-                      <p>View mobile unit locations</p>
-                    </button>
-                  )}
-
-                  {canView('notifications') && (
-                    <button
-                      type="button"
-                      className="stat-card"
-                      onClick={() => navigateTo('notifications')}
-                    >
-                      <span className="stat-icon">🔔</span>
-                      <h3>Notifications</h3>
-                      <p>View operational alerts</p>
-                    </button>
-                  )}
-
-                  {canView('reports') && (
-                    <button
-                      type="button"
-                      className="stat-card"
-                      onClick={() => navigateTo('reports')}
-                    >
-                      <span className="stat-icon">📊</span>
-                      <h3>Business Reports</h3>
-                      <p>Explore business analytics</p>
-                    </button>
-                  )}
-
-                </div>
-
-              </section>
-            )}
-
-            <footer>
-              © {new Date().getFullYear()} HarvestIQ. All rights reserved.
-            </footer>
-
-          </>
-        ) : (
-          <>
-
-            {header}
-
-            {renderPage() || (
-              <div className="content-card">
-                <h2>Page not found</h2>
-                <p>Select a page from the navigation menu.</p>
-
-                <button
-                  type="button"
-                  onClick={() => navigateTo('dashboard')}
-                >
-                  Return to Dashboard
-                </button>
-              </div>
-            )}
-
-          </>
-        )}
-
-      </main>
-      </Suspense>
-    </div>
-  )
-}
-
-export default App
+                          <span className="stat-icon">⏳</sp
