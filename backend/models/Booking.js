@@ -46,6 +46,13 @@ const bookingSchema = new mongoose.Schema(
       min: 0.01
     },
 
+    // Unit selected from the active service record
+    quantityUnit: {
+      type: String,
+      enum: ["kg", "quintal", "batch"],
+      default: "kg"
+    },
+
     crop: {
       type: String,
       default: ""

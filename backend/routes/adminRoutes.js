@@ -45,7 +45,8 @@ const validateEmail = email =>
   typeof email === "string" &&
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 
-const validStaffId = id => mongoose.Types.ObjectId.isValid(id);
+const validStaffId = id =>
+  mongoose.Types.ObjectId.isValid(id);
 
 const normalizeModules = modules => {
   if (!Array.isArray(modules)) return null;
@@ -59,33 +60,40 @@ const normalizeModules = modules => {
   return uniqueModules;
 };
 
+// Role designation is the maximum permission level.
+// Admin can reduce permissions but cannot exceed role limits.
 const buildPermissions = (modules, staffRole, supplied = {}) => {
   const permissions = {};
+  const roleLimit = roleDefaults[staffRole] || roleDefaults.Viewer;
 
   modules.forEach(module => {
     permissions[module] = {};
 
     actions.forEach(action => {
-      const value = supplied?.[module]?.[action];
+      const requested = supplied?.[module]?.[action];
 
       permissions[module][action] =
-        typeof value === "boolean"
-          ? value
-          : roleDefaults[staffRole][action];
+        roleLimit[action] &&
+        (typeof requested === "boolean" ? requested : true);
     });
   });
 
   return permissions;
 };
 
-const formatUser = user => {
-  const permissions =
-    user.permissions instanceof Map
-      ? Object.fromEntries(user.permissions)
-      : user.permissions?.toObject
-        ? user.permissions.toObject()
-        : user.permissions || {};
+const getPermissionsObject = permissions => {
+  if (permissions instanceof Map) {
+    return Object.fromEntries(permissions);
+  }
 
+  if (permissions?.toObject) {
+    return permissions.toObject();
+  }
+
+  return permissions || {};
+};
+
+const formatUser = user => {
   return {
     _id: user._id,
     name: user.name,
@@ -93,7 +101,7 @@ const formatUser = user => {
     role: user.role,
     staffRole: user.staffRole,
     assignedModules: user.assignedModules || [],
-    permissions,
+    permissions: getPermissionsObject(user.permissions),
     isActive: user.isActive,
     vendorApprovalStatus: user.vendorApprovalStatus,
     createdAt: user.createdAt
@@ -170,7 +178,9 @@ router.post("/staff", async (req, res) => {
 
     const normalizedEmail = email.toLowerCase().trim();
 
-    const existing = await User.findOne({ email: normalizedEmail });
+    const existing = await User.findOne({
+      email: normalizedEmail
+    });
 
     if (existing) {
       return res.status(409).json({
@@ -283,7 +293,15 @@ router.patch("/staff/:id", async (req, res) => {
         });
       }
 
+      const existingPermissions = getPermissionsObject(staff.permissions);
+
       staff.staffRole = staffRole;
+
+      staff.permissions = buildPermissions(
+        staff.assignedModules || [],
+        staffRole,
+        existingPermissions
+      );
     }
 
     await staff.save();
@@ -336,14 +354,9 @@ router.patch("/staff/:id/modules", async (req, res) => {
       });
     }
 
-    staff.assignedModules = modules;
+    const existingPermissions = getPermissionsObject(staff.permissions);
 
-    const existingPermissions =
-      staff.permissions instanceof Map
-        ? Object.fromEntries(staff.permissions)
-        : staff.permissions?.toObject
-          ? staff.permissions.toObject()
-          : staff.permissions || {};
+    staff.assignedModules = modules;
 
     staff.permissions = buildPermissions(
       modules,
@@ -381,7 +394,11 @@ router.patch("/staff/:id/permissions", async (req, res) => {
       });
     }
 
-    if (!permissions || typeof permissions !== "object" || Array.isArray(permissions)) {
+    if (
+      !permissions ||
+      typeof permissions !== "object" ||
+      Array.isArray(permissions)
+    ) {
       return res.status(400).json({
         success: false,
         message: "A valid permissions object is required"
@@ -432,12 +449,7 @@ router.patch("/staff/:id/permissions", async (req, res) => {
       }
     }
 
-    const existingPermissions =
-      staff.permissions instanceof Map
-        ? Object.fromEntries(staff.permissions)
-        : staff.permissions?.toObject
-          ? staff.permissions.toObject()
-          : staff.permissions || {};
+    const existingPermissions = getPermissionsObject(staff.permissions);
 
     const mergedPermissions = {
       ...existingPermissions
@@ -445,13 +457,16 @@ router.patch("/staff/:id/permissions", async (req, res) => {
 
     staff.assignedModules.forEach(module => {
       mergedPermissions[module] = {
-        ...roleDefaults[staff.staffRole || "Viewer"],
         ...existingPermissions[module],
         ...permissions[module]
       };
     });
 
-    staff.permissions = mergedPermissions;
+    staff.permissions = buildPermissions(
+      staff.assignedModules || [],
+      staff.staffRole || "Viewer",
+      mergedPermissions
+    );
 
     await staff.save();
 

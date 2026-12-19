@@ -8,17 +8,51 @@ const ProcessingJob = require("../models/ProcessingJob");
 const {
   protect,
   moduleAccess,
+  allowRoles,
   permissionForRequest
 } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
-// Protect all service routes
-router.use(protect);
-router.use(moduleAccess("services"));
-
 const escapeRegex = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// =====================================
+// CUSTOMER - VIEW ACTIVE SERVICES ONLY
+// =====================================
+router.get(
+  "/active",
+  protect,
+  allowRoles("customer"),
+  async (req, res) => {
+    try {
+      const services = await Service.find({
+        status: "Active"
+      })
+        .select("id name description rate unit status")
+        .sort({ name: 1 });
+
+      return res.status(200).json({
+        success: true,
+        count: services.length,
+        services
+      });
+    } catch (error) {
+      console.error("Customer active services error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to fetch available services"
+      });
+    }
+  }
+);
+
+// =====================================
+// STAFF / ADMIN SERVICE MANAGEMENT
+// =====================================
+router.use(protect);
+router.use(moduleAccess("services"));
 
 // GET ALL SERVICES
 router.get("/", permissionForRequest("services"), async (req, res) => {
@@ -175,7 +209,7 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       if (!Number.isFinite(updates.rate) || updates.rate < 0) {
         return res.status(400).json({
           success: false,
-          message: "Please provide a valid service rate"
+          message: "Please provide a valid non-negative service rate"
         });
       }
     }

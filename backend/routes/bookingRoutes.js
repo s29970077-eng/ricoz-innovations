@@ -25,14 +25,15 @@ router.get(
     try {
       const bookings = await Booking.find().sort({ createdAt: -1 });
 
-      res.json({
+      return res.json({
         success: true,
         count: bookings.length,
         bookings
       });
     } catch (error) {
       console.error("Fetch bookings error:", error);
-      res.status(500).json({
+
+      return res.status(500).json({
         success: false,
         message: "Unable to fetch bookings"
       });
@@ -99,7 +100,7 @@ router.post(
         status: status || "Pending"
       });
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
         message: "Booking created successfully",
         booking
@@ -107,10 +108,9 @@ router.post(
     } catch (error) {
       console.error("Create booking error:", error);
 
-      res.status(400).json({
+      return res.status(500).json({
         success: false,
-        message: "Unable to create booking",
-        error: error.message
+        message: "Unable to create booking"
       });
     }
   }
@@ -186,13 +186,14 @@ router.post(
         farmerId: req.user._id.toString(),
         service: activeService.name,
         quantity: Number(quantity),
+        quantityUnit: activeService.unit || "kg",
         crop: crop || "",
         village: village.trim(),
         date: date.trim(),
         status: "Pending"
       });
 
-      res.status(201).json({
+      return res.status(201).json({
         success: true,
         message: "Customer booking created successfully",
         booking
@@ -200,10 +201,9 @@ router.post(
     } catch (error) {
       console.error("Customer booking error:", error);
 
-      res.status(400).json({
+      return res.status(500).json({
         success: false,
-        message: "Unable to create customer booking",
-        error: error.message
+        message: "Unable to create customer booking"
       });
     }
   }
@@ -222,7 +222,7 @@ router.get(
         customerId: req.user._id
       }).sort({ createdAt: -1 });
 
-      res.json({
+      return res.json({
         success: true,
         count: bookings.length,
         bookings
@@ -230,7 +230,7 @@ router.get(
     } catch (error) {
       console.error("Customer bookings error:", error);
 
-      res.status(500).json({
+      return res.status(500).json({
         success: false,
         message: "Unable to fetch customer bookings"
       });
@@ -260,6 +260,7 @@ router.put(
         "farmerId",
         "service",
         "quantity",
+        "quantityUnit",
         "crop",
         "village",
         "date",
@@ -285,6 +286,15 @@ router.put(
           return res.status(400).json({
             success: false,
             message: "Quantity must be greater than zero"
+          });
+        }
+      }
+
+      if (updates.quantityUnit !== undefined) {
+        if (!["kg", "quintal", "batch"].includes(updates.quantityUnit)) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid quantity unit"
           });
         }
       }
@@ -321,7 +331,7 @@ router.put(
         });
       }
 
-      res.json({
+      return res.json({
         success: true,
         message: "Booking updated successfully",
         booking
@@ -329,10 +339,9 @@ router.put(
     } catch (error) {
       console.error("Update booking error:", error);
 
-      res.status(400).json({
+      return res.status(500).json({
         success: false,
-        message: "Unable to update booking",
-        error: error.message
+        message: "Unable to update booking"
       });
     }
   }
@@ -364,14 +373,14 @@ router.delete(
         });
       }
 
-      res.json({
+      return res.json({
         success: true,
         message: "Booking deleted successfully"
       });
     } catch (error) {
       console.error("Delete booking error:", error);
 
-      res.status(400).json({
+      return res.status(500).json({
         success: false,
         message: "Unable to delete booking"
       });
