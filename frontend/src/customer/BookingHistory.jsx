@@ -5,7 +5,6 @@ import StatusBadge from "./StatusBadge";
 
 const FILTERS = [
   "All",
-  "Pending",
   "Confirmed",
   "In Progress",
   "Completed",
