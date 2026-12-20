@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { getMyBookings } from "./customerApi";
 import StatusBadge from "./StatusBadge";
+import CustomerProfile from "./CustomerProfile";
 
 export default function CustomerDashboard({ onNavigate, onOpenBooking }) {
   const [bookings, setBookings] = useState([]);
@@ -183,6 +184,7 @@ export default function CustomerDashboard({ onNavigate, onOpenBooking }) {
           </div>
         )}
       </div>
+            <div style={{ marginTop: 18 }}><CustomerProfile /></div>
     </div>
   );
 }
