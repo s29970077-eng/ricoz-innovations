@@ -30,6 +30,12 @@ const TITLES = {
 };
 
 export default function CustomerPortal() {
+    useEffect(() => {
+    document.documentElement.classList.toggle(
+      "cp-dark",
+      localStorage.getItem("cp_theme") === "dark"
+    );
+  }, []);
   const [user, setUser] = useState(null);
   const [authScreen, setAuthScreen] = useState("login");
   const [page, setPage] = useState("dashboard");
