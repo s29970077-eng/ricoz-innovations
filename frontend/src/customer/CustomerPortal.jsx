@@ -11,6 +11,8 @@ import BookingStatus from "./BookingStatus";
 import CustomerProfile from "./CustomerProfile";
 
 const PHOTO_KEY = "customer_profile_photo";
+const NAME_KEY = "customer_display_name";
+const THEME_KEY = "cp_theme";
 
 const PAGES = [
   { key: "profile", label: "My Profile", icon: "◉" },
@@ -34,14 +36,18 @@ export default function CustomerPortal() {
   const [selectedBookingId, setSelectedBookingId] = useState(null);
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState("");
+  const [dark, setDark] = useState(() => localStorage.getItem(THEME_KEY) === "dark");
 
-  // Apply the saved light or dark theme on every load
+  // Apply the light or dark theme whenever it changes
   useEffect(() => {
-    document.documentElement.classList.toggle(
-      "cp-dark",
-      localStorage.getItem("cp_theme") === "dark"
-    );
-  }, []);
+    document.documentElement.classList.toggle("cp-dark", dark);
+  }, [dark]);
+
+  function toggleTheme() {
+    const next = !dark;
+    localStorage.setItem(THEME_KEY, next ? "dark" : "light");
+    setDark(next);
+  }
 
   // On load: if a token is saved, check that it is still valid
   useEffect(() => {
@@ -102,8 +108,9 @@ export default function CustomerPortal() {
     );
   }
 
-  // Logged in: the saved photo is shown beside the name at the top
+  // Logged in: show the saved display name and photo
   const photo = localStorage.getItem(PHOTO_KEY) || "";
+  const displayName = localStorage.getItem(NAME_KEY) || user.name || "";
 
   return (
     <div className="cp-root">
@@ -126,6 +133,18 @@ export default function CustomerPortal() {
               {p.label}
             </button>
           ))}
+
+          <div style={{ flex: 1 }} />
+
+          <button
+            type="button"
+            className="cp-nav-btn"
+            onClick={toggleTheme}
+            style={{ marginTop: "auto" }}
+          >
+            <span>{dark ? "☀" : "☾"}</span>
+            {dark ? "Light mode" : "Dark mode"}
+          </button>
         </aside>
 
         <div className="cp-main">
@@ -152,11 +171,11 @@ export default function CustomerPortal() {
                 {photo ? (
                   <img src={photo} alt="Profile" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
                 ) : (
-                  (user.name || "C").charAt(0).toUpperCase()
+                  (displayName || "C").charAt(0).toUpperCase()
                 )}
               </div>
 
-              <span style={{ fontWeight: 600, color: "#284b35" }}>{user.name}</span>
+              <span style={{ fontWeight: 600, color: "#284b35" }}>{displayName}</span>
 
               <button type="button" className="cp-btn cp-btn-ghost" onClick={handleLogout}>
                 Log Out
@@ -165,10 +184,10 @@ export default function CustomerPortal() {
           </div>
 
           <div className="cp-content">
+            {page === "profile" && <CustomerProfile />}
             {page === "dashboard" && <CustomerDashboard onNavigate={setPage} />}
             {page === "new" && <NewBooking onBooked={() => setPage("history")} />}
             {page === "history" && <BookingHistory onOpenBooking={openBooking} />}
-            {page === "profile" && <CustomerProfile />}
             {page === "status" && (
               <BookingStatus bookingId={selectedBookingId} onBack={() => setPage("history")} />
             )}
