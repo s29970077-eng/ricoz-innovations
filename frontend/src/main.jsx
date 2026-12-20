@@ -10,11 +10,15 @@ const VendorPortal = lazy(() => import('./VendorPortal.jsx'))
 const CustomerPortal = lazy(() => import('./customer/CustomerPortal.jsx'))
 
 const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
+const isCustomerTestRoute =
+  new URLSearchParams(window.location.search).get('customer') === '1'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
     <Suspense fallback={<div className="portal-loading">Loading HarvestIQ...</div>}>
-      {currentPath === '/admin' ? (
+      {isCustomerTestRoute ? (
+        <CustomerPortal />
+      ) : currentPath === '/admin' ? (
         <AdminPortal />
       ) : currentPath === '/staff' ? (
         <StaffPortal />
