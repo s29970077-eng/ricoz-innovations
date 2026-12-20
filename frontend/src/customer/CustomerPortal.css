@@ -482,3 +482,36 @@
   color: var(--cp-muted);
   font-size: 13px;
 }
+
+
+/* Profile section */
+.cp-profile { display: flex; align-items: center; gap: 18px; margin-bottom: 18px; flex-wrap: wrap; }
+.cp-avatar {
+  width: 76px; height: 76px; border-radius: 50%;
+  background: #d9f1df; color: #17442e;
+  display: grid; place-items: center;
+  font-size: 28px; font-weight: 800; overflow: hidden;
+}
+.cp-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.cp-profile-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.cp-profile-list { display: grid; grid-template-columns: 140px 1fr; gap: 12px 16px; }
+.cp-profile-list dt { color: var(--cp-muted); font-weight: 600; }
+.cp-profile-list dd { margin: 0; color: var(--cp-text); }
+
+/* Dark mode (applied when html has class cp-dark) */
+html.cp-dark body { background: #0f1a14; }
+html.cp-dark .cp-root {
+  --cp-bg: #0f1a14; --cp-card: #17241d; --cp-border: #2a3d31;
+  --cp-text: #e6f1e9; --cp-heading: #e6f1e9; --cp-muted: #9fb3a5;
+  background: #0f1a14; color: #e6f1e9;
+}
+html.cp-dark .cp-card { background: #17241d; border-color: #2a3d31; }
+html.cp-dark .cp-topbar, html.cp-dark .cp-main { background: #0f1a14; }
+html.cp-dark .cp-section-title h3 { color: #e6f1e9; }
+html.cp-dark .cp-table th { background: #1d2d24; color: #cfe3d5; }
+html.cp-dark .cp-table td { color: #cfe3d5; border-color: #2a3d31; }
+html.cp-dark .cp-root input, html.cp-dark .cp-root select {
+  background: #1d2d24; color: #e6f1e9; border-color: #2a3d31;
+}
+html.cp-dark .cp-avatar { background: #2a4a37; color: #e6f1e9; }
+html.cp-dark .cp-btn-ghost { background: #1d2d24; color: #e6f1e9; }
