@@ -13,10 +13,10 @@ import CustomerProfile from "./CustomerProfile";
 const PHOTO_KEY = "customer_profile_photo";
 
 const PAGES = [
+  { key: "profile", label: "My Profile", icon: "◉" },
   { key: "dashboard", label: "Dashboard", icon: "▦" },
   { key: "new", label: "New Booking", icon: "＋" },
   { key: "history", label: "My Bookings", icon: "☰" },
-  { key: "profile", label: "My Profile", icon: "◉" },
 ];
 
 const TITLES = {
@@ -159,7 +159,7 @@ export default function CustomerPortal() {
               <span style={{ fontWeight: 600, color: "#284b35" }}>{user.name}</span>
 
               <button type="button" className="cp-btn cp-btn-ghost" onClick={handleLogout}>
-                Sign Out
+                Log Out
               </button>
             </div>
           </div>
