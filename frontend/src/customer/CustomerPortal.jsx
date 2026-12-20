@@ -1,41 +1,33 @@
-
 import { useEffect, useState } from "react";
 import "./CustomerPortal.css";
 import { getMe } from "./customerApi";
-import {
-  getCustomerToken,
-  getCustomerUser,
-  saveCustomerSession,
-  clearCustomerSession
-} from "./customerAuth";
-
+import { getCustomerToken, saveCustomerSession, clearCustomerSession } from "./customerAuth";
 import CustomerLogin from "./CustomerLogin";
 import CustomerRegister from "./CustomerRegister";
 import CustomerDashboard from "./CustomerDashboard";
 import NewBooking from "./NewBooking";
 import BookingHistory from "./BookingHistory";
 import BookingStatus from "./BookingStatus";
+import CustomerProfile from "./CustomerProfile";
+
+const PHOTO_KEY = "customer_profile_photo";
 
 const PAGES = [
   { key: "dashboard", label: "Dashboard", icon: "▦" },
-  { key: "new", label: "New Booking", icon: "+" },
-  { key: "history", label: "My Bookings", icon: "☰" }
+  { key: "new", label: "New Booking", icon: "＋" },
+  { key: "history", label: "My Bookings", icon: "☰" },
+  { key: "profile", label: "My Profile", icon: "◉" },
 ];
 
 const TITLES = {
   dashboard: "Dashboard",
   new: "New Booking",
   history: "My Bookings",
-  status: "Booking Status"
+  profile: "My Profile",
+  status: "Booking Status",
 };
 
 export default function CustomerPortal() {
-    useEffect(() => {
-    document.documentElement.classList.toggle(
-      "cp-dark",
-      localStorage.getItem("cp_theme") === "dark"
-    );
-  }, []);
   const [user, setUser] = useState(null);
   const [authScreen, setAuthScreen] = useState("login");
   const [page, setPage] = useState("dashboard");
@@ -43,56 +35,33 @@ export default function CustomerPortal() {
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState("");
 
+  // Apply the saved light or dark theme on every load
   useEffect(() => {
-    let active = true;
+    document.documentElement.classList.toggle(
+      "cp-dark",
+      localStorage.getItem("cp_theme") === "dark"
+    );
+  }, []);
 
-    async function restoreSession() {
-      const token = getCustomerToken();
-
-      if (!token) {
-        if (active) setChecking(false);
-        return;
-      }
-
-      try {
-        const data = await getMe();
-
-        if (
-          !data?.success ||
-          !data?.user ||
-          data.user.role !== "customer"
-        ) {
-          const error = new Error("Invalid customer session.");
-          error.status = 401;
-          throw error;
-        }
-
-        if (active) {
-          saveCustomerSession(token, data.user);
-          setUser(data.user);
-        }
-      } catch (error) {
-        if (error?.status === 401 || error?.status === 403) {
-          clearCustomerSession();
-
-          if (active) {
-            setUser(null);
-            setNotice("Your session has ended. Please log in again.");
-          }
-        } else if (active) {
-          setUser(getCustomerUser());
-          setNotice("Unable to verify your session right now. Please check your connection and try again.");
-        }
-      } finally {
-        if (active) setChecking(false);
-      }
+  // On load: if a token is saved, check that it is still valid
+  useEffect(() => {
+    const token = getCustomerToken();
+    if (!token) {
+      setChecking(false);
+      return;
     }
 
-    restoreSession();
-
-    return () => {
-      active = false;
-    };
+    getMe()
+      .then((data) => {
+        if (data.user.role !== "customer") throw new Error("This login is for customers only.");
+        saveCustomerSession(token, data.user);
+        setUser(data.user);
+      })
+      .catch(() => {
+        clearCustomerSession();
+        setNotice("Your session has ended. Please log in again.");
+      })
+      .finally(() => setChecking(false));
   }, []);
 
   function handleLoggedIn(loggedInUser) {
@@ -106,8 +75,6 @@ export default function CustomerPortal() {
     setUser(null);
     setAuthScreen("login");
     setPage("dashboard");
-    setSelectedBookingId(null);
-    setNotice("");
   }
 
   function openBooking(bookingId) {
@@ -116,44 +83,27 @@ export default function CustomerPortal() {
   }
 
   if (checking) {
-    return (
-      <div className="cp-root" style={{ padding: 40 }}>
-        Checking your session...
-      </div>
-    );
+    return <div className="cp-root" style={{ padding: 40 }}>Checking your session...</div>;
   }
 
+  // Not logged in: show login or register
   if (!user) {
     return (
       <div className="cp-root">
         {notice && (
-          <div
-            role="status"
-            style={{
-              background: "#fce8e8",
-              color: "#b84a4a",
-              padding: 12,
-              textAlign: "center"
-            }}
-          >
-            {notice}
-          </div>
+          <div style={{ background: "#fce8e8", color: "#b84a4a", padding: 12, textAlign: "center" }}>{notice}</div>
         )}
-
         {authScreen === "login" ? (
-          <CustomerLogin
-            onLoggedIn={handleLoggedIn}
-            onGoToRegister={() => setAuthScreen("register")}
-          />
+          <CustomerLogin onLoggedIn={handleLoggedIn} onGoToRegister={() => setAuthScreen("register")} />
         ) : (
-          <CustomerRegister
-            onRegistered={handleLoggedIn}
-            onGoToLogin={() => setAuthScreen("login")}
-          />
+          <CustomerRegister onRegistered={handleLoggedIn} onGoToLogin={() => setAuthScreen("login")} />
         )}
       </div>
     );
   }
+
+  // Logged in: the saved photo is shown beside the name at the top
+  const photo = localStorage.getItem(PHOTO_KEY) || "";
 
   return (
     <div className="cp-root">
@@ -163,125 +113,64 @@ export default function CustomerPortal() {
             <span style={{ fontSize: 34 }}>🌱</span>
             <span>HarvestIQ</span>
           </div>
-
           <div className="cp-brand-sub">SMART AGRICULTURE</div>
-          <div className="cp-menu-label">Main menu</div>
 
-          {PAGES.map((item) => (
+          <div className="cp-menu-label">Main menu</div>
+          {PAGES.map((p) => (
             <button
-              key={item.key}
-              type="button"
-              className={`cp-nav-btn ${
-                page === item.key ? "active" : ""
-              }`}
-              onClick={() => setPage(item.key)}
+              key={p.key}
+              className={`cp-nav-btn ${page === p.key ? "active" : ""}`}
+              onClick={() => setPage(p.key)}
             >
-              <span>{item.icon}</span>
-              {item.label}
+              <span>{p.icon}</span>
+              {p.label}
             </button>
           ))}
-
-          <div style={{ flex: 1 }} />
-
-          <div
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 12,
-              paddingTop: 22,
-              borderTop: "1px solid rgba(255,255,255,0.15)"
-            }}
-          >
-            <div
-              style={{
-                background: "#d9f1df",
-                color: "#17442e",
-                width: 42,
-                height: 42,
-                borderRadius: 13,
-                display: "grid",
-                placeItems: "center",
-                fontWeight: 800
-              }}
-            >
-              {(user.name || "C").charAt(0).toUpperCase()}
-            </div>
-
-            <div>
-              <strong style={{ fontSize: 13 }}>{user.name}</strong>
-              <p
-                style={{
-                  color: "#b8d4c1",
-                  fontSize: 11,
-                  marginTop: 4
-                }}
-              >
-                Customer Account
-              </p>
-            </div>
-          </div>
         </aside>
 
         <div className="cp-main">
           <div className="cp-topbar">
             <div>
-              <div className="cp-crumb">
-                HarvestIQ · Customer Portal
-              </div>
-              <h2>{TITLES[page] || "Customer Portal"}</h2>
+              <div className="cp-crumb">HarvestIQ · Customer Portal</div>
+              <h2>{TITLES[page]}</h2>
             </div>
 
-            <div
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 14
-              }}
-            >
-              <span
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <div
                 style={{
-                  background: "#fff",
-                  padding: "11px 18px",
-                  borderRadius: 12,
-                  border: "1px solid #e5ece6",
-                  color: "#284b35",
-                  fontWeight: 600
+                  width: 40,
+                  height: 40,
+                  borderRadius: "50%",
+                  overflow: "hidden",
+                  background: "#d9f1df",
+                  color: "#17442e",
+                  display: "grid",
+                  placeItems: "center",
+                  fontWeight: 800,
                 }}
               >
-                {user.name}
-              </span>
+                {photo ? (
+                  <img src={photo} alt="Profile" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                ) : (
+                  (user.name || "C").charAt(0).toUpperCase()
+                )}
+              </div>
 
-              <button
-                type="button"
-                className="cp-btn cp-btn-ghost"
-                onClick={handleLogout}
-              >
+              <span style={{ fontWeight: 600, color: "#284b35" }}>{user.name}</span>
+
+              <button type="button" className="cp-btn cp-btn-ghost" onClick={handleLogout}>
                 Sign Out
               </button>
             </div>
           </div>
 
           <div className="cp-content">
-            {page === "dashboard" && (
-             <CustomerDashboard
-  onNavigate={setPage}
-  onOpenBooking={openBooking}
-/>
-            )}
-
-            {page === "new" && (
-              <NewBooking onBooked={() => setPage("history")} />
-            )}
-
-            {page === "history" && (
-              <BookingHistory onOpenBooking={openBooking} />
-            )}
-
+            {page === "dashboard" && <CustomerDashboard onNavigate={setPage} />}
+            {page === "new" && <NewBooking onBooked={() => setPage("history")} />}
+            {page === "history" && <BookingHistory onOpenBooking={openBooking} />}
+            {page === "profile" && <CustomerProfile />}
             {page === "status" && (
-              <BookingStatus
-                bookingId={selectedBookingId}
-                onBack={() => setPage("history")}
-              />
+              <BookingStatus bookingId={selectedBookingId} onBack={() => setPage("history")} />
             )}
           </div>
         </div>
