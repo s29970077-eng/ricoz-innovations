@@ -3,7 +3,7 @@ import { getCustomerUser } from "./customerAuth";
 
 const PHOTO_KEY = "customer_profile_photo";
 const CRED_KEY = "customer_fingerprint_id";
-const THEME_KEY = "cp_theme";
+const NAME_KEY = "customer_display_name";
 
 function toBase64(buffer) {
   return btoa(String.fromCharCode(...new Uint8Array(buffer)));
@@ -17,9 +17,9 @@ function randomChallenge() {
   return crypto.getRandomValues(new Uint8Array(32));
 }
 
-// Fingerprint check using the phone's built-in biometric.
+// Fingerprint check using the phone's built-in lock.
 // First use: sets up the fingerprint on this phone.
-// Later uses: asks the phone to verify the fingerprint.
+// Later uses: asks the phone to verify it.
 async function verifyFingerprint(user) {
   if (!window.PublicKeyCredential || !navigator.credentials) {
     throw new Error("Fingerprint is not supported on this phone or browser.");
@@ -63,7 +63,11 @@ export default function CustomerProfile() {
   const user = getCustomerUser() || {};
 
   const [photo, setPhoto] = useState(() => localStorage.getItem(PHOTO_KEY) || "");
-  const [dark, setDark] = useState(() => localStorage.getItem(THEME_KEY) === "dark");
+  const [displayName, setDisplayName] = useState(
+    () => localStorage.getItem(NAME_KEY) || user.name || ""
+  );
+  const [editing, setEditing] = useState(false);
+  const [draftName, setDraftName] = useState(displayName);
   const [unlocked, setUnlocked] = useState(false);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
@@ -91,6 +95,29 @@ export default function CustomerProfile() {
     setMessage("");
   }
 
+  function startEdit() {
+    setDraftName(displayName);
+    setEditing(true);
+    setMessage("");
+  }
+
+  function cancelEdit() {
+    setDraftName(displayName);
+    setEditing(false);
+  }
+
+  function saveEdit() {
+    const clean = draftName.trim();
+    if (!clean) {
+      setMessage("Name cannot be empty.");
+      return;
+    }
+    localStorage.setItem(NAME_KEY, clean);
+    setDisplayName(clean);
+    setEditing(false);
+    setMessage("Name updated on this phone.");
+  }
+
   function handlePhoto(e) {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
@@ -99,6 +126,7 @@ export default function CustomerProfile() {
     reader.onload = () => {
       localStorage.setItem(PHOTO_KEY, reader.result);
       setPhoto(reader.result);
+      setMessage("Photo updated on this phone.");
     };
     reader.readAsDataURL(file);
   }
@@ -108,22 +136,12 @@ export default function CustomerProfile() {
     setPhoto("");
   }
 
-  function toggleTheme() {
-    const next = !dark;
-    localStorage.setItem(THEME_KEY, next ? "dark" : "light");
-    document.documentElement.classList.toggle("cp-dark", next);
-    setDark(next);
-  }
-
-  const initial = (user.name || "C").charAt(0).toUpperCase();
+  const initial = (displayName || "C").charAt(0).toUpperCase();
 
   return (
     <div className="cp-card">
       <div className="cp-section-title">
         <h3>My Profile</h3>
-        <button type="button" className="cp-btn cp-btn-ghost" onClick={toggleTheme}>
-          {dark ? "Light mode" : "Dark mode"}
-        </button>
       </div>
 
       <div className="cp-profile">
@@ -144,9 +162,36 @@ export default function CustomerProfile() {
         </div>
       </div>
 
+      {editing ? (
+        <div style={{ marginBottom: 18 }}>
+          <label style={{ display: "block", fontWeight: 600, marginBottom: 6 }}>
+            Display name
+          </label>
+          <input
+            value={draftName}
+            onChange={(e) => setDraftName(e.target.value)}
+            style={{ width: "100%", maxWidth: 360, padding: 11, marginBottom: 12 }}
+          />
+          <div className="cp-profile-actions">
+            <button type="button" className="cp-btn" onClick={saveEdit}>
+              Save
+            </button>
+            <button type="button" className="cp-btn cp-btn-ghost" onClick={cancelEdit}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="cp-profile-actions" style={{ marginBottom: 18 }}>
+          <button type="button" className="cp-btn cp-btn-ghost" onClick={startEdit}>
+            Edit name
+          </button>
+        </div>
+      )}
+
       <dl className="cp-profile-list">
         <dt>Name</dt>
-        <dd>{user.name || "-"}</dd>
+        <dd>{displayName || "-"}</dd>
 
         <dt>Email</dt>
         <dd>{user.email || "-"}</dd>
@@ -169,12 +214,7 @@ export default function CustomerProfile() {
           </button>
         )}
 
-        <button
-          type="button"
-          className="cp-btn cp-btn-ghost"
-          disabled
-          title="Coming soon"
-        >
+        <button type="button" className="cp-btn cp-btn-ghost" disabled title="Coming soon">
           Change password (coming soon)
         </button>
       </div>
@@ -184,8 +224,8 @@ export default function CustomerProfile() {
       )}
 
       <p className="cp-note" style={{ marginTop: 14 }}>
-        Your password is stored securely and cannot be shown on any screen.
-        The fingerprint check only unlocks your details on this phone.
+        Email and password can only be changed by our team. Your display name
+        and photo are saved on this phone.
       </p>
     </div>
   );
