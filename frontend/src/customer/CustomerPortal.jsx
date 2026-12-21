@@ -7,6 +7,7 @@ import {
   clearCustomerSession,
   readCustomerPreference
 } from "./customerAuth";
+import CustomerComingSoon from "./CustomerComingSoon";
 
 import CustomerLogin from "./CustomerLogin";
 import CustomerRegister from "./CustomerRegister";
@@ -268,6 +269,19 @@ const displayName =
           </header>
 
           <div className="cp-content">
+            {[
+  "services",
+  "tracking",
+  "produce",
+  "payments",
+  "invoices",
+  "notifications",
+  "support",
+  "feedback",
+  "settings"
+].includes(page) && (
+  <CustomerComingSoon title={TITLES[page]} />
+)}
             {page === "profile" && (
               <CustomerProfile />
             )}
