@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getMyBookings } from "./customerApi";
 import StatusBadge from "./StatusBadge";
 import "./customerDashboard.css";
-import farmBanner from "./farm-banner-v2.jpg";
+import farmBanner from "./harvestiq-farm-banner-v2.jpg";
 
 // Reusable dashboard icons
 function Icon({ name, size = 24 }) {
