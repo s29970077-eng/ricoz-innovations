@@ -1,9 +1,12 @@
-
 import { useCallback, useEffect, useState } from "react";
 import { getMyBookings } from "./customerApi";
 import StatusBadge from "./StatusBadge";
+import "./customerDashboard.css";
 
-export default function CustomerDashboard({ onNavigate, onOpenBooking }) {
+export default function CustomerDashboard({
+  onNavigate,
+  onOpenBooking
+}) {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -16,7 +19,9 @@ export default function CustomerDashboard({ onNavigate, onOpenBooking }) {
       const data = await getMyBookings();
 
       if (!data?.success || !Array.isArray(data.bookings)) {
-        throw new Error("Unable to load your bookings. Please try again.");
+        throw new Error(
+          "Unable to load your bookings. Please try again."
+        );
       }
 
       setBookings(data.bookings);
@@ -34,85 +39,86 @@ export default function CustomerDashboard({ onNavigate, onOpenBooking }) {
   const countOf = (status) =>
     bookings.filter((booking) => booking.status === status).length;
 
+  const stats = [
+    { label: "Total bookings", value: bookings.length },
+    { label: "Pending", value: countOf("Pending") },
+    { label: "In progress", value: countOf("In Progress") },
+    { label: "Completed", value: countOf("Completed") }
+  ];
+
   return (
-    <div>
-      <div className="cp-banner">
+    <main className="hq-dash">
+
+      {/* Welcome banner */}
+      <section className="hq-hero">
         <div>
-          <h3>Welcome back</h3>
-          <p>Track your bookings and request new services.</p>
+          <div className="hq-kicker">
+            HarvestIQ · Customer Portal
+          </div>
+
+          <h1>Welcome back</h1>
+
+          <p>
+            Manage your agricultural processing requests,
+            track bookings and access services from one place.
+          </p>
         </div>
 
         <button
           type="button"
-          className="cp-btn cp-btn-light"
+          className="hq-action"
           onClick={() => onNavigate("new")}
         >
-          Book a service
+          Book a Service
         </button>
-      </div>
+      </section>
 
+      {/* Booking statistics */}
+      <section
+        className="hq-stats"
+        aria-label="Booking statistics"
+        aria-busy={loading}
+      >
+        {stats.map((stat) => (
+          <div className="hq-stat" key={stat.label}>
+            <div className="hq-stat-label">
+              {stat.label}
+            </div>
+
+            <div className="hq-stat-value">
+              {loading || error ? "—" : stat.value}
+            </div>
+          </div>
+        ))}
+      </section>
+
+      {/* API error message */}
       {error && (
-        <div
-          role="alert"
-          style={{
-            background: "#fce8e8",
-            color: "#b84a4a",
-            padding: 12,
-            borderRadius: 8,
-            marginTop: 18
-          }}
-        >
-          {error}
+        <div className="hq-alert" role="alert">
+          <p>{error}</p>
+
           <button
             type="button"
+            className="hq-secondary"
             onClick={loadBookings}
-            style={{
-              marginLeft: 10,
-              border: 0,
-              background: "transparent",
-              color: "inherit",
-              textDecoration: "underline",
-              cursor: "pointer"
-            }}
           >
             Try again
           </button>
         </div>
       )}
 
-      <div className="cp-grid-4" style={{ marginTop: 18 }}>
-        <div className="cp-card">
-          <div className="cp-stat-label">Total bookings</div>
-          <div className="cp-stat-value">{bookings.length}</div>
-        </div>
-
-        <div className="cp-card">
-          <div className="cp-stat-label">Pending</div>
-          <div className="cp-stat-value">{countOf("Pending")}</div>
-        </div>
-
-        <div className="cp-card">
-          <div className="cp-stat-label">In progress</div>
-          <div className="cp-stat-value">{countOf("In Progress")}</div>
-        </div>
-
-        <div className="cp-card">
-          <div className="cp-stat-label">Completed</div>
-          <div className="cp-stat-value">{countOf("Completed")}</div>
-        </div>
-      </div>
-
-      <div className="cp-card" style={{ marginTop: 18 }}>
-        <div className="cp-section-heading">
+      {/* Recent bookings */}
+      <section className="hq-panel">
+        <div className="hq-heading">
           <div>
             <h2>Recent Bookings</h2>
             <p>Your latest processing requests</p>
           </div>
 
-          <div style={{ display: "flex", gap: 8 }}>
+          <div className="hq-controls">
             <button
               type="button"
-              className="cp-btn"
+              className="hq-secondary"
               onClick={loadBookings}
               disabled={loading}
             >
@@ -121,7 +127,7 @@ export default function CustomerDashboard({ onNavigate, onOpenBooking }) {
 
             <button
               type="button"
-              className="cp-btn"
+              className="hq-secondary"
               onClick={() => onNavigate("history")}
             >
               View All
@@ -130,16 +136,31 @@ export default function CustomerDashboard({ onNavigate, onOpenBooking }) {
         </div>
 
         {loading ? (
-          <p style={{ color: "var(--cp-muted)", padding: "24px 0" }}>
+          <p className="hq-empty" role="status">
             Loading your bookings...
           </p>
-        ) : bookings.length === 0 ? (
-          <p style={{ color: "var(--cp-muted)", padding: "24px 0" }}>
-            No bookings yet. Click "Book a service" to create your first one.
+        ) : error ? (
+          <p className="hq-empty">
+            Booking information is temporarily unavailable.
           </p>
+        ) : bookings.length === 0 ? (
+          <div>
+            <p className="hq-empty">
+              You have no bookings yet.
+              Request a service to get started.
+            </p>
+
+            <button
+              type="button"
+              className="hq-secondary"
+              onClick={() => onNavigate("new")}
+            >
+              Create your first booking
+            </button>
+          </div>
         ) : (
-          <div className="cp-table-wrap">
-            <table className="cp-table">
+          <div className="hq-table-wrap">
+            <table>
               <thead>
                 <tr>
                   <th>Booking ID</th>
@@ -155,24 +176,18 @@ export default function CustomerDashboard({ onNavigate, onOpenBooking }) {
                     <td>
                       <button
                         type="button"
+                        className="hq-link"
                         onClick={() =>
                           onOpenBooking?.(booking.bookingId)
                         }
-                        style={{
-                          border: 0,
-                          padding: 0,
-                          background: "transparent",
-                          color: "var(--cp-primary-dark)",
-                          fontWeight: 700,
-                          cursor: "pointer",
-                          textDecoration: "underline"
-                        }}
                       >
                         {booking.bookingId}
                       </button>
                     </td>
+
                     <td>{booking.service}</td>
                     <td>{booking.date}</td>
+
                     <td>
                       <StatusBadge status={booking.status} />
                     </td>
@@ -182,7 +197,7 @@ export default function CustomerDashboard({ onNavigate, onOpenBooking }) {
             </table>
           </div>
         )}
-      </div>
-    </div>
+      </section>
+    </main>
   );
 }
