@@ -1,7 +1,12 @@
 import { useEffect, useState } from "react";
-import "./CustomerDashboard.css";
+import "./CustomerPortal.css";
 import { getMe } from "./customerApi";
-import { getCustomerToken, saveCustomerSession, clearCustomerSession } from "./customerAuth";
+import {
+  getCustomerToken,
+  saveCustomerSession,
+  clearCustomerSession
+} from "./customerAuth";
+
 import CustomerLogin from "./CustomerLogin";
 import CustomerRegister from "./CustomerRegister";
 import CustomerDashboard from "./CustomerDashboard";
@@ -18,7 +23,7 @@ const PAGES = [
   { key: "profile", label: "My Profile", icon: "◉" },
   { key: "dashboard", label: "Dashboard", icon: "▦" },
   { key: "new", label: "New Booking", icon: "＋" },
-  { key: "history", label: "My Bookings", icon: "☰" },
+  { key: "history", label: "My Bookings", icon: "☰" }
 ];
 
 const TITLES = {
@@ -26,32 +31,47 @@ const TITLES = {
   new: "New Booking",
   history: "My Bookings",
   profile: "My Profile",
-  status: "Booking Status",
+  status: "Booking Status"
 };
 
 export default function CustomerPortal() {
   const [user, setUser] = useState(null);
   const [authScreen, setAuthScreen] = useState("login");
   const [page, setPage] = useState("dashboard");
-  const [selectedBookingId, setSelectedBookingId] = useState(null);
+  const [selectedBookingId, setSelectedBookingId] =
+    useState(null);
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState("");
-  const [dark, setDark] = useState(() => localStorage.getItem(THEME_KEY) === "dark");
 
-  // Apply the light or dark theme whenever it changes
+  const [dark, setDark] = useState(
+    () => localStorage.getItem(THEME_KEY) === "dark"
+  );
+
   useEffect(() => {
-    document.documentElement.classList.toggle("cp-dark", dark);
+    document.documentElement.classList.toggle(
+      "cp-dark",
+      dark
+    );
+
+    return () => {
+      document.documentElement.classList.remove("cp-dark");
+    };
   }, [dark]);
 
   function toggleTheme() {
     const next = !dark;
-    localStorage.setItem(THEME_KEY, next ? "dark" : "light");
+
+    localStorage.setItem(
+      THEME_KEY,
+      next ? "dark" : "light"
+    );
+
     setDark(next);
   }
 
-  // On load: if a token is saved, check that it is still valid
   useEffect(() => {
     const token = getCustomerToken();
+
     if (!token) {
       setChecking(false);
       return;
@@ -59,13 +79,20 @@ export default function CustomerPortal() {
 
     getMe()
       .then((data) => {
-        if (data.user.role !== "customer") throw new Error("This login is for customers only.");
+        if (data.user.role !== "customer") {
+          throw new Error(
+            "This login is for customers only."
+          );
+        }
+
         saveCustomerSession(token, data.user);
         setUser(data.user);
       })
       .catch(() => {
         clearCustomerSession();
-        setNotice("Your session has ended. Please log in again.");
+        setNotice(
+          "Your session has ended. Please log in again."
+        );
       })
       .finally(() => setChecking(false));
   }, []);
@@ -81,6 +108,7 @@ export default function CustomerPortal() {
     setUser(null);
     setAuthScreen("login");
     setPage("dashboard");
+    setSelectedBookingId(null);
   }
 
   function openBooking(bookingId) {
@@ -89,107 +117,165 @@ export default function CustomerPortal() {
   }
 
   if (checking) {
-    return <div className="cp-root" style={{ padding: 40 }}>Checking your session...</div>;
+    return (
+      <div className="cp-root cp-checking">
+        Checking your session...
+      </div>
+    );
   }
 
-  // Not logged in: show login or register
   if (!user) {
     return (
       <div className="cp-root">
         {notice && (
-          <div style={{ background: "#fce8e8", color: "#b84a4a", padding: 12, textAlign: "center" }}>{notice}</div>
+          <div className="cp-notice" role="alert">
+            {notice}
+          </div>
         )}
+
         {authScreen === "login" ? (
-          <CustomerLogin onLoggedIn={handleLoggedIn} onGoToRegister={() => setAuthScreen("register")} />
+          <CustomerLogin
+            onLoggedIn={handleLoggedIn}
+            onGoToRegister={() =>
+              setAuthScreen("register")
+            }
+          />
         ) : (
-          <CustomerRegister onRegistered={handleLoggedIn} onGoToLogin={() => setAuthScreen("login")} />
+          <CustomerRegister
+            onRegistered={handleLoggedIn}
+            onGoToLogin={() =>
+              setAuthScreen("login")
+            }
+          />
         )}
       </div>
     );
   }
 
-  // Logged in: show the saved display name and photo
-  const photo = localStorage.getItem(PHOTO_KEY) || "";
-  const displayName = localStorage.getItem(NAME_KEY) || user.name || "";
+  const photo =
+    localStorage.getItem(PHOTO_KEY) || "";
+
+  const displayName =
+    localStorage.getItem(NAME_KEY) || user.name || "";
 
   return (
     <div className="cp-root">
       <div className="cp-layout">
         <aside className="cp-sidebar">
           <div className="cp-brand">
-            <span style={{ fontSize: 34 }}>🌱</span>
+            <span className="cp-brand-icon">🌱</span>
             <span>HarvestIQ</span>
           </div>
-          <div className="cp-brand-sub">SMART AGRICULTURE</div>
 
-          <div className="cp-menu-label">Main menu</div>
-          {PAGES.map((p) => (
-            <button
-              key={p.key}
-              className={`cp-nav-btn ${page === p.key ? "active" : ""}`}
-              onClick={() => setPage(p.key)}
-            >
-              <span>{p.icon}</span>
-              {p.label}
-            </button>
-          ))}
+          <div className="cp-brand-sub">
+            SMART AGRICULTURE
+          </div>
 
-          <div style={{ flex: 1 }} />
+          <div className="cp-menu-label">
+            Main menu
+          </div>
+
+          <nav
+            className="cp-navigation"
+            aria-label="Customer navigation"
+          >
+            {PAGES.map((p) => (
+              <button
+                type="button"
+                key={p.key}
+                className={
+                  `cp-nav-btn ${
+                    page === p.key ? "active" : ""
+                  }`
+                }
+                aria-current={
+                  page === p.key ? "page" : undefined
+                }
+                onClick={() => setPage(p.key)}
+              >
+                <span aria-hidden="true">
+                  {p.icon}
+                </span>
+                {p.label}
+              </button>
+            ))}
+          </nav>
 
           <button
             type="button"
-            className="cp-nav-btn"
+            className="cp-nav-btn cp-theme-toggle"
             onClick={toggleTheme}
-            style={{ marginTop: "auto" }}
           >
-            <span>{dark ? "☀" : "☾"}</span>
+            <span aria-hidden="true">
+              {dark ? "☀" : "☾"}
+            </span>
             {dark ? "Light mode" : "Dark mode"}
           </button>
         </aside>
 
         <div className="cp-main">
-          <div className="cp-topbar">
+          <header className="cp-topbar">
             <div>
-              <div className="cp-crumb">HarvestIQ · Customer Portal</div>
+              <div className="cp-crumb">
+                HarvestIQ · Customer Portal
+              </div>
               <h2>{TITLES[page]}</h2>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <div
-                style={{
-                  width: 40,
-                  height: 40,
-                  borderRadius: "50%",
-                  overflow: "hidden",
-                  background: "#d9f1df",
-                  color: "#17442e",
-                  display: "grid",
-                  placeItems: "center",
-                  fontWeight: 800,
-                }}
-              >
+            <div className="cp-account">
+              <div className="cp-account-avatar">
                 {photo ? (
-                  <img src={photo} alt="Profile" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+                  <img src={photo} alt="Profile" />
                 ) : (
-                  (displayName || "C").charAt(0).toUpperCase()
+                  (displayName || "C")
+                    .charAt(0)
+                    .toUpperCase()
                 )}
               </div>
 
-              <span style={{ fontWeight: 600, color: "#284b35" }}>{displayName}</span>
+              <span className="cp-account-name">
+                {displayName}
+              </span>
 
-              <button type="button" className="cp-btn cp-btn-ghost" onClick={handleLogout}>
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost"
+                onClick={handleLogout}
+              >
                 Log Out
               </button>
             </div>
-          </div>
+          </header>
 
           <div className="cp-content">
-            {page === "profile" && <CustomerProfile />}
-            {page === "dashboard" && <CustomerDashboard onNavigate={setPage} />}
-            {page === "new" && <NewBooking onBooked={() => setPage("history")} />}
-            {page === "history" && <BookingHistory onOpenBooking={openBooking} />}
+            {page === "profile" && (
+              <CustomerProfile />
+            )}
+
+            {page === "dashboard" && (
+              <CustomerDashboard
+                onNavigate={setPage}
+                onOpenBooking={openBooking}
+              />
+            )}
+
+            {page === "new" && (
+              <NewBooking
+                onBooked={() => setPage("history")}
+              />
+            )}
+
+            {page === "history" && (
+              <BookingHistory
+                onOpenBooking={openBooking}
+              />
+            )}
+
             {page === "status" && (
-              <BookingStatus bookingId={selectedBookingId} onBack={() => setPage("history")} />
+              <BookingStatus
+                bookingId={selectedBookingId}
+                onBack={() => setPage("history")}
+              />
             )}
           </div>
         </div>
