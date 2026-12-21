@@ -510,3 +510,49 @@ html.cp-dark .hq-dash {
     font-size: 9px;
   }
 }
+
+/* Farm landscape welcome banner */
+.hq-dash .hq-hero {
+  min-height: 235px;
+  background:
+    linear-gradient(
+      90deg,
+      rgba(12, 48, 30, 0.97) 0%,
+      rgba(12, 48, 30, 0.88) 35%,
+      rgba(12, 48, 30, 0.35) 70%,
+      rgba(12, 48, 30, 0.08) 100%
+    ),
+    url("./farm-banner.jpg") center right / cover no-repeat;
+}
+
+.hq-dash .hq-farm-art {
+  display: none;
+}
+
+.hq-dash .hq-hero-content {
+  max-width: 60%;
+}
+
+/* Agricultural service photographs */
+.hq-dash .hq-service-photo {
+  display: block;
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  object-position: center;
+}
+
+@media (max-width: 600px) {
+  .hq-dash .hq-hero {
+    min-height: 210px;
+    background-position: center, 65% center;
+  }
+
+  .hq-dash .hq-hero-content {
+    max-width: 100%;
+  }
+
+  .hq-dash .hq-service-photo {
+    height: 85px;
+  }
+}
