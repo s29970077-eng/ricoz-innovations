@@ -21,17 +21,35 @@ const NAME_KEY = "customer_display_name";
 const THEME_KEY = "cp_theme";
 
 const PAGES = [
-  { key: "profile", label: "My Profile", icon: "◉" },
   { key: "dashboard", label: "Dashboard", icon: "▦" },
+  { key: "services", label: "Our Services", icon: "⚙" },
   { key: "new", label: "New Booking", icon: "＋" },
-  { key: "history", label: "My Bookings", icon: "☰" }
+  { key: "history", label: "My Bookings", icon: "☰" },
+  { key: "tracking", label: "Track Booking", icon: "◎" },
+  { key: "produce", label: "My Produce", icon: "♧" },
+  { key: "payments", label: "Payments", icon: "₹" },
+  { key: "invoices", label: "Invoices", icon: "▤" },
+  { key: "notifications", label: "Notifications", icon: "♢" },
+  { key: "profile", label: "My Profile", icon: "◉" },
+  { key: "support", label: "Help & Support", icon: "?" },
+  { key: "feedback", label: "Feedback", icon: "☆" },
+  { key: "settings", label: "Settings", icon: "⚙" }
 ];
 
 const TITLES = {
   dashboard: "Dashboard",
+  services: "Our Services",
   new: "New Booking",
   history: "My Bookings",
+  tracking: "Track Booking",
+  produce: "My Produce",
+  payments: "Payments",
+  invoices: "Invoices",
+  notifications: "Notifications",
   profile: "My Profile",
+  support: "Help & Support",
+  feedback: "Feedback",
+  settings: "Settings",
   status: "Booking Status"
 };
 
