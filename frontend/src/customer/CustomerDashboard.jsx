@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { getMyBookings } from "./customerApi";
 import StatusBadge from "./StatusBadge";
 import "./customerDashboard.css";
+import farmBanner from "./farm-banner-v2.jpg";
 
 // Reusable dashboard icons
 function Icon({ name, size = 24 }) {
@@ -483,7 +484,8 @@ function StatusChart({ bookings, loading, error }) {
 
 export default function CustomerDashboard({
   onNavigate,
-  onOpenBooking
+  onOpenBooking,
+  customerName = ""
 }) {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -553,7 +555,9 @@ export default function CustomerDashboard({
             HARVESTIQ · CUSTOMER DASHBOARD
           </div>
 
-          <h1>Welcome back</h1>
+          <h1>
+  Welcome back{customerName ? `, ${customerName}` : ""}!
+</h1>
 
           <p>
             Manage your agricultural processing requests
