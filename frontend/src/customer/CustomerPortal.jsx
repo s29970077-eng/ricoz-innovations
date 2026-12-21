@@ -4,7 +4,8 @@ import { getMe } from "./customerApi";
 import {
   getCustomerToken,
   saveCustomerSession,
-  clearCustomerSession
+  clearCustomerSession,
+  readCustomerPreference
 } from "./customerAuth";
 
 import CustomerLogin from "./CustomerLogin";
@@ -153,11 +154,12 @@ export default function CustomerPortal() {
   }
 
   const photo =
-    localStorage.getItem(PHOTO_KEY) || "";
+  readCustomerPreference(user, "photo");
 
-  const displayName =
-    localStorage.getItem(NAME_KEY) || user.name || "";
-
+const displayName =
+  readCustomerPreference(user, "name") ||
+  user.name ||
+  "Customer";
   return (
     <div className="cp-root">
       <div className="cp-layout">
