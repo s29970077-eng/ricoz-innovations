@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import "./CustomerPortal.css";
+import "./CustomerDashboard.css";
 import { getMe } from "./customerApi";
 import { getCustomerToken, saveCustomerSession, clearCustomerSession } from "./customerAuth";
 import CustomerLogin from "./CustomerLogin";
