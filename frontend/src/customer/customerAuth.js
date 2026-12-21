@@ -22,3 +22,40 @@ export function clearCustomerSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
 }
+
+// Account-specific customer profile preferences
+function preferenceKey(user, preference) {
+  const id = user?._id || user?.id || user?.email;
+
+  if (!id) return null;
+
+  return `harvestiq_customer_${String(id)}_${preference}`;
+}
+
+export function readCustomerPreference(user, preference) {
+  const key = preferenceKey(user, preference);
+  if (!key) return "";
+
+  return localStorage.getItem(key) || "";
+}
+
+export function writeCustomerPreference(
+  user,
+  preference,
+  value
+) {
+  const key = preferenceKey(user, preference);
+  if (!key) return;
+
+  localStorage.setItem(key, value);
+}
+
+export function removeCustomerPreference(
+  user,
+  preference
+) {
+  const key = preferenceKey(user, preference);
+  if (!key) return;
+
+  localStorage.removeItem(key);
+}
