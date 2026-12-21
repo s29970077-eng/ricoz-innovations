@@ -572,6 +572,12 @@ export default function CustomerDashboard({
             Book a service <Icon name="arrow" size={18} />
           </button>
         </div>
+      <img
+  className="hq-hero-photo"
+  src={farmBanner}
+  alt="Agricultural farm landscape"
+  loading="eager"
+/>
       </section>
 
       <section
@@ -769,4 +775,52 @@ export default function CustomerDashboard({
       </section>
     </main>
   );
+}
+
+/* Responsive welcome banner */
+.hq-dash .hq-hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 24px;
+  min-height: 0;
+  padding: 24px;
+  background: linear-gradient(120deg, #123d2b, #205d3b);
+}
+
+.hq-dash .hq-hero-content {
+  max-width: 100%;
+  min-width: 0;
+  position: relative;
+  z-index: 1;
+}
+
+.hq-dash .hq-hero .hq-farm-art {
+  display: none;
+}
+
+.hq-dash .hq-hero-photo {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
+  border-radius: 14px;
+}
+
+@media (max-width: 760px) {
+  .hq-dash .hq-hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    padding: 18px;
+  }
+
+  .hq-dash .hq-hero-photo {
+    width: 100%;
+    height: auto;
+  }
+
+  .hq-dash .hq-hero h1 {
+    font-size: 28px;
+    overflow-wrap: anywhere;
+  }
 }
