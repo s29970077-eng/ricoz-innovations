@@ -254,9 +254,10 @@ export default function CustomerPortal() {
 
             {page === "dashboard" && (
               <CustomerDashboard
-                onNavigate={setPage}
-                onOpenBooking={openBooking}
-              />
+  onNavigate={setPage}
+  onOpenBooking={openBooking}
+  customerName={displayName}
+/>
             )}
 
             {page === "new" && (
