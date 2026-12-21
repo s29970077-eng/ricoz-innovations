@@ -644,7 +644,19 @@ export default function CustomerDashboard({
               key={service.type}
               onClick={() => onNavigate("new")}
             >
-              <ServiceArt type={service.type} />
+              <img
+  className="hq-service-photo"
+  src={
+    {
+      clean: new URL("./cleaning.jpg", import.meta.url).href,
+      grade: new URL("./grading.jpg", import.meta.url).href,
+      dry: new URL("./dehydration.jpg", import.meta.url).href,
+      oil: new URL("./oil-extraction.jpg", import.meta.url).href
+    }[service.type]
+  }
+  alt={`${service.name} agricultural processing`}
+  loading="lazy"
+/>
 
               <div className="hq-service-info">
                 <strong>{service.name}</strong>
