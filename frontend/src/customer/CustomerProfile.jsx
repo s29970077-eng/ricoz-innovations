@@ -1,9 +1,12 @@
 import { useState } from "react";
-import { getCustomerUser } from "./customerAuth";
+import {
+  getCustomerUser,
+  readCustomerPreference,
+  writeCustomerPreference,
+  removeCustomerPreference
+} from "./customerAuth";
 
-const PHOTO_KEY = "customer_profile_photo";
 const CRED_KEY = "customer_fingerprint_id";
-const NAME_KEY = "customer_display_name";
 
 function toBase64(buffer) {
   return btoa(String.fromCharCode(...new Uint8Array(buffer)));
@@ -62,9 +65,11 @@ async function verifyFingerprint(user) {
 export default function CustomerProfile() {
   const user = getCustomerUser() || {};
 
-  const [photo, setPhoto] = useState(() => localStorage.getItem(PHOTO_KEY) || "");
+  const [photo, setPhoto] = useState(
+  () => readCustomerPreference(user, "photo")
+);
   const [displayName, setDisplayName] = useState(
-    () => localStorage.getItem(NAME_KEY) || user.name || ""
+  () => readCustomerPreference(user, "name") || user.name || ""
   );
   const [editing, setEditing] = useState(false);
   const [draftName, setDraftName] = useState(displayName);
@@ -112,7 +117,7 @@ export default function CustomerProfile() {
       setMessage("Name cannot be empty.");
       return;
     }
-    localStorage.setItem(NAME_KEY, clean);
+    writeCustomerPreference(user, "name", clean);
     setDisplayName(clean);
     setEditing(false);
     setMessage("Name updated on this phone.");
@@ -124,7 +129,7 @@ export default function CustomerProfile() {
 
     const reader = new FileReader();
     reader.onload = () => {
-      localStorage.setItem(PHOTO_KEY, reader.result);
+      writeCustomerPreference(user, "photo", reader.result);
       setPhoto(reader.result);
       setMessage("Photo updated on this phone.");
     };
@@ -132,7 +137,7 @@ export default function CustomerProfile() {
   }
 
   function removePhoto() {
-    localStorage.removeItem(PHOTO_KEY);
+    removeCustomerPreference(user, "photo");
     setPhoto("");
   }
 
