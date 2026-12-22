@@ -303,6 +303,7 @@ export default function CustomerPortal() {
             {page === "history" && (
               <BookingHistory
                 onOpenBooking={openBooking}
+                onNewBooking={() => setPage("new")}
               />
             )}
 
