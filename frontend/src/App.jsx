@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, Suspense } from 'react'
 import { useApp } from './context/AppContext'
+import './App.css'
 
 import Farmers from './Farmers'
 import Bookings from './Bookings'
@@ -14,8 +15,6 @@ import MapView from './components/MapView'
 import NotificationPanel from './components/NotificationPanel'
 import ProcessingManagement from './components/ProcessingManagement'
 import CustomerPortal from './customer/CustomerPortal'
-
-import './App.css'
 
 const SETTINGS_KEY = 'harvestiq_settings'
 const LEGACY_SETTINGS_KEY = 'ricoz_settings'
@@ -39,28 +38,34 @@ const navigation = [
   {
     label: 'MAIN MENU',
     items: [
-      { id: 'dashboard', name: 'Dashboard', icon: '▦' },
-      { id: 'farmers', name: 'Farmers', icon: '♙' },
-      { id: 'bookings', name: 'Bookings', icon: '▤' },
-      { id: 'services', name: 'Services', icon: '⚙' },
-      { id: 'units', name: 'Mobile Units', icon: '🚛' },
-      { id: 'processing', name: 'Processing Management', icon: '🛢️' },
+      { id: 'dashboard', name: 'Dashboard', icon: '\u{1F4CA}' },
+      { id: 'farmers', name: 'Farmers', icon: '\u{1F33E}' },
+      { id: 'bookings', name: 'Bookings', icon: '\u{1F4CB}' },
+      { id: 'services', name: 'Services', icon: '\u{2699}\u{FE0F}' },
+      { id: 'units', name: 'Mobile Units', icon: '\u{1F69A}' },
+      { id: 'processing', name: 'Processing Management', icon: '\u{1F3ED}' },
     ],
   },
   {
     label: 'MANAGEMENT',
     items: [
-      { id: 'payments', name: 'Payments', icon: '₹' },
-      { id: 'reports', name: 'Reports', icon: '▥' },
-      { id: 'notifications', name: 'Notifications', icon: '🔔' },
-      { id: 'map', name: 'Village Map', icon: '🗺️' },
-      { id: 'investor', name: 'Investor Overview', icon: '💼' },
-      { id: 'settings', name: 'Settings', icon: '⚙' },
+      { id: 'payments', name: 'Payments', icon: '\u20B9' },
+      { id: 'reports', name: 'Reports', icon: '\u{1F4C8}' },
+      { id: 'notifications', name: 'Notifications', icon: '\u{1F514}' },
+      { id: 'map', name: 'Village Map', icon: '\u{1F5FA}\u{FE0F}' },
+      { id: 'investor', name: 'Investor Overview', icon: '\u{1F4BC}' },
+      { id: 'settings', name: 'Settings', icon: '\u{2699}\u{FE0F}' },
     ],
   },
 ]
 
 const safeArray = value => Array.isArray(value) ? value : []
+
+const normalizeRole = role =>
+  typeof role === 'string' ? role.trim().toLowerCase() : ''
+
+const normalizeModule = module =>
+  typeof module === 'string' ? module.trim().toLowerCase() : ''
 
 const normalizeStatus = status =>
   String(status || 'Pending')
@@ -68,30 +73,28 @@ const normalizeStatus = status =>
     .toLowerCase()
     .replace(/[\s_-]+/g, '')
 
-// ADMIN SESSION HAS PRIORITY OVER STAFF SESSION.
+// Read a valid management session.
+// Admin has priority if both sessions exist.
 function getCurrentUser() {
-  try {
-    const admin = localStorage.getItem('harvestiq_admin_user')
+  const sessionKeys = [
+    { key: 'harvestiq_admin_user', role: 'admin' },
+    { key: 'harvestiq_staff_user', role: 'staff' },
+  ]
 
-    if (admin) {
-      const user = JSON.parse(admin)
+  for (const session of sessionKeys) {
+    try {
+      const stored = localStorage.getItem(session.key)
 
-      if (user?.role?.toLowerCase() === 'admin') {
+      if (!stored) continue
+
+      const user = JSON.parse(stored)
+
+      if (normalizeRole(user?.role) === session.role) {
         return user
       }
+    } catch (error) {
+      console.error(`Unable to read ${session.role} profile:`, error)
     }
-
-    const staff = localStorage.getItem('harvestiq_staff_user')
-
-    if (staff) {
-      const user = JSON.parse(staff)
-
-      if (user?.role?.toLowerCase() === 'staff') {
-        return user
-      }
-    }
-  } catch (error) {
-    console.error('Unable to read login profile:', error)
   }
 
   return null
@@ -155,32 +158,54 @@ function isOilBooking(booking) {
   )
 }
 
+// Supports both plain objects and Map-based permissions.
+function getModulePermissions(user, module) {
+  const permissions = user?.permissions
+  const moduleName = normalizeModule(module)
+
+  if (!permissions || !moduleName) return {}
+
+  const modulePermissions =
+    permissions instanceof Map
+      ? permissions.get(moduleName)
+      : permissions[moduleName]
+
+  if (modulePermissions instanceof Map) {
+    return Object.fromEntries(modulePermissions.entries())
+  }
+
+  return modulePermissions && typeof modulePermissions === 'object'
+    ? modulePermissions
+    : {}
+}
+
 function App() {
   const [activePage, setActivePage] = useState('dashboard')
   const [profile, setProfile] = useState(getSavedProfile)
 
-  // Read the latest saved session on every render.
-  // Admin is prioritised if both sessions exist.
   const currentUser = getCurrentUser()
 
-  const isAdmin = currentUser?.role?.toLowerCase() === 'admin'
-  const isStaff = currentUser?.role?.toLowerCase() === 'staff'
+  const userRole = normalizeRole(currentUser?.role)
+  const isAdmin = userRole === 'admin'
+  const isStaff = userRole === 'staff'
 
-  const assignedModules = Array.isArray(currentUser?.assignedModules)
-    ? currentUser.assignedModules
-    : []
+  const assignedModules = safeArray(currentUser?.assignedModules)
+    .map(normalizeModule)
+    .filter(Boolean)
 
-  // ADMIN HAS FULL ACCESS.
-  // STAFF MUST HAVE THE MODULE ASSIGNED AND VIEW ENABLED.
+  // Admin has full access.
+  // Staff must have the module assigned and view permission enabled.
   const canView = module => {
     if (isAdmin) return true
-
     if (!isStaff) return false
 
-    return (
-      assignedModules.includes(module) &&
-      currentUser?.permissions?.[module]?.view === true
-    )
+    const moduleName = normalizeModule(module)
+
+    if (!assignedModules.includes(moduleName)) return false
+
+    const permissions = getModulePermissions(currentUser, moduleName)
+
+    return permissions.view === true
   }
 
   const displayName =
@@ -343,28 +368,28 @@ function App() {
     {
       title: 'Total Farmers',
       value: farmers.length,
-      icon: '♙',
+      icon: '\\u{1F33E}',
       change: 'Registered farmers',
       page: 'farmers',
     },
     {
       title: 'Total Bookings',
       value: bookings.length,
-      icon: '▤',
+      icon: '\\u{1F4CB}',
       change: 'Service requests',
       page: 'bookings',
     },
     {
       title: 'Processing Services',
       value: services.length,
-      icon: '⚙',
+      icon: '\\u{2699}\\u{FE0F}',
       change: 'Available services',
       page: 'services',
     },
     {
       title: 'Mobile Units',
       value: units.length,
-      icon: '🚛',
+      icon: '\\u{1F69A}',
       change: 'Registered units',
       page: 'units',
     },
@@ -468,7 +493,7 @@ function App() {
     <header className="topbar">
       <div>
         <h2>{pageTitles[activePage] || 'Dashboard'}</h2>
-        <p>HarvestIQ · Management Portal</p>
+        <p>HarvestIQ | Management Portal</p>
       </div>
 
       <div className="topbar-right">
@@ -479,7 +504,7 @@ function App() {
             onClick={() => navigateTo('notifications')}
             className="app-notification-button"
           >
-            🔔
+            &#128276;
 
             {pendingNotifications > 0 && (
               <span className="app-notification-count">
@@ -496,9 +521,18 @@ function App() {
     </header>
   )
 
-  // TEMPORARY TEST ROUTE: open ?customer=1 to test the customer portal. Remove before merge.
-  if (new URLSearchParams(window.location.search).get('customer') === '1') {
-    return <CustomerPortal />
+  // TEMPORARY CUSTOMER TEST ROUTE.
+  // Open the management app with ?customer=1 to test the customer portal.
+  // Remove this temporary route before merging to production.
+  const isCustomerTestRoute =
+    new URLSearchParams(window.location.search).get('customer') === '1'
+
+  if (isCustomerTestRoute) {
+    return (
+      <Suspense fallback={<div className="content-card">Loading Customer Portal...</div>}>
+        <CustomerPortal />
+      </Suspense>
+    )
   }
 
   return (
@@ -508,7 +542,7 @@ function App() {
       <aside className="sidebar">
 
         <div className="brand">
-          <span className="brand-icon">🌱</span>
+          <span className="brand-icon"><img src="/harvestiq-logo.webp" alt="HarvestIQ logo" /></span>
 
           <div>
             <h2>HarvestIQ</h2>
@@ -576,610 +610,612 @@ function App() {
       </aside>
 
       {/* MAIN CONTENT */}
-      <main className="main-content">
+      <Suspense fallback={<div className="content-card">Loading module...</div>}>
+        <main className="main-content">
 
-        {activePage === 'dashboard' ? (
-          <>
+          {activePage === 'dashboard' ? (
+            <>
 
-            {header}
+              {header}
 
-            {/* BACKEND CONNECTION STATUS */}
-            <div
-              style={{
-                padding: '12px 16px',
-                margin: '12px 0 18px',
-                borderRadius: '8px',
-                background: backendDataError
-                  ? '#fff3e0'
-                  : loadingBackendData
-                    ? '#eef4ff'
-                    : '#e8f5e9',
-                color: backendDataError
-                  ? '#9a5700'
-                  : loadingBackendData
-                    ? '#2456a6'
-                    : '#216b38',
-                fontSize: '14px',
-              }}
-            >
-              {loadingBackendData
-                ? 'Loading backend records...'
-                : backendDataError
-                  ? `Backend notice: ${backendDataError}`
-                  : 'Connected: Dashboard records loaded from the backend.'}
-            </div>
-
-            {/* WELCOME BANNER */}
-            <section className="welcome welcome-premium">
-
-              <div className="welcome-copy">
-                <span className="welcome-tag">
-                  🌿 SMART AGRICULTURE · SMARTER FUTURE
-                </span>
-
-                <h1>
-                  Empowering Farmers.<br />
-                  Transforming Agriculture.
-                </h1>
-
-                <p>
-                  Bringing modern processing technology closer to farming
-                  communities through mobile agricultural units.
-                </p>
-
-                <div className="welcome-actions">
-                  {canView('investor') && (
-                    <button
-                      type="button"
-                      className="welcome-button"
-                      onClick={() => navigateTo('investor')}
-                    >
-                      Explore Our Vision <span>→</span>
-                    </button>
-                  )}
-
-                  {canView('bookings') && (
-                    <button
-                      type="button"
-                      className="welcome-secondary"
-                      onClick={() => navigateTo('bookings')}
-                    >
-                      View Bookings
-                    </button>
-                  )}
-                </div>
+              {/* BACKEND CONNECTION STATUS */}
+              <div
+                style={{
+                  padding: '12px 16px',
+                  margin: '12px 0 18px',
+                  borderRadius: '8px',
+                  background: backendDataError
+                    ? '#fff3e0'
+                    : loadingBackendData
+                      ? '#eef4ff'
+                      : '#e8f5e9',
+                  color: backendDataError
+                    ? '#9a5700'
+                    : loadingBackendData
+                      ? '#2456a6'
+                      : '#216b38',
+                  fontSize: '14px',
+                }}
+              >
+                {loadingBackendData
+                  ? 'Loading backend records...'
+                  : backendDataError
+                    ? `Backend notice: ${backendDataError}`
+                    : 'Connected: Dashboard records loaded from the backend.'}
               </div>
 
-              <div className="welcome-photo">
-                <img
-                  src="https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1100&q=85"
-                  alt="Green agricultural fields and farmland"
-                  loading="lazy"
-                />
-              </div>
+              {/* WELCOME BANNER */}
+              <section className="welcome welcome-premium">
 
-            </section>
+                <div className="welcome-copy">
+                  <span className="welcome-tag">
+                     SMART AGRICULTURE  SMARTER FUTURE
+                  </span>
 
-            {/* COLD PRESS FEATURE */}
-            <section className="oil-feature">
+                  <h1>
+                    Empowering Farmers.<br />
+                    Transforming Agriculture.
+                  </h1>
 
-              <div className="oil-feature-image">
-                <img
-                  src="https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=1000&q=85"
-                  alt="Freshly extracted golden cooking oil"
-                  loading="lazy"
-                />
+                  <p>
+                    Bringing modern processing technology closer to farming
+                    communities through mobile agricultural units.
+                  </p>
 
-                <span className="oil-image-label">
-                  🌻 Our Featured Service
-                </span>
-              </div>
+                  <div className="welcome-actions">
+                    {canView('investor') && (
+                      <button
+                        type="button"
+                        className="welcome-button"
+                        onClick={() => navigateTo('investor')}
+                      >
+                        Explore Our Vision <span>&rarr;</span>
+                      </button>
+                    )}
 
-              <div className="oil-feature-content">
-                <span className="oil-eyebrow">
-                  HARVESTIQ CORE TECHNOLOGY
-                </span>
-
-                <h2>From Farm to Fresh Oil 🌿</h2>
-
-                <p>
-                  Bringing cold-press oil extraction closer to farmers through
-                  mobile processing units. Farmers can get their oilseeds
-                  processed locally while retaining greater control over
-                  their produce.
-                </p>
-
-                <div className="oil-benefits">
-
-                  <div>
-                    <span>🚛</span>
-                    <strong>Mobile Processing</strong>
-                    <small>Services closer to villages</small>
+                    {canView('bookings') && (
+                      <button
+                        type="button"
+                        className="welcome-secondary"
+                        onClick={() => navigateTo('bookings')}
+                      >
+                        View Bookings
+                      </button>
+                    )}
                   </div>
-
-                  <div>
-                    <span>🌻</span>
-                    <strong>Oilseed Processing</strong>
-                    <small>Processing farmers' oilseeds</small>
-                  </div>
-
-                  <div>
-                    <span>🤝</span>
-                    <strong>Farmer-Focused</strong>
-                    <small>Convenient toll-processing model</small>
-                  </div>
-
                 </div>
 
-                {canView('services') && (
-                  <button
-                    type="button"
-                    className="oil-feature-button"
-                    onClick={() => navigateTo('services')}
-                  >
-                    Explore Oil Processing Services →
-                  </button>
-                )}
-              </div>
-
-            </section>
-
-            {/* MAIN STATISTICS */}
-            {stats.length > 0 && (
-              <section className="stats-grid">
-
-                {stats.map(stat => (
-                  <button
-                    type="button"
-                    className="stat-card"
-                    key={stat.title}
-                    onClick={() => navigateTo(stat.page)}
-                  >
-                    <div className="stat-top">
-                      <span>{stat.title}</span>
-                      <span className="stat-icon">{stat.icon}</span>
-                    </div>
-
-                    <h2>{stat.value}</h2>
-                    <p>{stat.change}</p>
-                  </button>
-                ))}
+                <div className="welcome-photo">
+                  <img
+                    src="https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1100&q=85"
+                    alt="Green agricultural fields and farmland"
+                    loading="lazy"
+                  />
+                </div>
 
               </section>
-            )}
 
-            {/* OIL ANALYTICS */}
-            {canView('bookings') && (
-              <section className="content-section oil-analytics">
+              {/* COLD PRESS FEATURE */}
+              <section className="oil-feature">
 
-                <div className="section-heading">
-                  <div>
-                    <h2>Oil Processing Analytics</h2>
-                    <p>Overview of oil processing bookings</p>
-                  </div>
+                <div className="oil-feature-image">
+                  <img
+                    src="https://images.unsplash.com/photo-1474979266404-7eaacbcd87c5?auto=format&fit=crop&w=1000&q=85"
+                    alt="Freshly extracted golden cooking oil"
+                    loading="lazy"
+                  />
 
-                  <span className="analytics-live">Current Data</span>
+                  <span className="oil-image-label">
+                     Our Featured Service
+                  </span>
                 </div>
 
-                <div className="oil-summary-grid">
+                <div className="oil-feature-content">
+                  <span className="oil-eyebrow">
+                    HARVESTIQ CORE TECHNOLOGY
+                  </span>
 
-                  <div className="oil-summary-card">
-                    <span>🌻</span>
+                  <h2>From Farm to Fresh Oil </h2>
+
+                  <p>
+                    Bringing cold-press oil extraction closer to farmers through
+                    mobile processing units. Farmers can get their oilseeds
+                    processed locally while retaining greater control over
+                    their produce.
+                  </p>
+
+                  <div className="oil-benefits">
+
                     <div>
-                      <p>Total Oil Bookings</p>
-                      <h3>{oilTotal}</h3>
+                      <span></span>
+                      <strong>Mobile Processing</strong>
+                      <small>Services closer to villages</small>
                     </div>
+
+                    <div>
+                      <span></span>
+                      <strong>Oilseed Processing</strong>
+                      <small>Processing farmers' oilseeds</small>
+                    </div>
+
+                    <div>
+                      <span></span>
+                      <strong>Farmer-Focused</strong>
+                      <small>Convenient toll-processing model</small>
+                    </div>
+
                   </div>
 
-                  <div className="oil-summary-card">
-                    <span>✅</span>
-                    <div>
-                      <p>Completion Rate</p>
-                      <h3>{oilCompletionRate}%</h3>
-                    </div>
-                  </div>
-
-                  <div className="oil-summary-card">
-                    <span>⏳</span>
-                    <div>
-                      <p>Jobs to Process</p>
-                      <h3>
-                        {oilJobStatuses
-                          .filter(item =>
-                            ['Pending', 'Confirmed', 'In Progress']
-                              .includes(item.label)
-                          )
-                          .reduce((sum, item) => sum + item.value, 0)}
-                      </h3>
-                    </div>
-                  </div>
-
+                  {canView('services') && (
+                    <button
+                      type="button"
+                      className="oil-feature-button"
+                      onClick={() => navigateTo('services')}
+                    >
+                      Explore Oil Processing Services →
+                    </button>
+                  )}
                 </div>
 
-                <div className="oil-analytics-grid">
+              </section>
 
-                  {oilJobStatuses.map(item => (
-                    <div className="oil-status-card" key={item.label}>
-                      <div className="oil-status-top">
-                        <span
-                          className="oil-status-dot"
-                          style={{ backgroundColor: item.color }}
-                        />
+              {/* MAIN STATISTICS */}
+              {stats.length > 0 && (
+                <section className="stats-grid">
 
-                        <span>{item.label}</span>
+                  {stats.map(stat => (
+                    <button
+                      type="button"
+                      className="stat-card"
+                      key={stat.title}
+                      onClick={() => navigateTo(stat.page)}
+                    >
+                      <div className="stat-top">
+                        <span>{stat.title}</span>
+                        <span className="stat-icon">{stat.icon}</span>
                       </div>
 
-                      <h3>{item.value}</h3>
-
-                      <p>
-                        {getOilPercentage(item.value)}% of total bookings
-                      </p>
-                    </div>
+                      <h2>{stat.value}</h2>
+                      <p>{stat.change}</p>
+                    </button>
                   ))}
 
-                </div>
+                </section>
+              )}
 
-                <div className="oil-progress-section">
-                  <div className="oil-progress-heading">
-                    <h3>Booking Status Distribution</h3>
-                    <span>{oilTotal} Total Bookings</span>
+              {/* OIL ANALYTICS */}
+              {canView('bookings') && (
+                <section className="content-section oil-analytics">
+
+                  <div className="section-heading">
+                    <div>
+                      <h2>Oil Processing Analytics</h2>
+                      <p>Overview of oil processing bookings</p>
+                    </div>
+
+                    <span className="analytics-live">Current Data</span>
                   </div>
 
-                  <div className="oil-progress-bar">
+                  <div className="oil-summary-grid">
+
+                    <div className="oil-summary-card">
+                      <span></span>
+                      <div>
+                        <p>Total Oil Bookings</p>
+                        <h3>{oilTotal}</h3>
+                      </div>
+                    </div>
+
+                    <div className="oil-summary-card">
+                      <span></span>
+                      <div>
+                        <p>Completion Rate</p>
+                        <h3>{oilCompletionRate}%</h3>
+                      </div>
+                    </div>
+
+                    <div className="oil-summary-card">
+                      <span></span>
+                      <div>
+                        <p>Jobs to Process</p>
+                        <h3>
+                          {oilJobStatuses
+                            .filter(item =>
+                              ['Pending', 'Confirmed', 'In Progress']
+                                .includes(item.label)
+                            )
+                            .reduce((sum, item) => sum + item.value, 0)}
+                        </h3>
+                      </div>
+                    </div>
+
+                  </div>
+
+                  <div className="oil-analytics-grid">
 
                     {oilJobStatuses.map(item => (
-                      <div
-                        key={item.label}
-                        className="oil-progress-segment"
-                        style={{
-                          width: `${getOilPercentage(item.value)}%`,
-                          backgroundColor: item.color,
-                        }}
-                        title={`${item.label}: ${item.value}`}
-                      />
+                      <div className="oil-status-card" key={item.label}>
+                        <div className="oil-status-top">
+                          <span
+                            className="oil-status-dot"
+                            style={{ backgroundColor: item.color }}
+                          />
+
+                          <span>{item.label}</span>
+                        </div>
+
+                        <h3>{item.value}</h3>
+
+                        <p>
+                          {getOilPercentage(item.value)}% of total bookings
+                        </p>
+                      </div>
                     ))}
 
                   </div>
-                </div>
 
-              </section>
-            )}
-
-            {/* PROCESSING MANAGEMENT SUMMARY */}
-            {canView('processing') && (
-              <section className="content-card">
-
-                <div className="section-heading">
-                  <div>
-                    <h2>Processing Management 🛢️</h2>
-                    <p>Production overview from recorded processing jobs</p>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('processing')}
-                  >
-                    Manage Jobs
-                  </button>
-                </div>
-
-                <div className="stats-grid">
-
-                  <div className="stat-card">
-                    <div className="stat-top">
-                      <span>Total Processing Jobs</span>
-                      <span className="stat-icon">🛢️</span>
+                  <div className="oil-progress-section">
+                    <div className="oil-progress-heading">
+                      <h3>Booking Status Distribution</h3>
+                      <span>{oilTotal} Total Bookings</span>
                     </div>
 
-                    <h2>{processingSummary.total}</h2>
-                    <p>Recorded processing jobs</p>
+                    <div className="oil-progress-bar">
+
+                      {oilJobStatuses.map(item => (
+                        <div
+                          key={item.label}
+                          className="oil-progress-segment"
+                          style={{
+                            width: `${getOilPercentage(item.value)}%`,
+                            backgroundColor: item.color,
+                          }}
+                          title={`${item.label}: ${item.value}`}
+                        />
+                      ))}
+
+                    </div>
                   </div>
 
-                  <div className="stat-card">
-                    <div className="stat-top">
-                      <span>Completed Jobs</span>
-                      <span className="stat-icon">✅</span>
+                </section>
+              )}
+
+              {/* PROCESSING MANAGEMENT SUMMARY */}
+              {canView('processing') && (
+                <section className="content-card">
+
+                  <div className="section-heading">
+                    <div>
+                      <h2>Processing Management</h2>
+                      <p>Production overview from recorded processing jobs</p>
                     </div>
 
-                    <h2>{processingSummary.completed}</h2>
-                    <p>Successfully processed</p>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('processing')}
+                    >
+                      Manage Jobs
+                    </button>
                   </div>
 
-                  <div className="stat-card">
-                    <div className="stat-top">
-                      <span>Seeds Processed</span>
-                      <span className="stat-icon">🌾</span>
+                  <div className="stats-grid">
+
+                    <div className="stat-card">
+                      <div className="stat-top">
+                        <span>Total Processing Jobs</span>
+                        <span className="stat-icon">&#8226;</span>
+                      </div>
+
+                      <h2>{processingSummary.total}</h2>
+                      <p>Recorded processing jobs</p>
                     </div>
 
-                    <h2>
-                      {processingSummary.seeds.toLocaleString('en-IN')}
-                    </h2>
+                    <div className="stat-card">
+                      <div className="stat-top">
+                        <span>Completed Jobs</span>
+                        <span className="stat-icon">&#8226;</span>
+                      </div>
 
-                    <p>Total recorded seed quantity</p>
-                  </div>
-
-                  <div className="stat-card">
-                    <div className="stat-top">
-                      <span>Oil Extracted</span>
-                      <span className="stat-icon">🌻</span>
+                      <h2>{processingSummary.completed}</h2>
+                      <p>Successfully processed</p>
                     </div>
 
-                    <h2>
-                      {processingSummary.oil.toLocaleString('en-IN')}
-                    </h2>
+                    <div className="stat-card">
+                      <div className="stat-top">
+                        <span>Seeds Processed</span>
+                        <span className="stat-icon">&#8226;</span>
+                      </div>
 
-                    <p>Total recorded oil quantity</p>
+                      <h2>
+                        {processingSummary.seeds.toLocaleString('en-IN')}
+                      </h2>
+
+                      <p>Total recorded seed quantity</p>
+                    </div>
+
+                    <div className="stat-card">
+                      <div className="stat-top">
+                        <span>Oil Extracted</span>
+                        <span className="stat-icon">&#8226;</span>
+                      </div>
+
+                      <h2>
+                        {processingSummary.oil.toLocaleString('en-IN')}
+                      </h2>
+
+                      <p>Total recorded oil quantity</p>
+                    </div>
+
                   </div>
 
-                </div>
+                </section>
+              )}
 
-              </section>
-            )}
+              {/* RECENT BOOKINGS */}
+              {canView('bookings') && (
+                <section className="content-card">
 
-            {/* RECENT BOOKINGS */}
-            {canView('bookings') && (
-              <section className="content-card">
+                  <div className="section-heading">
+                    <div>
+                      <h2>Recent Bookings</h2>
+                      <p>Latest farmer processing requests</p>
+                    </div>
 
-                <div className="section-heading">
-                  <div>
-                    <h2>Recent Bookings 📋</h2>
-                    <p>Latest farmer processing requests</p>
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('bookings')}
+                    >
+                      View All
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => navigateTo('bookings')}
-                  >
-                    View All
-                  </button>
-                </div>
-
-                <div className="table-wrapper">
-                  <table>
-                    <thead>
-                      <tr>
-                        <th>Booking ID</th>
-                        <th>Farmer Name</th>
-                        <th>Service</th>
-                        <th>Village</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-
-                    <tbody>
-                      {recentBookings.length > 0 ? (
-                        recentBookings.map((booking, index) => {
-                          const status = booking.status || 'Pending'
-
-                          const statusClass = status
-                            .toLowerCase()
-                            .replace(/[^a-z0-9]+/g, '-')
-
-                          return (
-                            <tr key={getBookingId(booking, index)}>
-                              <td>{getBookingId(booking, index)}</td>
-
-                              <td>
-                                {booking.farmer ||
-                                  booking.farmerName ||
-                                  '-'}
-                              </td>
-
-                              <td>{getBookingService(booking) || '-'}</td>
-
-                              <td>
-                                {booking.village ||
-                                  booking.location ||
-                                  '-'}
-                              </td>
-
-                              <td>
-                                <span className={`status ${statusClass}`}>
-                                  {status}
-                                </span>
-                              </td>
-                            </tr>
-                          )
-                        })
-                      ) : (
+                  <div className="table-wrapper">
+                    <table>
+                      <thead>
                         <tr>
-                          <td
-                            colSpan="5"
-                            style={{
-                              textAlign: 'center',
-                              padding: '30px',
-                            }}
-                          >
-                            No bookings yet. Create your first booking!
-                          </td>
+                          <th>Booking ID</th>
+                          <th>Farmer Name</th>
+                          <th>Service</th>
+                          <th>Village</th>
+                          <th>Status</th>
                         </tr>
-                      )}
-                    </tbody>
-                  </table>
-                </div>
+                      </thead>
 
-              </section>
-            )}
+                      <tbody>
+                        {recentBookings.length > 0 ? (
+                          recentBookings.map((booking, index) => {
+                            const status = booking.status || 'Pending'
 
-            {/* BUSINESS & FINANCIAL OVERVIEW */}
-            {(canView('payments') ||
-              canView('units') ||
-              canView('processing')) && (
-              <section className="content-card">
+                            const statusClass = status
+                              .toLowerCase()
+                              .replace(/[^a-z0-9]+/g, '-')
 
-                <div className="section-heading">
-                  <div>
-                    <h2>Business & Financial Overview</h2>
-                    <p>HarvestIQ revenue and operational performance</p>
+                            return (
+                              <tr key={getBookingId(booking, index)}>
+                                <td>{getBookingId(booking, index)}</td>
+
+                                <td>
+                                  {booking.farmer ||
+                                    booking.farmerName ||
+                                    '-'}
+                                </td>
+
+                                <td>{getBookingService(booking) || '-'}</td>
+
+                                <td>
+                                  {booking.village ||
+                                    booking.location ||
+                                    '-'}
+                                </td>
+
+                                <td>
+                                  <span className={`status ${statusClass}`}>
+                                    {status}
+                                  </span>
+                                </td>
+                              </tr>
+                            )
+                          })
+                        ) : (
+                          <tr>
+                            <td
+                              colSpan="5"
+                              style={{
+                                textAlign: 'center',
+                                padding: '30px',
+                              }}
+                            >
+                              No bookings yet. Create your first booking!
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
                   </div>
-                </div>
 
-                <div className="stats-grid">
+                </section>
+              )}
 
-                  {canView('payments') && (
-                    <>
-                      <div className="stat-card">
-                        <div className="stat-top">
-                          <span>Total Revenue</span>
-                          <span className="stat-icon">₹</span>
-                        </div>
-                        <h2>₹{paymentSummary.totalRevenue.toLocaleString('en-IN')}</h2>
-                        <p>Successfully collected payments</p>
-                      </div>
+              {/* BUSINESS & FINANCIAL OVERVIEW */}
+              {(canView('payments') ||
+                canView('units') ||
+                canView('processing')) && (
+                <section className="content-card">
 
-                      <div className="stat-card">
-                        <div className="stat-top">
-                          <span>Pending Payments</span>
-                          <span className="stat-icon">⏳</span>
-                        </div>
-                        <h2>₹{paymentSummary.pendingAmount.toLocaleString('en-IN')}</h2>
-                        <p>{paymentSummary.pendingCount} payments awaiting collection</p>
-                      </div>
-
-                      <div className="stat-card">
-                        <div className="stat-top">
-                          <span>Failed Payments</span>
-                          <span className="stat-icon">!</span>
-                        </div>
-                        <h2>{paymentSummary.failedCount}</h2>
-                        <p>Payments requiring attention</p>
-                      </div>
-
-                      <div className="stat-card">
-                        <div className="stat-top">
-                          <span>Completed Payments</span>
-                          <span className="stat-icon">✓</span>
-                        </div>
-                        <h2>{paymentSummary.completedCount}</h2>
-                        <p>Successful transactions</p>
-                      </div>
-                    </>
-                  )}
-
-                  {canView('units') && (
-                    <div className="stat-card">
-                      <div className="stat-top">
-                        <span>Available Units</span>
-                        <span className="stat-icon">🚛</span>
-                      </div>
-                      <h2>{availableUnits}</h2>
-                      <p>Units marked available</p>
+                  <div className="section-heading">
+                    <div>
+                      <h2>Business & Financial Overview</h2>
+                      <p>HarvestIQ revenue and operational performance</p>
                     </div>
-                  )}
-
-                  {canView('processing') && (
-                    <div className="stat-card">
-                      <div className="stat-top">
-                        <span>Pending Processing</span>
-                        <span className="stat-icon">⏳</span>
-                      </div>
-                      <h2>{processingSummary.pending}</h2>
-                      <p>Jobs awaiting processing</p>
-                    </div>
-                  )}
-
-                </div>
-
-              </section>
-            )}
-
-            {/* QUICK ACCESS */}
-            {(canView('investor') ||
-              canView('map') ||
-              canView('notifications') ||
-              canView('reports')) && (
-              <section className="content-card">
-
-                <div className="section-heading">
-                  <div>
-                    <h2>Quick Access 🚀</h2>
-                    <p>Explore HarvestIQ business tools</p>
                   </div>
+
+                  <div className="stats-grid">
+
+                    {canView('payments') && (
+                      <>
+                        <div className="stat-card">
+                          <div className="stat-top">
+                            <span>Total Revenue</span>
+                            <span className="stat-icon">&#8226;</span>
+                          </div>
+                          <h2>&#8377;{paymentSummary.totalRevenue.toLocaleString('en-IN')}</h2>
+                          <p>Successfully collected payments</p>
+                        </div>
+
+                        <div className="stat-card">
+                          <div className="stat-top">
+                            <span>Pending Payments</span>
+                            <span className="stat-icon">&#8226;</span>
+                          </div>
+                          <h2>&#8377;{paymentSummary.pendingAmount.toLocaleString('en-IN')}</h2>
+                          <p>{paymentSummary.pendingCount} payments awaiting collection</p>
+                        </div>
+
+                        <div className="stat-card">
+                          <div className="stat-top">
+                            <span>Failed Payments</span>
+                            <span className="stat-icon">!</span>
+                          </div>
+                          <h2>{paymentSummary.failedCount}</h2>
+                          <p>Payments requiring attention</p>
+                        </div>
+
+                        <div className="stat-card">
+                          <div className="stat-top">
+                            <span>Completed Payments</span>
+                            <span className="stat-icon">&#8226;</span>
+                          </div>
+                          <h2>{paymentSummary.completedCount}</h2>
+                          <p>Successful transactions</p>
+                        </div>
+                      </>
+                    )}
+
+                    {canView('units') && (
+                      <div className="stat-card">
+                        <div className="stat-top">
+                          <span>Available Units</span>
+                          <span className="stat-icon">&#8226;</span>
+                        </div>
+                        <h2>{availableUnits}</h2>
+                        <p>Units marked available</p>
+                      </div>
+                    )}
+
+                    {canView('processing') && (
+                      <div className="stat-card">
+                        <div className="stat-top">
+                          <span>Pending Processing</span>
+                          <span className="stat-icon">&#8226;</span>
+                        </div>
+                        <h2>{processingSummary.pending}</h2>
+                        <p>Jobs awaiting processing</p>
+                      </div>
+                    )}
+
+                  </div>
+
+                </section>
+              )}
+
+              {/* QUICK ACCESS */}
+              {(canView('investor') ||
+                canView('map') ||
+                canView('notifications') ||
+                canView('reports')) && (
+                <section className="content-card">
+
+                  <div className="section-heading">
+                    <div>
+                      <h2>Quick Access</h2>
+                      <p>Explore HarvestIQ business tools</p>
+                    </div>
+                  </div>
+
+                  <div className="stats-grid">
+
+                    {canView('investor') && (
+                      <button
+                        type="button"
+                        className="stat-card"
+                        onClick={() => navigateTo('investor')}
+                      >
+                        <span className="stat-icon">&#8226;</span>
+                        <h3>Investor Overview</h3>
+                        <p>Explore the HarvestIQ business model</p>
+                      </button>
+                    )}
+
+                    {canView('map') && (
+                      <button
+                        type="button"
+                        className="stat-card"
+                        onClick={() => navigateTo('map')}
+                      >
+                        <span className="stat-icon">&#8226;</span>
+                        <h3>Village Map</h3>
+                        <p>View mobile unit locations</p>
+                      </button>
+                    )}
+
+                    {canView('notifications') && (
+                      <button
+                        type="button"
+                        className="stat-card"
+                        onClick={() => navigateTo('notifications')}
+                      >
+                        <span className="stat-icon">&#8226;</span>
+                        <h3>Notifications</h3>
+                        <p>View operational alerts</p>
+                      </button>
+                    )}
+
+                    {canView('reports') && (
+                      <button
+                        type="button"
+                        className="stat-card"
+                        onClick={() => navigateTo('reports')}
+                      >
+                        <span className="stat-icon">&#8226;</span>
+                        <h3>Business Reports</h3>
+                        <p>Explore business analytics</p>
+                      </button>
+                    )}
+
+                  </div>
+
+                </section>
+              )}
+
+              <footer>
+                 {new Date().getFullYear()} HarvestIQ. All rights reserved.
+              </footer>
+
+            </>
+          ) : (
+            <>
+
+              {header}
+
+              {renderPage() || (
+                <div className="content-card">
+                  <h2>Page not found</h2>
+                  <p>Select a page from the navigation menu.</p>
+
+                  <button
+                    type="button"
+                    onClick={() => navigateTo('dashboard')}
+                  >
+                    Return to Dashboard
+                  </button>
                 </div>
+              )}
 
-                <div className="stats-grid">
+            </>
+          )}
 
-                  {canView('investor') && (
-                    <button
-                      type="button"
-                      className="stat-card"
-                      onClick={() => navigateTo('investor')}
-                    >
-                      <span className="stat-icon">💼</span>
-                      <h3>Investor Overview</h3>
-                      <p>Explore the HarvestIQ business model</p>
-                    </button>
-                  )}
-
-                  {canView('map') && (
-                    <button
-                      type="button"
-                      className="stat-card"
-                      onClick={() => navigateTo('map')}
-                    >
-                      <span className="stat-icon">🗺️</span>
-                      <h3>Village Map</h3>
-                      <p>View mobile unit locations</p>
-                    </button>
-                  )}
-
-                  {canView('notifications') && (
-                    <button
-                      type="button"
-                      className="stat-card"
-                      onClick={() => navigateTo('notifications')}
-                    >
-                      <span className="stat-icon">🔔</span>
-                      <h3>Notifications</h3>
-                      <p>View operational alerts</p>
-                    </button>
-                  )}
-
-                  {canView('reports') && (
-                    <button
-                      type="button"
-                      className="stat-card"
-                      onClick={() => navigateTo('reports')}
-                    >
-                      <span className="stat-icon">📊</span>
-                      <h3>Business Reports</h3>
-                      <p>Explore business analytics</p>
-                    </button>
-                  )}
-
-                </div>
-
-              </section>
-            )}
-
-            <footer>
-              © {new Date().getFullYear()} HarvestIQ. All rights reserved.
-            </footer>
-
-          </>
-        ) : (
-          <>
-
-            {header}
-
-            {renderPage() || (
-              <div className="content-card">
-                <h2>Page not found</h2>
-                <p>Select a page from the navigation menu.</p>
-
-                <button
-                  type="button"
-                  onClick={() => navigateTo('dashboard')}
-                >
-                  Return to Dashboard
-                </button>
-              </div>
-            )}
-
-          </>
-        )}
-
-      </main>
+        </main>
+      </Suspense>
     </div>
   )
 }

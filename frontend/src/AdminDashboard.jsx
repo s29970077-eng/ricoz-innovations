@@ -1,20 +1,57 @@
-
+﻿
 import { useCallback, useEffect, useState } from 'react'
+import AdminSupportTickets from './AdminSupportTickets'
 
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')
 
 const availableModules = [
   'farmers', 'bookings', 'services', 'units', 'processing',
-  'payments', 'reports', 'notifications', 'map', 'investor'
+  'payments', 'reports', 'notifications', 'map', 'investor', 'support'
 ]
 
 const actions = ['view', 'add', 'edit', 'delete']
 const staffRoles = ['Manager', 'Operator', 'Viewer']
 
-const roleDefaults = {
-  Manager: { view: true, add: true, edit: true, delete: true },
-  Operator: { view: true, add: true, edit: true, delete: false },
-  Viewer: { view: true, add: false, edit: false, delete: false }
+const fullAccess = { view: true, add: true, edit: true, delete: true }
+const viewOnly = { view: true, add: false, edit: false, delete: false }
+const noAccess = { view: false, add: false, edit: false, delete: false }
+
+const moduleRoleDefaults = {
+  Manager: {
+    units: viewOnly,
+    payments: fullAccess,
+    reports: fullAccess,
+    notifications: viewOnly,
+    map: viewOnly,
+    investor: viewOnly
+  },
+  Operator: {
+    farmers: fullAccess,
+    bookings: fullAccess,
+    units: viewOnly,
+    processing: fullAccess,
+    notifications: viewOnly
+  },
+  Viewer: {
+    farmers: viewOnly,
+    bookings: viewOnly,
+    services: viewOnly,
+    units: viewOnly,
+    processing: viewOnly,
+    payments: viewOnly,
+    reports: viewOnly,
+    notifications: viewOnly,
+    map: viewOnly,
+    investor: viewOnly
+  }
+}
+
+const getModulePermissionLimit = (module, staffRole) => {
+  if (module === 'support') {
+    return { view: true, add: true, edit: true, delete: false }
+  }
+
+  return moduleRoleDefaults[staffRole]?.[module] || noAccess
 }
 
 const emptyForm = {
@@ -27,32 +64,34 @@ const emptyForm = {
 }
 
 const capitalize = value =>
-  value.charAt(0).toUpperCase() + value.slice(1)
+  value ? value.charAt(0).toUpperCase() + value.slice(1) : ''
 
 const moduleLabel = value => capitalize(value)
 
-// Designation defines the maximum permission level.
-// Existing restrictions are preserved when changing roles.
 const createDefaultPermissions = (modules, role, existing = {}) => {
   const result = {}
-  const roleLimit = roleDefaults[role] || roleDefaults.Viewer
 
   modules.forEach(module => {
     result[module] = {}
 
+    const roleLimit = getModulePermissionLimit(module, role)
+
     actions.forEach(action => {
       const requested = existing?.[module]?.[action]
+      const defaultEnabled = module === 'support'
+        ? false
+        : roleLimit[action] === true
 
       result[module][action] =
-        roleLimit[action] &&
-        (typeof requested === 'boolean' ? requested : true)
+        roleLimit[action] === true &&
+        (typeof requested === 'boolean' ? requested : defaultEnabled)
     })
   })
 
   return result
 }
 
-function AdminDashboard({ profile, onLogout }) {
+function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   const [staff, setStaff] = useState([])
   const [vendors, setVendors] = useState([])
   const [availableVendors, setAvailableVendors] = useState([])
@@ -61,10 +100,17 @@ function AdminDashboard({ profile, onLogout }) {
   const [loading, setLoading] = useState(true)
   const [vendorsLoading, setVendorsLoading] = useState(true)
   const [bookingsLoading, setBookingsLoading] = useState(true)
-
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
+  // EMAIL CHANGE
+  const [showEmailChange, setShowEmailChange] = useState(false)
+  const [newEmail, setNewEmail] = useState('')
+  const [emailOtp, setEmailOtp] = useState('')
+  const [emailOtpSent, setEmailOtpSent] = useState(false)
+  const [emailChangeBusy, setEmailChangeBusy] = useState(false)
+
+  // MANAGEMENT STATES
   const [creating, setCreating] = useState(false)
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState('')
@@ -101,6 +147,80 @@ function AdminDashboard({ profile, onLogout }) {
   }
 
   // =====================================
+  // REQUEST EMAIL CHANGE OTP
+  // =====================================
+
+  const handleRequestEmailOtp = async () => {
+    setError('')
+    setMessage('')
+
+    if (!newEmail.trim()) {
+      setError('Enter your new email address.')
+      return
+    }
+
+    try {
+      setEmailChangeBusy(true)
+
+      const data = await request('/api/auth/email/change/request', {
+        method: 'POST',
+        body: JSON.stringify({ email: newEmail.trim() })
+      })
+
+      setEmailOtpSent(true)
+      setEmailOtp('')
+      setMessage(data.message || 'Verification code sent.')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setEmailChangeBusy(false)
+    }
+  }
+
+  // =====================================
+  // VERIFY EMAIL CHANGE OTP
+  // =====================================
+
+  const handleVerifyEmailOtp = async () => {
+    setError('')
+    setMessage('')
+
+    if (!/^\d{6}$/.test(emailOtp)) {
+      setError('Enter the six-digit verification code.')
+      return
+    }
+
+    try {
+      setEmailChangeBusy(true)
+
+      const data = await request('/api/auth/email/change/verify', {
+        method: 'POST',
+        body: JSON.stringify({ otp: emailOtp })
+      })
+
+      if (!data.user) {
+        throw new Error('Updated account details were not returned.')
+      }
+
+      if (typeof onProfileUpdate !== 'function') {
+        throw new Error('Account profile update handler is unavailable.')
+      }
+
+      onProfileUpdate(data.user)
+
+      setNewEmail('')
+      setEmailOtp('')
+      setEmailOtpSent(false)
+      setShowEmailChange(false)
+      setMessage('Account email updated successfully.')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setEmailChangeBusy(false)
+    }
+  }
+
+  // =====================================
   // STAFF MANAGEMENT
   // =====================================
 
@@ -109,7 +229,6 @@ function AdminDashboard({ profile, onLogout }) {
       setLoading(true)
 
       const data = await request('/api/admin/staff')
-
       setStaff(data.staff || [])
     } catch (err) {
       setError(err.message)
@@ -127,7 +246,6 @@ function AdminDashboard({ profile, onLogout }) {
       setVendorsLoading(true)
 
       const data = await request('/api/admin/vendors')
-
       setVendors(data.vendors || [])
     } catch (err) {
       setError(err.message)
@@ -137,7 +255,7 @@ function AdminDashboard({ profile, onLogout }) {
   }, [token])
 
   // =====================================
-  // FETCH BOOKINGS AND AVAILABLE VENDORS
+  // BOOKINGS AND AVAILABLE VENDORS
   // =====================================
 
   const fetchBookings = useCallback(async () => {
@@ -223,6 +341,10 @@ function AdminDashboard({ profile, onLogout }) {
 
   const createStaff = async e => {
     e.preventDefault()
+    console.log('STAFF FORM:', JSON.stringify(form, null, 2))
+console.log('INVALID MODULES:', form.assignedModules.filter(
+  module => !availableModules.includes(module)
+))
 
     setCreating(true)
     setError('')
@@ -371,7 +493,6 @@ function AdminDashboard({ profile, onLogout }) {
       })
 
       setMessage('Staff account status updated.')
-
       await fetchStaff()
     } catch (err) {
       setError(err.message)
@@ -391,7 +512,6 @@ function AdminDashboard({ profile, onLogout }) {
       })
 
       setMessage('Staff account deleted successfully.')
-
       await fetchStaff()
     } catch (err) {
       setError(err.message)
@@ -456,7 +576,6 @@ function AdminDashboard({ profile, onLogout }) {
       })
 
       setMessage('Booking assigned to vendor successfully.')
-
       await fetchBookings()
     } catch (err) {
       setError(err.message)
@@ -474,25 +593,25 @@ function AdminDashboard({ profile, onLogout }) {
     permissions,
     onChange,
     staffRole
-  ) => {
-    const roleLimit = roleDefaults[staffRole] || roleDefaults.Viewer
+  ) => (
+    <div style={{ marginTop: 20 }}>
+      <h3>Individual Module Permissions</h3>
 
-    return (
-      <div style={{ marginTop: 20 }}>
-        <h3>Individual Module Permissions</h3>
+      <p style={mutedText}>
+        Select exactly what this staff member can do in each assigned module.
+        Their designation sets the maximum permissions.
+      </p>
 
+      {assignedModules.length === 0 && (
         <p style={mutedText}>
-          Select exactly what this staff member can do in each assigned module.
-          Their designation sets the maximum permissions.
+          Assign at least one module to configure permissions.
         </p>
+      )}
 
-        {assignedModules.length === 0 && (
-          <p style={mutedText}>
-            Assign at least one module to configure permissions.
-          </p>
-        )}
+      {assignedModules.map(module => {
+        const roleLimit = getModulePermissionLimit(module, staffRole)
 
-        {assignedModules.map(module => (
+        return (
           <div key={module} style={permissionCard}>
             <strong>{moduleLabel(module)}</strong>
 
@@ -519,10 +638,10 @@ function AdminDashboard({ profile, onLogout }) {
               ))}
             </div>
           </div>
-        ))}
-      </div>
-    )
-  }
+        )
+      })}
+    </div>
+  )
 
   const renderModuleSelector = (assignedModules, onChange) => (
     <div style={moduleGrid}>
@@ -571,6 +690,18 @@ function AdminDashboard({ profile, onLogout }) {
     return true
   })
 
+  // Supports populated vendor objects and legacy string IDs.
+  const getBookingVendorId = booking => {
+    if (!booking.vendorId) return ''
+    return typeof booking.vendorId === 'object'
+      ? booking.vendorId._id || ''
+      : booking.vendorId
+  }
+
+  const assignedBookings = bookings.filter(
+    booking => Boolean(getBookingVendorId(booking))
+  )
+
   // =====================================
   // DASHBOARD UI
   // =====================================
@@ -591,6 +722,8 @@ function AdminDashboard({ profile, onLogout }) {
         </button>
       </header>
 
+      {/* WELCOME */}
+
       <section style={{ margin: '30px 0' }}>
         <h2>Welcome, {profile?.name || 'Administrator'}!</h2>
 
@@ -609,11 +742,11 @@ function AdminDashboard({ profile, onLogout }) {
           { title: 'Total Staff', value: staff.length },
           {
             title: 'Active Staff',
-            value: staff.filter(m => m.isActive).length
+            value: staff.filter(member => member.isActive).length
           },
           {
             title: 'Inactive Staff',
-            value: staff.filter(m => !m.isActive).length
+            value: staff.filter(member => !member.isActive).length
           }
         ].map(item => (
           <article key={item.title} style={summaryCard}>
@@ -672,16 +805,13 @@ function AdminDashboard({ profile, onLogout }) {
             style={inputStyle}
           >
             {staffRoles.map(role => (
-              <option key={role}>{role}</option>
+              <option key={role} value={role}>{role}</option>
             ))}
           </select>
 
           <h3>Assign Modules</h3>
 
-          {renderModuleSelector(
-            form.assignedModules,
-            toggleCreateModule
-          )}
+          {renderModuleSelector(form.assignedModules, toggleCreateModule)}
 
           {renderPermissionEditor(
             form.assignedModules,
@@ -754,7 +884,7 @@ function AdminDashboard({ profile, onLogout }) {
               style={inputStyle}
             >
               {staffRoles.map(role => (
-                <option key={role}>{role}</option>
+                <option key={role} value={role}>{role}</option>
               ))}
             </select>
 
@@ -783,7 +913,7 @@ function AdminDashboard({ profile, onLogout }) {
         </section>
       )}
 
-      {/* STAFF LIST */}
+      {/* STAFF MANAGEMENT */}
 
       <section style={sectionStyle}>
         <div style={sectionHeader}>
@@ -1004,32 +1134,20 @@ function AdminDashboard({ profile, onLogout }) {
             </p>
           </div>
 
-          <button
-            onClick={fetchBookings}
-            style={secondaryButton}
-          >
+          <button onClick={fetchBookings} style={secondaryButton}>
             Refresh Bookings
           </button>
         </div>
 
         <section style={summaryGrid}>
           {[
-            {
-              title: 'Total Bookings',
-              value: bookings.length
-            },
-            {
-              title: 'Assigned Bookings',
-              value: bookings.filter(b => b.vendorId).length
-            },
+            { title: 'Total Bookings', value: bookings.length },
+            { title: 'Assigned Bookings', value: assignedBookings.length },
             {
               title: 'Unassigned Bookings',
-              value: bookings.filter(b => !b.vendorId).length
+              value: bookings.length - assignedBookings.length
             },
-            {
-              title: 'Available Vendors',
-              value: availableVendors.length
-            }
+            { title: 'Available Vendors', value: availableVendors.length }
           ].map(item => (
             <article key={item.title} style={summaryCard}>
               <p style={mutedText}>{item.title}</p>
@@ -1049,62 +1167,174 @@ function AdminDashboard({ profile, onLogout }) {
           </p>
         )}
 
-        {!bookingsLoading && bookings.map(booking => (
-          <article key={booking._id} style={staffCard}>
-            <div style={{ flex: 1, minWidth: 220 }}>
-              <h3>{booking.bookingId || booking._id}</h3>
+        {!bookingsLoading && bookings.map(booking => {
+          const assignedVendorId = getBookingVendorId(booking)
+          const assignedVendor =
+            booking.vendorId && typeof booking.vendorId === 'object'
+              ? booking.vendorId
+              : null
 
-              <p><strong>Farmer:</strong> {booking.farmer}</p>
-              <p><strong>Service:</strong> {booking.service}</p>
-              <p><strong>Quantity:</strong> {booking.quantity} {booking.quantityUnit || 'kg'}</p>
-              <p><strong>Village:</strong> {booking.village}</p>
-              <p><strong>Date:</strong> {booking.date}</p>
-              <p><strong>Booking Status:</strong> {booking.status}</p>
+          return (
+            <article key={booking._id} style={staffCard}>
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <h3>{booking.bookingId || booking._id}</h3>
 
-              <p>
-                <strong>Assignment:</strong>{' '}
-                {booking.vendorId ? 'Assigned' : 'Not assigned'}
-              </p>
-            </div>
-
-            <div style={{ minWidth: 240, flex: '0 1 320px' }}>
-              <label style={fieldLabel}>
-                Assign or Reassign Vendor
-              </label>
-
-              <select
-                value={booking.vendorId || ''}
-                disabled={
-                  assigningId === booking._id ||
-                  availableVendors.length === 0
-                }
-                onChange={e =>
-                  assignBooking(booking._id, e.target.value)
-                }
-                style={inputStyle}
-              >
-                <option value="">Select a vendor</option>
-
-                {availableVendors.map(vendor => (
-                  <option key={vendor._id} value={vendor._id}>
-                    {vendor.name} ({vendor.email})
-                  </option>
-                ))}
-              </select>
-
-              {assigningId === booking._id && (
-                <p style={mutedText}>Assigning booking...</p>
-              )}
-
-              {availableVendors.length === 0 && (
-                <p style={mutedText}>
-                  No approved and active vendors are currently available.
+                <p><strong>Farmer:</strong> {booking.farmer || 'Not provided'}</p>
+                <p><strong>Service:</strong> {booking.service || 'Not provided'}</p>
+                <p>
+                  <strong>Quantity:</strong>{' '}
+                  {booking.quantity ?? 'Not provided'} {booking.quantityUnit || 'kg'}
                 </p>
-              )}
-            </div>
-          </article>
-        ))}
+                <p><strong>Village:</strong> {booking.village || 'Not provided'}</p>
+                <p><strong>Date:</strong> {booking.date || 'Not provided'}</p>
+                <p><strong>Booking Status:</strong> {booking.status || 'Unknown'}</p>
+
+                <p>
+                  <strong>Assignment:</strong>{' '}
+                  {assignedVendor
+                    ? `${assignedVendor.name || 'Vendor'} (${assignedVendor.email || 'No email'})`
+                    : assignedVendorId
+                      ? 'Vendor assigned'
+                      : 'Not assigned'}
+                </p>
+
+                {assignedVendor && (
+                  <p style={mutedText}>
+                    Vendor account: {assignedVendor.isActive ? 'Active' : 'Inactive'}
+                    {' · '}
+                    Approval: {capitalize(assignedVendor.vendorApprovalStatus || 'unknown')}
+                  </p>
+                )}
+              </div>
+
+              <div style={{ minWidth: 240, flex: '0 1 320px' }}>
+                <label style={fieldLabel}>
+                  Assign or Reassign Vendor
+                </label>
+
+                <select
+                  value=""
+                  disabled={
+                    assigningId === booking._id ||
+                    availableVendors.length === 0
+                  }
+                  onChange={e => assignBooking(booking._id, e.target.value)}
+                  style={inputStyle}
+                >
+                  <option value="">Select a vendor</option>
+
+                  {availableVendors.map(vendor => (
+                    <option key={vendor._id} value={vendor._id}>
+                      {vendor.name} ({vendor.email})
+                    </option>
+                  ))}
+                </select>
+
+                {assigningId === booking._id && (
+                  <p style={mutedText}>Assigning booking...</p>
+                )}
+
+                {availableVendors.length === 0 && (
+                  <p style={mutedText}>
+                    No approved and active vendors are currently available.
+                  </p>
+                )}
+              </div>
+            </article>
+          )
+        })}
       </section>
+
+      {/* ACCOUNT EMAIL */}
+
+      <section style={emailSectionStyle}>
+        <div style={emailHeaderStyle}>
+          <div>
+            <h3 style={{ margin: '0 0 6px', color: '#244c38' }}>
+              Account Email
+            </h3>
+
+            <p style={{ margin: 0, color: '#64748b' }}>
+              Current email: {profile?.email || 'Not available'}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            style={secondaryButton}
+            onClick={() => {
+              setShowEmailChange(value => !value)
+              setEmailOtpSent(false)
+              setNewEmail('')
+              setEmailOtp('')
+              setError('')
+              setMessage('')
+            }}
+          >
+            {showEmailChange ? 'Cancel' : 'Change Account Email'}
+          </button>
+        </div>
+
+        {showEmailChange && (
+          <div style={{ marginTop: 18, maxWidth: 420 }}>
+            <label style={{ display: 'block', marginBottom: 8 }}>
+              New Email Address
+            </label>
+
+            <input
+              type="email"
+              value={newEmail}
+              onChange={event => setNewEmail(event.target.value)}
+              placeholder="Enter your new email"
+              maxLength={150}
+              disabled={emailOtpSent || emailChangeBusy}
+              style={emailInputStyle}
+            />
+
+            {!emailOtpSent ? (
+              <button
+                type="button"
+                style={secondaryButton}
+                onClick={handleRequestEmailOtp}
+                disabled={emailChangeBusy}
+              >
+                {emailChangeBusy ? 'Sending...' : 'Send Verification Code'}
+              </button>
+            ) : (
+              <>
+                <label style={{ display: 'block', marginBottom: 8 }}>
+                  Six-Digit Verification Code
+                </label>
+
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={emailOtp}
+                  onChange={event =>
+                    setEmailOtp(event.target.value.replace(/\D/g, '').slice(0, 6))
+                  }
+                  placeholder="Enter OTP"
+                  maxLength={6}
+                  style={emailInputStyle}
+                />
+
+                <button
+                  type="button"
+                  style={secondaryButton}
+                  onClick={handleVerifyEmailOtp}
+                  disabled={emailChangeBusy}
+                >
+                  {emailChangeBusy ? 'Verifying...' : 'Verify and Update Email'}
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* SUPPORT TICKETS */}
+
+      <AdminSupportTickets staff={staff} />
     </div>
   )
 }
@@ -1276,6 +1506,31 @@ const successBox = {
   color: '#216b3a',
   borderRadius: 8,
   marginTop: 15
+}
+
+const emailSectionStyle = {
+  background: '#ffffff',
+  border: '1px solid #dce8df',
+  borderRadius: 12,
+  padding: 20,
+  marginTop: 30
+}
+
+const emailHeaderStyle = {
+  display: 'flex',
+  justifyContent: 'space-between',
+  alignItems: 'center',
+  gap: 12,
+  flexWrap: 'wrap'
+}
+
+const emailInputStyle = {
+  width: '100%',
+  boxSizing: 'border-box',
+  padding: 11,
+  border: '1px solid #cbd5e1',
+  borderRadius: 8,
+  marginBottom: 12
 }
 
 export default AdminDashboard

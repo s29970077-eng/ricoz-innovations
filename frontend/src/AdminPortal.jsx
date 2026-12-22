@@ -86,6 +86,10 @@ function AdminPortal() {
     setProfile(user)
     setError('')
   }
+const handleProfileUpdate = user => {
+  setProfile(user)
+  localStorage.setItem('harvestiq_admin_user', JSON.stringify(user))
+}
 
   const handleLogout = () => {
     localStorage.removeItem('harvestiq_admin_token')
@@ -114,10 +118,11 @@ function AdminPortal() {
   }
 
   return profile ? (
-    <AdminDashboard
-      profile={profile}
-      onLogout={handleLogout}
-    />
+   <AdminDashboard
+  profile={profile}
+  onLogout={handleLogout}
+  onProfileUpdate={handleProfileUpdate}
+/>
   ) : (
     <AdminLogin onLogin={handleLogin} />
   )

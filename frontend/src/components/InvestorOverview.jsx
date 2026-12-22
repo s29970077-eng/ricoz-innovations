@@ -5,32 +5,32 @@ import './InvestorOverview.css'
 
 const services = [
   {
-    icon: '🧹',
+    icon: 'C',
     title: 'Cleaning',
     description: 'Remove dust, dirt and unwanted materials from agricultural produce.'
   },
   {
-    icon: '📦',
+    icon: 'G',
     title: 'Grading',
     description: 'Sort produce based on size, quality and grade.'
   },
   {
-    icon: '☀️',
+    icon: 'D',
     title: 'Dehydration',
     description: 'Reduce moisture and improve storage life of farm produce.'
   },
   {
-    icon: '🫒',
+    icon: 'O',
     title: 'Cold Press Oil',
     description: 'Extract quality oil while preserving natural properties.'
   }
 ]
 
 const normalizeStatus = status =>
-  String(status || '')
-    .trim()
-    .toLowerCase()
-    .replace(/[\s_-]+/g, '')
+  String(status || '').trim().toLowerCase().replace(/[\s_-]+/g, '')
+
+const normalizeService = service =>
+  String(service || '').trim().toLowerCase().replace(/[\s_-]+/g, '')
 
 const formatNumber = value =>
   new Intl.NumberFormat('en-IN', {
@@ -38,6 +38,21 @@ const formatNumber = value =>
   }).format(Number(value) || 0)
 
 const safeArray = value => Array.isArray(value) ? value : []
+
+const getId = value => {
+  if (!value) return ''
+  if (typeof value === 'object') {
+    return String(value._id || value.id || '')
+  }
+  return String(value)
+}
+
+const getQuantityUnit = job =>
+  String(job.quantityUnit || 'kg').trim().toLowerCase()
+
+const isColdPressJob = job =>
+  normalizeService(job.serviceType || job.service) ===
+  'coldpresstoilextraction'
 
 function InvestorOverview() {
   const appData = useApp()
@@ -67,17 +82,60 @@ function InvestorOverview() {
 
     const totalJobs = processingJobs.length
 
-    const totalSeedsProcessed = processingJobs.reduce(
-      (total, job) =>
-        total + (Number(job.seedQuantity ?? job.quantity) || 0),
+    // Keep different measurement units separate.
+    const seedTotals = {
+      kg: 0,
+      quintal: 0,
+      batch: 0,
+      other: 0
+    }
+
+    processingJobs.forEach(job => {
+      const quantity = Number(job.seedQuantity ?? job.quantity) || 0
+      const unit = getQuantityUnit(job)
+
+      if (Object.prototype.hasOwnProperty.call(seedTotals, unit)) {
+        seedTotals[unit] += quantity
+      } else {
+        seedTotals.other += quantity
+      }
+    })
+
+    // Oil extraction applies only to Cold Press Oil Extraction jobs.
+    const coldPressJobs = processingJobs.filter(isColdPressJob)
+
+    const totalOilExtracted = coldPressJobs.reduce(
+      (total, job) => total + (Number(job.oilExtracted) || 0),
       0
     )
 
-    const totalOilExtracted = processingJobs.reduce(
-      (total, job) =>
-        total + (Number(job.oilExtracted) || 0),
-      0
+    // Yield is calculated only when input quantities are measurable
+    // in kg or quintal. Batch quantities are excluded.
+    const comparableSeedKg = coldPressJobs.reduce((total, job) => {
+      const quantity = Number(job.seedQuantity ?? job.quantity) || 0
+      const unit = getQuantityUnit(job)
+
+      if (unit === 'kg') return total + quantity
+      if (unit === 'quintal') return total + quantity * 100
+
+      return total
+    }, 0)
+
+    const comparableOil = coldPressJobs.reduce((total, job) => {
+      const unit = getQuantityUnit(job)
+
+      if (unit !== 'kg' && unit !== 'quintal') return total
+
+      return total + (Number(job.oilExtracted) || 0)
+    }, 0)
+
+    const hasComparableSeedQuantity = coldPressJobs.some(job =>
+      ['kg', 'quintal'].includes(getQuantityUnit(job))
     )
+
+    const oilYield = comparableSeedKg > 0 && hasComparableSeedQuantity
+      ? (comparableOil / comparableSeedKg) * 100
+      : null
 
     const completionRate = totalJobs
       ? Math.round((completedJobs / totalJobs) * 100)
@@ -86,9 +144,8 @@ function InvestorOverview() {
     const activeUnitIds = new Set(
       processingJobs
         .filter(job => normalizeStatus(job.status) === 'inprogress')
-        .map(job => job.unit?._id || job.unit?.id || job.unitId || job.unit)
+        .map(job => getId(job.unit || job.unitId))
         .filter(Boolean)
-        .map(String)
     )
 
     const unitUtilization = units.length
@@ -107,6 +164,10 @@ function InvestorOverview() {
       booking => normalizeStatus(booking.status) === 'pending'
     ).length
 
+    const cancelledBookings = bookings.filter(
+      booking => normalizeStatus(booking.status) === 'cancelled'
+    ).length
+
     const completedPayments = payments.filter(
       payment => normalizeStatus(payment.status) === 'completed'
     )
@@ -116,18 +177,16 @@ function InvestorOverview() {
       0
     )
 
-    const cancelledBookings = bookings.filter(
-      booking => normalizeStatus(booking.status) === 'cancelled'
-    ).length
-
     return {
       totalJobs,
       completedJobs,
       pendingJobs,
       inProgressJobs,
       cancelledJobs,
-      totalSeedsProcessed,
+      seedTotals,
       totalOilExtracted,
+      coldPressJobCount: coldPressJobs.length,
+      oilYield,
       completionRate,
       unitUtilization,
       confirmedBookings,
@@ -138,6 +197,9 @@ function InvestorOverview() {
     }
   }, [processingJobs, bookings, payments, units])
 
+  const hasBackendError = Boolean(appData.backendDataError)
+  const isLoading = Boolean(appData.loadingBackendData)
+
   return (
     <div className="investor-page">
 
@@ -145,7 +207,7 @@ function InvestorOverview() {
       <section className="investor-hero">
         <div className="investor-hero-content">
           <span className="investor-tag">
-            🌱 HARVESTIQ | INVESTOR OVERVIEW
+            HARVESTIQ | INVESTOR OVERVIEW
           </span>
 
           <h1>
@@ -162,7 +224,9 @@ function InvestorOverview() {
           </a>
         </div>
 
-        <div className="investor-hero-art">🚜</div>
+        <div className="investor-hero-art" aria-hidden="true">
+          HARVESTIQ
+        </div>
       </section>
 
       {/* INTRODUCTION */}
@@ -194,40 +258,62 @@ function InvestorOverview() {
           </p>
         </div>
 
+        {isLoading && (
+          <p className="investor-data-note">
+            Loading available business records...
+          </p>
+        )}
+
+        {hasBackendError && (
+          <p className="investor-data-note" role="status">
+            Some records could not be loaded. Displayed figures may be
+            incomplete and should not be treated as final business totals.
+          </p>
+        )}
+
         <div className="investor-metrics-grid">
 
           <article className="investor-metric-card">
-            <span>👨‍🌾</span>
+            <span aria-hidden="true">F</span>
             <h3>{formatNumber(farmers.length)}</h3>
             <p>Registered Farmers</p>
           </article>
 
           <article className="investor-metric-card">
-            <span>📋</span>
+            <span aria-hidden="true">B</span>
             <h3>{formatNumber(bookings.length)}</h3>
             <p>Total Bookings</p>
           </article>
 
           <article className="investor-metric-card">
-            <span>⚙️</span>
+            <span aria-hidden="true">P</span>
             <h3>{formatNumber(metrics.totalJobs)}</h3>
             <p>Processing Jobs</p>
           </article>
 
           <article className="investor-metric-card">
-            <span>🌾</span>
-            <h3>{formatNumber(metrics.totalSeedsProcessed)}</h3>
-            <p>Total Seeds Processed</p>
+            <span aria-hidden="true">S</span>
+            <h3>
+              {formatNumber(metrics.seedTotals.kg)} kg
+            </h3>
+            <p>Seeds Processed by Weight</p>
+            <small className="investor-data-note">
+              Quintal: {formatNumber(metrics.seedTotals.quintal)} |
+              Batch: {formatNumber(metrics.seedTotals.batch)}
+              {metrics.seedTotals.other > 0
+                ? ` | Other: ${formatNumber(metrics.seedTotals.other)}`
+                : ''}
+            </small>
           </article>
 
           <article className="investor-metric-card">
-            <span>🫒</span>
+            <span aria-hidden="true">O</span>
             <h3>{formatNumber(metrics.totalOilExtracted)}</h3>
-            <p>Total Oil Extracted</p>
+            <p>Recorded Cold Press Oil Output</p>
           </article>
 
           <article className="investor-metric-card">
-            <span>✅</span>
+            <span aria-hidden="true">%</span>
             <h3>{metrics.completionRate}%</h3>
             <p>Job Completion Rate</p>
           </article>
@@ -248,8 +334,8 @@ function InvestorOverview() {
           <h2>₹{formatNumber(metrics.recordedRevenue)}</h2>
 
           <small className="investor-data-note">
-            Calculated from payment records marked Completed.
-            This is recorded payment value, not audited revenue or profit.
+            Sum of payment records marked Completed. This is recorded
+            payment value, not audited revenue, net income or profit.
           </small>
         </div>
 
@@ -289,7 +375,7 @@ function InvestorOverview() {
             <div>
               <span className="operation-dot unit-dot"></span>
               <strong>{metrics.unitUtilization}%</strong>
-              <p>Mobile Unit Utilization</p>
+              <p>Estimated Unit Utilization</p>
             </div>
 
           </div>
@@ -303,6 +389,7 @@ function InvestorOverview() {
             <div
               className="investor-progress-track"
               role="progressbar"
+              aria-label="Processing completion"
               aria-valuenow={metrics.completionRate}
               aria-valuemin="0"
               aria-valuemax="100"
@@ -334,11 +421,32 @@ function InvestorOverview() {
           </div>
 
           <small className="investor-data-note">
-            Unit utilization estimates the share of registered units
-            associated with in-progress jobs. Cancelled jobs are excluded
-            from the completion-rate denominator only if you later choose
-            to change the business reporting definition; currently all
-            recorded jobs are included.
+            Completion rate uses all recorded processing jobs, including
+            cancelled jobs, in its denominator. Unit utilization estimates
+            the percentage of registered units linked to in-progress jobs;
+            it is not a measure of operating hours or capacity.
+          </small>
+
+          <div className="investor-operation-stats">
+            <div>
+              <strong>{metrics.coldPressJobCount}</strong>
+              <p>Cold Press Jobs</p>
+            </div>
+
+            <div>
+              <strong>
+                {metrics.oilYield === null
+                  ? 'N/A'
+                  : `${formatNumber(metrics.oilYield)}%`}
+              </strong>
+              <p>Indicative Oil Yield</p>
+            </div>
+          </div>
+
+          <small className="investor-data-note">
+            Indicative yield uses only Cold Press jobs with kg or quintal
+            input quantities. It assumes oil output is recorded in kg.
+            Batch-based jobs are excluded.
           </small>
 
         </div>
@@ -348,7 +456,7 @@ function InvestorOverview() {
       <section className="investor-problem-grid">
 
         <article className="investor-info-card problem-card">
-          <span>⚠️ THE CHALLENGE</span>
+          <span>THE CHALLENGE</span>
           <h3>Challenges faced by farmers</h3>
 
           <ul>
@@ -360,7 +468,7 @@ function InvestorOverview() {
         </article>
 
         <article className="investor-info-card solution-card">
-          <span>💡 OUR SOLUTION</span>
+          <span>OUR SOLUTION</span>
           <h3>Processing at the farmer's doorstep</h3>
 
           <ul>
@@ -455,18 +563,16 @@ function InvestorOverview() {
         </div>
 
         <div className="growth-points">
-          <div>🚛 <strong>Expand mobile unit network</strong></div>
-          <div>📍 <strong>Reach more farming communities</strong></div>
-          <div>🤝 <strong>Build local partnerships</strong></div>
-          <div>📊 <strong>Use operational data for decisions</strong></div>
+          <div>Expand mobile unit network</div>
+          <div>Reach more farming communities</div>
+          <div>Build agricultural partnerships</div>
         </div>
 
       </section>
 
-      {/* FOOTER */}
-      <section className="investor-footer">
-
-        <span>🌱 HARVESTIQ</span>
+      {/* CLOSING */}
+      <section className="investor-closing">
+        <span className="investor-eyebrow">HARVESTIQ</span>
 
         <h2>Bringing processing closer to agriculture.</h2>
 

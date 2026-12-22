@@ -1,4 +1,4 @@
-
+﻿
 import {
   createContext,
   useContext,
@@ -261,6 +261,20 @@ export function AppProvider({ children }) {
         }
       ]
 
+      if (session.role === 'staff') {
+        const moduleSetters = {
+          farmers: setFarmers,
+          bookings: setBookings,
+          services: setServices,
+          units: setUnits,
+          payments: setPayments,
+          processing: setProcessingJobs
+        }
+
+        Object.entries(moduleSetters).forEach(([module, setter]) => {
+          if (!canLoadModule(session, module)) setter([])
+        })
+      }
       const permittedEndpoints = endpoints.filter(endpoint =>
         canLoadModule(session, endpoint.module)
       )

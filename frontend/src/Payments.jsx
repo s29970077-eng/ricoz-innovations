@@ -1,14 +1,48 @@
 
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import * as XLSX from 'xlsx'
+
 import './Payments.css'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
-const getToken = () =>
-  localStorage.getItem('harvestiq_admin_token') ||
-  localStorage.getItem('harvestiq_staff_token') ||
-  ''
+const getToken = () => {
+  const isStaffPortal =
+    window.location.pathname.toLowerCase().startsWith('/staff')
+
+  return isStaffPortal
+    ? (
+        localStorage.getItem('harvestiq_staff_token') ||
+        localStorage.getItem('harvestiq_admin_token') ||
+        ''
+      )
+    : (
+        localStorage.getItem('harvestiq_admin_token') ||
+        localStorage.getItem('harvestiq_staff_token') ||
+        ''
+      )
+}
+
+const getCurrentUser = () => {
+  try {
+    const isStaffPortal =
+      window.location.pathname.toLowerCase().startsWith('/staff')
+
+    const staff = JSON.parse(
+      localStorage.getItem('harvestiq_staff_user') || 'null'
+    )
+
+    const admin = JSON.parse(
+      localStorage.getItem('harvestiq_admin_user') || 'null'
+    )
+
+    return isStaffPortal
+      ? (staff?.role === 'staff' ? staff : admin?.role === 'admin' ? admin : null)
+      : (admin?.role === 'admin' ? admin : staff?.role === 'staff' ? staff : null)
+  } catch (error) {
+    console.error('Unable to read payment user session:', error)
+    return null
+  }
+}
 
 const getRecords = (data, key) => {
   if (Array.isArray(data)) return data
@@ -19,6 +53,40 @@ const getRecords = (data, key) => {
 }
 
 function Payments() {
+  const currentUser = getCurrentUser()
+  const isAdmin = currentUser?.role === 'admin'
+  const isStaff = currentUser?.role === 'staff'
+
+  const assignedModules = Array.isArray(currentUser?.assignedModules)
+    ? currentUser.assignedModules
+    : []
+
+  const paymentPermissions = currentUser?.permissions?.payments || {}
+
+  const canView = isAdmin || (
+    isStaff &&
+    assignedModules.includes('payments') &&
+    paymentPermissions.view === true
+  )
+
+  const canAdd = isAdmin || (
+    isStaff &&
+    assignedModules.includes('payments') &&
+    paymentPermissions.add === true
+  )
+
+  const canEdit = isAdmin || (
+    isStaff &&
+    assignedModules.includes('payments') &&
+    paymentPermissions.edit === true
+  )
+
+  const canDelete = isAdmin || (
+    isStaff &&
+    assignedModules.includes('payments') &&
+    paymentPermissions.delete === true
+  )
+
   const [payments, setPayments] = useState([])
   const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
@@ -116,8 +184,12 @@ function Payments() {
   }, [loadPayments, loadBookings])
 
   useEffect(() => {
-    loadData()
-  }, [loadData])
+    if (canView) {
+      loadData()
+    } else {
+      setLoading(false)
+    }
+  }, [canView, loadData])
 
   const formatCurrency = amount =>
     `₹${Number(amount || 0).toLocaleString('en-IN', {
@@ -171,6 +243,8 @@ function Payments() {
   }
 
   const handleEdit = payment => {
+    if (!canEdit) return
+
     const bookingId =
       typeof payment.booking === 'object'
         ? payment.booking?._id || ''
@@ -200,6 +274,12 @@ function Payments() {
 
   const handleSubmit = async event => {
     event.preventDefault()
+
+    if (editingId ? !canEdit : !canAdd) {
+      setError('You do not have permission to perform this payment action.')
+      return
+    }
+
     setSaving(true)
     setError('')
     setMessage('')
@@ -249,6 +329,8 @@ function Payments() {
   }
 
   const updateStatus = async (id, status) => {
+    if (!canEdit) return
+
     setError('')
     setMessage('')
 
@@ -266,6 +348,7 @@ function Payments() {
   }
 
   const deletePayment = async id => {
+    if (!canDelete) return
     if (!window.confirm('Delete this payment record?')) return
 
     setError('')
@@ -324,11 +407,12 @@ function Payments() {
     })
   }, [payments, search, statusFilter, fromDate, toDate])
 
-  const exportPayments = () => {
+ const exportPayments = async () => {
     if (!filteredPayments.length) {
       window.alert('There are no payment records to export.')
       return
     }
+    const XLSX = await import('xlsx')
 
     const exportData = filteredPayments.map(payment => ({
       'Payment ID': payment.paymentId || payment.id,
@@ -358,6 +442,18 @@ function Payments() {
     )
   }
 
+  if (!canView) {
+    return (
+      <div className="payments-page">
+        <div className="payment-error" role="alert">
+          You do not have permission to view Payments.
+        </div>
+      </div>
+    )
+  }
+
+  const showActionsColumn = canEdit || canDelete
+
   return (
     <div className="payments-page">
 
@@ -383,17 +479,19 @@ function Payments() {
             ↓ Export Excel
           </button>
 
-          <button
-            type="button"
-            className="add-payment-btn"
-            onClick={() => {
-              setEditingId(null)
-              setForm(emptyForm)
-              setShowForm(true)
-            }}
-          >
-            + Record Payment
-          </button>
+          {canAdd && (
+            <button
+              type="button"
+              className="add-payment-btn"
+              onClick={() => {
+                setEditingId(null)
+                setForm(emptyForm)
+                setShowForm(true)
+              }}
+            >
+              + Record Payment
+            </button>
+          )}
         </div>
       </div>
 
@@ -471,7 +569,7 @@ function Payments() {
         </div>
       </div>
 
-      {showForm && (
+      {showForm && (editingId ? canEdit : canAdd) && (
         <div className="payment-form-card">
 
           <div className="payment-form-heading">
@@ -704,7 +802,7 @@ function Payments() {
                 <th>Method</th>
                 <th>Date</th>
                 <th>Status</th>
-                <th>Actions</th>
+                {showActionsColumn && <th>Actions</th>}
               </tr>
             </thead>
 
@@ -735,53 +833,66 @@ function Payments() {
                   </td>
 
                   <td>
-                    <select
-                      className={`payment-status-select ${
-                        payment.status === 'Completed'
-                          ? 'payment-completed'
-                          : payment.status === 'Pending'
-                            ? 'payment-pending'
-                            : payment.status === 'Refunded'
-                              ? 'payment-refunded'
-                              : 'payment-failed'
-                      }`}
-                      value={payment.status || 'Pending'}
-                      onChange={event =>
-                        updateStatus(payment.id, event.target.value)
-                      }
-                    >
-                      <option>Pending</option>
-                      <option>Completed</option>
-                      <option>Failed</option>
-                      <option>Refunded</option>
-                    </select>
+                    {canEdit ? (
+                      <select
+                        className={`payment-status-select ${
+                          payment.status === 'Completed'
+                            ? 'payment-completed'
+                            : payment.status === 'Pending'
+                              ? 'payment-pending'
+                              : payment.status === 'Refunded'
+                                ? 'payment-refunded'
+                                : 'payment-failed'
+                        }`}
+                        value={payment.status || 'Pending'}
+                        onChange={event =>
+                          updateStatus(payment.id, event.target.value)
+                        }
+                      >
+                        <option>Pending</option>
+                        <option>Completed</option>
+                        <option>Failed</option>
+                        <option>Refunded</option>
+                      </select>
+                    ) : (
+                      <span>{payment.status || 'Pending'}</span>
+                    )}
                   </td>
 
-                  <td>
-                    <div className="payment-row-actions">
-                      <button
-                        type="button"
-                        className="payment-edit-btn"
-                        onClick={() => handleEdit(payment)}
-                      >
-                        Edit
-                      </button>
+                  {showActionsColumn && (
+                    <td>
+                      <div className="payment-row-actions">
+                        {canEdit && (
+                          <button
+                            type="button"
+                            className="payment-edit-btn"
+                            onClick={() => handleEdit(payment)}
+                          >
+                            Edit
+                          </button>
+                        )}
 
-                      <button
-                        type="button"
-                        className="payment-delete-btn"
-                        onClick={() => deletePayment(payment.id)}
-                      >
-                        Delete
-                      </button>
-                    </div>
-                  </td>
+                        {canDelete && (
+                          <button
+                            type="button"
+                            className="payment-delete-btn"
+                            onClick={() => deletePayment(payment.id)}
+                          >
+                            Delete
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  )}
                 </tr>
               ))}
 
               {!loading && filteredPayments.length === 0 && (
                 <tr>
-                  <td colSpan="8" className="payment-empty">
+                  <td
+                    colSpan={showActionsColumn ? 8 : 7}
+                    className="payment-empty"
+                  >
                     {payments.length === 0
                       ? 'No payments recorded yet.'
                       : 'No matching payment records found.'}

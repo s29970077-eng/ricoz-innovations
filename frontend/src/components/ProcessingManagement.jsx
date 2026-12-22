@@ -5,19 +5,83 @@ import './ProcessingManagement.css';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
-const getToken = () =>
-  localStorage.getItem('harvestiq_admin_token') ||
-  localStorage.getItem('harvestiq_staff_token');
+const getToken = () => {
+  const isStaffPortal =
+    window.location.pathname.toLowerCase().startsWith('/staff');
 
-const getId = (item) =>
-  item?._id || (item?.id && /^[a-f\d]{24}$/i.test(String(item.id)) ? item.id : '');
+  return isStaffPortal
+    ? (
+        localStorage.getItem('harvestiq_staff_token') ||
+        localStorage.getItem('harvestiq_admin_token') ||
+        ''
+      )
+    : (
+        localStorage.getItem('harvestiq_admin_token') ||
+        localStorage.getItem('harvestiq_staff_token') ||
+        ''
+      );
+};
 
-const isValidId = (value) => /^[a-f\d]{24}$/i.test(String(value || ''));
+const getCurrentUser = () => {
+  try {
+    const isStaffPortal =
+      window.location.pathname.toLowerCase().startsWith('/staff');
+
+    const staff = JSON.parse(
+      localStorage.getItem('harvestiq_staff_user') || 'null'
+    );
+
+    const admin = JSON.parse(
+      localStorage.getItem('harvestiq_admin_user') || 'null'
+    );
+
+    if (isStaffPortal && staff?.role === 'staff') return staff;
+    if (!isStaffPortal && admin?.role === 'admin') return admin;
+
+    if (staff?.role === 'staff') return staff;
+    if (admin?.role === 'admin') return admin;
+  } catch (error) {
+    console.error('Unable to read user session:', error);
+  }
+
+  return null;
+};
+
+const getId = (item) => {
+  if (!item) return '';
+  if (typeof item === 'string') return item;
+  return item._id || (
+    item.id && /^[a-f\d]{24}$/i.test(String(item.id))
+      ? item.id
+      : ''
+  );
+};
+
+const isValidId = (value) =>
+  /^[a-f\d]{24}$/i.test(String(value || ''));
 
 const formatDate = (value) => {
   if (!value) return '';
-  return new Date(value).toISOString().split('T')[0];
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return '';
+
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+
+  return `${year}-${month}-${day}`;
 };
+
+const quantityUnits = ['kg', 'quintal', 'batch'];
+
+const services = [
+  'Cold Press Oil Extraction',
+  'Cleaning',
+  'Grading',
+  'Dehydration'
+];
 
 function ProcessingManagement() {
   const {
@@ -26,6 +90,30 @@ function ProcessingManagement() {
     bookings = [],
     units = []
   } = useApp();
+
+  const currentUser = getCurrentUser();
+  const isAdmin = currentUser?.role === 'admin';
+
+  const assignedModules = Array.isArray(currentUser?.assignedModules)
+    ? currentUser.assignedModules
+    : [];
+
+  const processingPermissions =
+    currentUser?.permissions?.processing || {};
+
+  const hasProcessingPermission = (action) =>
+    isAdmin ||
+    (
+      currentUser?.role === 'staff' &&
+      assignedModules.includes('processing') &&
+      processingPermissions[action] === true
+    );
+
+  const canView = hasProcessingPermission('view');
+  const canAdd = hasProcessingPermission('add');
+  const canEdit = hasProcessingPermission('edit');
+  const canDelete = hasProcessingPermission('delete');
+  const canManage = canEdit || canDelete;
 
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
@@ -40,10 +128,12 @@ function ProcessingManagement() {
     bookingId: '',
     farmer: '',
     service: 'Cold Press Oil Extraction',
+    crop: '',
     unitId: '',
     seedQuantity: '',
-    oilExtracted: '',
-    startDate: new Date().toISOString().split('T')[0],
+    quantityUnit: 'kg',
+    oilExtracted: '0',
+    startDate: formatDate(new Date()),
     status: 'Pending',
     notes: ''
   });
@@ -69,7 +159,9 @@ function ProcessingManagement() {
     const data = await response.json().catch(() => ({}));
 
     if (!response.ok) {
-      throw new Error(data.message || data.error || 'Processing request failed.');
+      throw new Error(
+        data.message || data.error || 'Processing request failed.'
+      );
     }
 
     return data;
@@ -83,6 +175,11 @@ function ProcessingManagement() {
   };
 
   const loadJobs = async () => {
+    if (!canView) {
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError('');
 
@@ -114,12 +211,38 @@ function ProcessingManagement() {
         booking => getId(booking) === value
       );
 
+      if (!selectedBooking) {
+        setForm(prev => ({
+          ...prev,
+          bookingId: value
+        }));
+        return;
+      }
+
+      const bookingService = services.includes(selectedBooking.service)
+        ? selectedBooking.service
+        : 'Cold Press Oil Extraction';
+
+      const bookingUnit = quantityUnits.includes(
+        selectedBooking.quantityUnit
+      )
+        ? selectedBooking.quantityUnit
+        : 'kg';
+
       setForm(prev => ({
         ...prev,
         bookingId: value,
-        farmer: selectedBooking
-          ? selectedBooking.farmer || selectedBooking.farmerName || prev.farmer
-          : prev.farmer
+        farmer:
+          selectedBooking.farmer ||
+          selectedBooking.farmerName ||
+          prev.farmer,
+        service: bookingService,
+        crop: selectedBooking.crop || '',
+        seedQuantity:
+          selectedBooking.quantity !== undefined
+            ? String(selectedBooking.quantity)
+            : prev.seedQuantity,
+        quantityUnit: bookingUnit
       }));
 
       return;
@@ -129,21 +252,22 @@ function ProcessingManagement() {
   };
 
   const handleEdit = (job) => {
-    const bookingId = typeof job.booking === 'object'
-      ? getId(job.booking)
-      : '';
+    if (!canEdit) return;
 
-    const unitId = typeof job.unit === 'object'
-      ? getId(job.unit)
-      : '';
+    const bookingId = getId(job.booking);
+    const unitId = getId(job.unit);
 
     setForm({
       bookingId,
       farmer: job.farmer || '',
       service: job.serviceType || 'Cold Press Oil Extraction',
+      crop: job.crop || '',
       unitId,
       seedQuantity: job.seedQuantity ?? '',
-      oilExtracted: job.oilExtracted ?? '',
+      quantityUnit: quantityUnits.includes(job.quantityUnit)
+        ? job.quantityUnit
+        : 'kg',
+      oilExtracted: job.oilExtracted ?? 0,
       startDate: formatDate(job.processingDate),
       status: job.status || 'Pending',
       notes: job.notes || ''
@@ -158,21 +282,45 @@ function ProcessingManagement() {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
+    if (editingId ? !canEdit : !canAdd) {
+      setError('You do not have permission to perform this action.');
+      return;
+    }
+
     if (!form.farmer.trim()) {
       alert('Please enter the farmer name.');
       return;
     }
 
-    if (form.seedQuantity === '' || Number(form.seedQuantity) < 0) {
+    if (
+      form.seedQuantity === '' ||
+      !Number.isFinite(Number(form.seedQuantity)) ||
+      Number(form.seedQuantity) < 0
+    ) {
       alert('Please enter a valid seed quantity.');
+      return;
+    }
+
+    if (!quantityUnits.includes(form.quantityUnit)) {
+      alert('Please select a valid quantity unit.');
+      return;
+    }
+
+    if (
+      !Number.isFinite(Number(form.oilExtracted)) ||
+      Number(form.oilExtracted) < 0
+    ) {
+      alert('Please enter a valid oil quantity.');
       return;
     }
 
     const payload = {
       farmer: form.farmer.trim(),
       serviceType: form.service,
+      crop: form.crop.trim(),
       seedQuantity: Number(form.seedQuantity),
-      oilExtracted: Number(form.oilExtracted) || 0,
+      quantityUnit: form.quantityUnit,
+      oilExtracted: Number(form.oilExtracted),
       processingDate: form.startDate || new Date().toISOString(),
       status: form.status,
       notes: form.notes.trim(),
@@ -196,9 +344,16 @@ function ProcessingManagement() {
         });
       }
 
+      const wasEditing = Boolean(editingId);
+
       await loadJobs();
       resetForm();
-      alert(editingId ? 'Processing job updated successfully.' : 'Processing job created successfully.');
+
+      alert(
+        wasEditing
+          ? 'Processing job updated successfully.'
+          : 'Processing job created successfully.'
+      );
     } catch (err) {
       setError(err.message);
       alert(err.message);
@@ -208,8 +363,10 @@ function ProcessingManagement() {
   };
 
   const updateStatus = async (id, status) => {
+    if (!canEdit) return;
+
     try {
-      await request(`/${id}/status`, {
+      const data = await request(`/${id}/status`, {
         method: 'PATCH',
         body: JSON.stringify({ status })
       });
@@ -217,13 +374,7 @@ function ProcessingManagement() {
       setProcessingJobs(prev =>
         prev.map(job =>
           job._id === id
-            ? {
-                ...job,
-                status,
-                completionDate: status === 'Completed'
-                  ? new Date().toISOString()
-                  : null
-              }
+            ? { ...job, ...(data.job || {}), status }
             : job
         )
       );
@@ -235,6 +386,8 @@ function ProcessingManagement() {
   };
 
   const updateOilQuantity = async (job, value) => {
+    if (!canEdit) return;
+
     const quantity = Number(value);
 
     if (!Number.isFinite(quantity) || quantity < 0) {
@@ -243,7 +396,7 @@ function ProcessingManagement() {
     }
 
     try {
-      await request(`/${job._id}`, {
+      const data = await request(`/${job._id}`, {
         method: 'PUT',
         body: JSON.stringify({ oilExtracted: quantity })
       });
@@ -251,7 +404,7 @@ function ProcessingManagement() {
       setProcessingJobs(prev =>
         prev.map(item =>
           item._id === job._id
-            ? { ...item, oilExtracted: quantity }
+            ? { ...item, ...(data.job || {}), oilExtracted: quantity }
             : item
         )
       );
@@ -269,14 +422,22 @@ function ProcessingManagement() {
   };
 
   const deleteJob = async (id) => {
-    if (!window.confirm('Are you sure you want to delete this processing job?')) {
+    if (!canDelete) return;
+
+    if (
+      !window.confirm(
+        'Are you sure you want to delete this processing job?'
+      )
+    ) {
       return;
     }
 
     try {
       await request(`/${id}`, { method: 'DELETE' });
 
-      setProcessingJobs(prev => prev.filter(job => job._id !== id));
+      setProcessingJobs(prev =>
+        prev.filter(job => job._id !== id)
+      );
 
       if (editingId === id) resetForm();
     } catch (err) {
@@ -290,7 +451,7 @@ function ProcessingManagement() {
       return job.unit.vehicleNumber || job.unit.name || 'Assigned';
     }
 
-    const unit = units.find(item => getId(item) === job.unit);
+    const unit = units.find(item => getId(item) === getId(job.unit));
 
     return unit
       ? unit.vehicleNumber || unit.name || 'Assigned'
@@ -311,18 +472,50 @@ function ProcessingManagement() {
     job => job.status === 'Completed'
   ).length;
 
-  const totalSeeds = processingJobs.reduce(
-    (total, job) => total + Number(job.seedQuantity || 0),
-    0
+  const seedTotals = processingJobs.reduce(
+    (totals, job) => {
+      const unit = quantityUnits.includes(job.quantityUnit)
+        ? job.quantityUnit
+        : 'kg';
+
+      totals[unit] += Number(job.seedQuantity || 0);
+      return totals;
+    },
+    { kg: 0, quintal: 0, batch: 0 }
   );
 
-  const totalOil = processingJobs.reduce(
+  const oilJobs = processingJobs.filter(
+    job => job.serviceType === 'Cold Press Oil Extraction'
+  );
+
+  const totalOil = oilJobs.reduce(
     (total, job) => total + Number(job.oilExtracted || 0),
     0
   );
 
-  const averageYield = totalSeeds > 0
-    ? (totalOil / totalSeeds) * 100
+  const yieldJobs = oilJobs.filter(
+    job => ['kg', 'quintal'].includes(job.quantityUnit || 'kg')
+  );
+
+  const yieldSeedKg = yieldJobs.reduce(
+    (total, job) => {
+      const quantity = Number(job.seedQuantity || 0);
+      return total + (
+        job.quantityUnit === 'quintal'
+          ? quantity * 100
+          : quantity
+      );
+    },
+    0
+  );
+
+  const yieldOil = yieldJobs.reduce(
+    (total, job) => total + Number(job.oilExtracted || 0),
+    0
+  );
+
+  const averageYield = yieldSeedKg > 0
+    ? (yieldOil / yieldSeedKg) * 100
     : 0;
 
   const filteredJobs = useMemo(() => {
@@ -338,7 +531,9 @@ function ProcessingManagement() {
         job.serviceType,
         job.crop
       ].some(value =>
-        String(value || '').toLowerCase().includes(search.toLowerCase())
+        String(value || '')
+          .toLowerCase()
+          .includes(search.toLowerCase())
       );
 
       const matchesStatus =
@@ -348,6 +543,16 @@ function ProcessingManagement() {
     });
   }, [processingJobs, search, filterStatus]);
 
+  if (!canView) {
+    return (
+      <div className="processing-page">
+        <div className="processing-error" role="alert">
+          You do not have permission to view Processing Management.
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="processing-page">
       <div className="processing-header">
@@ -356,30 +561,36 @@ function ProcessingManagement() {
             HARVESTIQ | OPERATIONS MANAGEMENT
           </span>
           <h1>Processing Management</h1>
-          <p>Manage processing jobs, mobile units and production activities.</p>
+          <p>
+            Manage processing jobs, mobile units and production activities.
+          </p>
         </div>
 
-        <button
-          type="button"
-          className="processing-add-btn"
-          onClick={() => {
-            if (showForm) {
-              resetForm();
-            } else {
-              setForm(createEmptyForm());
-              setEditingId(null);
-              setShowForm(true);
-            }
-          }}
-        >
-          {showForm ? 'Close Form' : '+ Create Processing Job'}
-        </button>
+        {canAdd && (
+          <button
+            type="button"
+            className="processing-add-btn"
+            onClick={() => {
+              if (showForm) {
+                resetForm();
+              } else {
+                setForm(createEmptyForm());
+                setEditingId(null);
+                setShowForm(true);
+              }
+            }}
+          >
+            {showForm ? 'Close Form' : '+ Create Processing Job'}
+          </button>
+        )}
       </div>
 
       {error && (
         <div className="processing-error" role="alert">
           {error}
-          <button type="button" onClick={() => setError('')}>Dismiss</button>
+          <button type="button" onClick={() => setError('')}>
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -409,15 +620,21 @@ function ProcessingManagement() {
         <div>
           <span>Seeds</span>
           <div>
-            <p>Total Seeds Processed</p>
-            <h2>{totalSeeds.toLocaleString('en-IN')} kg</h2>
+            <p>Seeds Processed by Unit</p>
+            <h2>
+              {seedTotals.kg.toLocaleString('en-IN')} kg
+              {' | '}
+              {seedTotals.quintal.toLocaleString('en-IN')} quintal
+              {' | '}
+              {seedTotals.batch.toLocaleString('en-IN')} batch
+            </h2>
           </div>
         </div>
 
         <div>
           <span>Oil</span>
           <div>
-            <p>Total Oil Extracted</p>
+            <p>Oil Extracted (Cold Press)</p>
             <h2>{totalOil.toLocaleString('en-IN')} litres</h2>
           </div>
         </div>
@@ -425,18 +642,24 @@ function ProcessingManagement() {
         <div>
           <span>Yield</span>
           <div>
-            <p>Overall Oil Yield</p>
+            <p>Oil-to-Seed Ratio (kg/quintal jobs)</p>
             <h2>{averageYield.toFixed(2)}%</h2>
           </div>
         </div>
       </div>
 
-      {showForm && (
+      {showForm && (editingId ? canEdit : canAdd) && (
         <div className="processing-form-card">
           <div className="processing-form-heading">
             <div>
-              <h2>{editingId ? 'Edit Processing Job' : 'Create Processing Job'}</h2>
-              <p>Enter the details to register a processing activity.</p>
+              <h2>
+                {editingId
+                  ? 'Edit Processing Job'
+                  : 'Create Processing Job'}
+              </h2>
+              <p>
+                Enter the details to register a processing activity.
+              </p>
             </div>
           </div>
 
@@ -444,11 +667,19 @@ function ProcessingManagement() {
             <div className="processing-form-grid">
               <div className="processing-field">
                 <label>Booking</label>
-                <select name="bookingId" value={form.bookingId} onChange={handleChange}>
+                <select
+                  name="bookingId"
+                  value={form.bookingId}
+                  onChange={handleChange}
+                >
                   <option value="">No Booking Linked</option>
                   {bookings.filter(booking => getId(booking)).map(booking => (
-                    <option key={getId(booking)} value={getId(booking)}>
-                      {booking.bookingId || getId(booking)} - {booking.farmer || booking.farmerName || 'Farmer'}
+                    <option
+                      key={getId(booking)}
+                      value={getId(booking)}
+                    >
+                      {booking.bookingId || getId(booking)} -{' '}
+                      {booking.farmer || booking.farmerName || 'Farmer'}
                     </option>
                   ))}
                 </select>
@@ -468,17 +699,37 @@ function ProcessingManagement() {
 
               <div className="processing-field">
                 <label>Processing Service *</label>
-                <select name="service" value={form.service} onChange={handleChange}>
-                  <option value="Cold Press Oil Extraction">Cold Press Oil Extraction</option>
-                  <option value="Cleaning">Cleaning</option>
-                  <option value="Grading">Grading</option>
-                  <option value="Dehydration">Dehydration</option>
+                <select
+                  name="service"
+                  value={form.service}
+                  onChange={handleChange}
+                >
+                  {services.map(service => (
+                    <option key={service} value={service}>
+                      {service}
+                    </option>
+                  ))}
                 </select>
               </div>
 
               <div className="processing-field">
+                <label>Crop</label>
+                <input
+                  type="text"
+                  name="crop"
+                  value={form.crop}
+                  onChange={handleChange}
+                  placeholder="Enter crop"
+                />
+              </div>
+
+              <div className="processing-field">
                 <label>Assign Mobile Unit</label>
-                <select name="unitId" value={form.unitId} onChange={handleChange}>
+                <select
+                  name="unitId"
+                  value={form.unitId}
+                  onChange={handleChange}
+                >
                   <option value="">Not Assigned</option>
                   {units.filter(unit => getId(unit)).map(unit => (
                     <option key={getId(unit)} value={getId(unit)}>
@@ -489,7 +740,7 @@ function ProcessingManagement() {
               </div>
 
               <div className="processing-field">
-                <label>Seed Quantity (kg) *</label>
+                <label>Seed Quantity *</label>
                 <input
                   type="number"
                   name="seedQuantity"
@@ -500,6 +751,20 @@ function ProcessingManagement() {
                   placeholder="Enter seed quantity"
                   required
                 />
+              </div>
+
+              <div className="processing-field">
+                <label>Quantity Unit *</label>
+                <select
+                  name="quantityUnit"
+                  value={form.quantityUnit}
+                  onChange={handleChange}
+                  required
+                >
+                  <option value="kg">Kilograms (kg)</option>
+                  <option value="quintal">Quintals</option>
+                  <option value="batch">Batch</option>
+                </select>
               </div>
 
               <div className="processing-field">
@@ -527,11 +792,16 @@ function ProcessingManagement() {
 
               <div className="processing-field">
                 <label>Processing Status</label>
-                <select name="status" value={form.status} onChange={handleChange}>
-                  <option value="Pending">Pending</option>
-                  <option value="In Progress">In Progress</option>
-                  <option value="Completed">Completed</option>
-                  <option value="Cancelled">Cancelled</option>
+                <select
+                  name="status"
+                  value={form.status}
+                  onChange={handleChange}
+                >
+                  {['Pending', 'In Progress', 'Completed', 'Cancelled'].map(status => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -548,12 +818,24 @@ function ProcessingManagement() {
             </div>
 
             <div className="processing-form-actions">
-              <button type="button" className="processing-cancel-btn" onClick={resetForm}>
+              <button
+                type="button"
+                className="processing-cancel-btn"
+                onClick={resetForm}
+              >
                 Cancel
               </button>
 
-              <button type="submit" className="processing-save-btn" disabled={saving}>
-                {saving ? 'Saving...' : editingId ? 'Update Processing Job' : 'Save Processing Job'}
+              <button
+                type="submit"
+                className="processing-save-btn"
+                disabled={saving}
+              >
+                {saving
+                  ? 'Saving...'
+                  : editingId
+                    ? 'Update Processing Job'
+                    : 'Save Processing Job'}
               </button>
             </div>
           </form>
@@ -575,12 +857,16 @@ function ProcessingManagement() {
               onChange={e => setSearch(e.target.value)}
             />
 
-            <select value={filterStatus} onChange={e => setFilterStatus(e.target.value)}>
+            <select
+              value={filterStatus}
+              onChange={e => setFilterStatus(e.target.value)}
+            >
               <option value="All">All Status</option>
-              <option value="Pending">Pending</option>
-              <option value="In Progress">In Progress</option>
-              <option value="Completed">Completed</option>
-              <option value="Cancelled">Cancelled</option>
+              {['Pending', 'In Progress', 'Completed', 'Cancelled'].map(status => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
             </select>
           </div>
         </div>
@@ -593,90 +879,173 @@ function ProcessingManagement() {
                 <th>Farmer</th>
                 <th>Booking</th>
                 <th>Mobile Unit</th>
-                <th>Seeds (kg)</th>
+                <th>Seed Quantity</th>
                 <th>Oil (L)</th>
                 <th>Yield</th>
                 <th>Status</th>
-                <th>Update Status</th>
-                <th>Action</th>
+                {canEdit && <th>Update Status</th>}
+                {canManage && <th>Action</th>}
               </tr>
             </thead>
 
             <tbody>
               {loading ? (
-                <tr><td colSpan="10" className="processing-empty">Loading processing jobs...</td></tr>
+                <tr>
+                  <td
+                    colSpan={8 + (canEdit ? 1 : 0) + (canManage ? 1 : 0)}
+                    className="processing-empty"
+                  >
+                    Loading processing jobs...
+                  </td>
+                </tr>
               ) : filteredJobs.length > 0 ? (
                 filteredJobs.map(job => {
                   const seedQty = Number(job.seedQuantity || 0);
-                  const oilQty = Number(oilDrafts[job._id] ?? job.oilExtracted ?? 0);
-                  const yieldValue = seedQty > 0 ? (oilQty / seedQty) * 100 : 0;
-                  const bookingLabel = typeof job.booking === 'object'
-                    ? job.booking?.bookingId || 'Linked'
-                    : job.booking || '—';
+                  const oilQty = Number(
+                    oilDrafts[job._id] ?? job.oilExtracted ?? 0
+                  );
+
+                  const jobUnit = quantityUnits.includes(job.quantityUnit)
+                    ? job.quantityUnit
+                    : 'kg';
+
+                  const yieldEligible =
+                    job.serviceType === 'Cold Press Oil Extraction' &&
+                    ['kg', 'quintal'].includes(jobUnit);
+
+                  const seedKg = jobUnit === 'quintal'
+                    ? seedQty * 100
+                    : seedQty;
+
+                  const yieldValue =
+                    yieldEligible && seedKg > 0
+                      ? (oilQty / seedKg) * 100
+                      : null;
+
+                  const bookingLabel =
+                    typeof job.booking === 'object'
+                      ? job.booking?.bookingId || 'Linked'
+                      : job.booking || '—';
 
                   return (
                     <tr key={job._id}>
-                      <td className="processing-job-id">{job.jobId || job._id}</td>
+                      <td className="processing-job-id">
+                        {job.jobId || job._id}
+                      </td>
+
                       <td>{job.farmer || '—'}</td>
                       <td>{bookingLabel}</td>
                       <td>{getUnitName(job)}</td>
-                      <td>{seedQty.toLocaleString('en-IN')}</td>
+
                       <td>
-                        <input
-                          className="processing-oil-input"
-                          type="number"
-                          min="0"
-                          step="0.01"
-                          value={oilDrafts[job._id] ?? job.oilExtracted ?? 0}
-                          onChange={e => setOilDrafts(prev => ({
-                            ...prev,
-                            [job._id]: e.target.value
-                          }))}
-                          onBlur={e => {
-                            if (oilDrafts[job._id] !== undefined) {
-                              updateOilQuantity(job, e.target.value);
-                            }
-                          }}
-                          aria-label={`Oil extracted for ${job.jobId || job._id}`}
-                        />
+                        {seedQty.toLocaleString('en-IN')} {jobUnit}
                       </td>
-                      <td>{yieldValue.toFixed(2)}%</td>
+
                       <td>
-                        <span className={`processing-status status-${String(job.status || 'Pending').toLowerCase().replace(/\s+/g, '-')}`}>
+                        {canEdit && job.serviceType === 'Cold Press Oil Extraction' ? (
+                          <input
+                            className="processing-oil-input"
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={
+                              oilDrafts[job._id] ??
+                              job.oilExtracted ??
+                              0
+                            }
+                            onChange={e =>
+                              setOilDrafts(prev => ({
+                                ...prev,
+                                [job._id]: e.target.value
+                              }))
+                            }
+                            onBlur={e => {
+                              if (oilDrafts[job._id] !== undefined) {
+                                updateOilQuantity(job, e.target.value);
+                              }
+                            }}
+                            aria-label={`Oil extracted for ${job.jobId || job._id}`}
+                          />
+                        ) : (
+                          Number(job.oilExtracted || 0).toLocaleString('en-IN')
+                        )}
+                      </td>
+
+                      <td>
+                        {yieldValue === null
+                          ? '—'
+                          : `${yieldValue.toFixed(2)}%`}
+                      </td>
+
+                      <td>
+                        <span
+                          className={`processing-status status-${String(
+                            job.status || 'Pending'
+                          ).toLowerCase().replace(/\s+/g, '-')}`}
+                        >
                           {job.status || 'Pending'}
                         </span>
                       </td>
-                      <td>
-                        <select
-                          className="processing-status-select"
-                          value={job.status || 'Pending'}
-                          onChange={e => updateStatus(job._id, e.target.value)}
-                        >
-                          <option value="Pending">Pending</option>
-                          <option value="In Progress">In Progress</option>
-                          <option value="Completed">Completed</option>
-                          <option value="Cancelled">Cancelled</option>
-                        </select>
-                      </td>
-                      <td>
-                        <div className="processing-action-buttons">
-                          <button type="button" className="processing-edit-btn" onClick={() => handleEdit(job)}>
-                            Edit
-                          </button>
-                          <button type="button" className="processing-delete-btn" onClick={() => deleteJob(job._id)}>
-                            Delete
-                          </button>
-                        </div>
-                      </td>
+
+                      {canEdit && (
+                        <td>
+                          <select
+                            className="processing-status-select"
+                            value={job.status || 'Pending'}
+                            onChange={e =>
+                              updateStatus(job._id, e.target.value)
+                            }
+                          >
+                            {['Pending', 'In Progress', 'Completed', 'Cancelled'].map(status => (
+                              <option key={status} value={status}>
+                                {status}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      )}
+
+                      {canManage && (
+                        <td>
+                          <div className="processing-action-buttons">
+                            {canEdit && (
+                              <button
+                                type="button"
+                                className="processing-edit-btn"
+                                onClick={() => handleEdit(job)}
+                              >
+                                Edit
+                              </button>
+                            )}
+
+                            {canDelete && (
+                              <button
+                                type="button"
+                                className="processing-delete-btn"
+                                onClick={() => deleteJob(job._id)}
+                              >
+                                Delete
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      )}
                     </tr>
                   );
                 })
               ) : (
                 <tr>
-                  <td colSpan="10" className="processing-empty">
+                  <td
+                    colSpan={8 + (canEdit ? 1 : 0) + (canManage ? 1 : 0)}
+                    className="processing-empty"
+                  >
                     <span>Jobs</span>
                     <h3>No processing jobs found</h3>
-                    <p>Create a processing job to start tracking production.</p>
+                    {canAdd && (
+                      <p>
+                        Create a processing job to start tracking production.
+                      </p>
+                    )}
                   </td>
                 </tr>
               )}

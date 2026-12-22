@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import "./CustomerPortal.css";
 import { getMe } from "./customerApi";
@@ -7,8 +8,8 @@ import {
   clearCustomerSession,
   readCustomerPreference
 } from "./customerAuth";
-import CustomerComingSoon from "./CustomerComingSoon";
 
+import CustomerComingSoon from "./CustomerComingSoon";
 import CustomerLogin from "./CustomerLogin";
 import CustomerRegister from "./CustomerRegister";
 import CustomerDashboard from "./CustomerDashboard";
@@ -16,9 +17,8 @@ import NewBooking from "./NewBooking";
 import BookingHistory from "./BookingHistory";
 import BookingStatus from "./BookingStatus";
 import CustomerProfile from "./CustomerProfile";
+import CustomerSupport from "./CustomerSupport";
 
-const PHOTO_KEY = "customer_profile_photo";
-const NAME_KEY = "customer_display_name";
 const THEME_KEY = "cp_theme";
 
 const PAGES = [
@@ -58,8 +58,7 @@ export default function CustomerPortal() {
   const [user, setUser] = useState(null);
   const [authScreen, setAuthScreen] = useState("login");
   const [page, setPage] = useState("dashboard");
-  const [selectedBookingId, setSelectedBookingId] =
-    useState(null);
+  const [selectedBookingId, setSelectedBookingId] = useState(null);
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState("");
 
@@ -68,10 +67,7 @@ export default function CustomerPortal() {
   );
 
   useEffect(() => {
-    document.documentElement.classList.toggle(
-      "cp-dark",
-      dark
-    );
+    document.documentElement.classList.toggle("cp-dark", dark);
 
     return () => {
       document.documentElement.classList.remove("cp-dark");
@@ -172,13 +168,13 @@ export default function CustomerPortal() {
     );
   }
 
-  const photo =
-  readCustomerPreference(user, "photo");
+  const photo = readCustomerPreference(user, "photo");
 
-const displayName =
-  readCustomerPreference(user, "name") ||
-  user.name ||
-  "Customer";
+  const displayName =
+    readCustomerPreference(user, "name") ||
+    user.name ||
+    "Customer";
+
   return (
     <div className="cp-root">
       <div className="cp-layout">
@@ -204,11 +200,9 @@ const displayName =
               <button
                 type="button"
                 key={p.key}
-                className={
-                  `cp-nav-btn ${
-                    page === p.key ? "active" : ""
-                  }`
-                }
+                className={`cp-nav-btn ${
+                  page === p.key ? "active" : ""
+                }`}
                 aria-current={
                   page === p.key ? "page" : undefined
                 }
@@ -270,27 +264,29 @@ const displayName =
 
           <div className="cp-content">
             {[
-  "services",
-  "tracking",
-  "produce",
-  "payments",
-  "invoices",
-  "notifications",
-  "support",
-  "feedback",
-  "settings"
-].includes(page) && (
-  <CustomerComingSoon title={TITLES[page]} />
-)}
+              "services",
+              "tracking",
+              "produce",
+              "payments",
+              "invoices",
+              "notifications",
+              "feedback",
+              "settings"
+            ].includes(page) && (
+              <CustomerComingSoon
+                title={TITLES[page]}
+              />
+            )}
+
             {page === "profile" && (
               <CustomerProfile />
             )}
 
             {page === "dashboard" && (
               <CustomerDashboard
-               onNavigate={setPage}
-               onOpenBooking={openBooking}
-               customerName={displayName}
+                onNavigate={setPage}
+                onOpenBooking={openBooking}
+                customerName={displayName}
               />
             )}
 
@@ -304,6 +300,10 @@ const displayName =
               <BookingHistory
                 onOpenBooking={openBooking}
               />
+            )}
+
+            {page === "support" && (
+              <CustomerSupport />
             )}
 
             {page === "status" && (

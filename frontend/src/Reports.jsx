@@ -1,5 +1,5 @@
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
   ResponsiveContainer,
   BarChart,
@@ -34,10 +34,23 @@ const PROCESSING_COLORS = {
   Other: '#8B7BA8'
 }
 
-const getToken = () =>
-  localStorage.getItem('harvestiq_admin_token') ||
-  localStorage.getItem('harvestiq_staff_token') ||
-  ''
+const getToken = () => {
+  const isStaffPortal = window.location.pathname
+    .toLowerCase()
+    .startsWith('/staff')
+
+  return isStaffPortal
+    ? (
+        localStorage.getItem('harvestiq_staff_token') ||
+        localStorage.getItem('harvestiq_admin_token') ||
+        ''
+      )
+    : (
+        localStorage.getItem('harvestiq_admin_token') ||
+        localStorage.getItem('harvestiq_staff_token') ||
+        ''
+      )
+}
 
 const getRecords = (data, keys = []) => {
   if (Array.isArray(data)) return data
@@ -88,6 +101,8 @@ function Reports() {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [lastUpdated, setLastUpdated] = useState(null)
+  const [analyticsRange, setAnalyticsRange] = useState('6m')
+  const [analyticsVillage, setAnalyticsVillage] = useState('all')
 
   const {
     farmers,
@@ -218,6 +233,7 @@ function Reports() {
   ).length
 
   // COLD-PRESS OIL ANALYTICS
+  // Keep quantities grouped by their original units.
 
   const isOilBooking = booking => {
     const serviceName = String(
@@ -236,10 +252,25 @@ function Reports() {
 
   const oilBookingCount = oilBookings.length
 
-  const oilProcessingQuantity = oilBookings.reduce(
-    (sum, booking) => sum + Number(booking.quantity || 0),
-    0
-  )
+  const oilBookingQuantities = oilBookings.reduce((totals, booking) => {
+    const quantity = Number(booking.quantity || 0)
+    const unit = String(booking.quantityUnit || 'unspecified')
+      .trim()
+      .toLowerCase()
+
+    if (Number.isFinite(quantity)) {
+      totals[unit] = (totals[unit] || 0) + quantity
+    }
+
+    return totals
+  }, {})
+
+  const oilProcessingQuantityLabel =
+    Object.entries(oilBookingQuantities)
+      .map(([unit, quantity]) =>
+        `${quantity.toLocaleString('en-IN')} ${unit}`
+      )
+      .join(', ') || '0'
 
   // PROCESSING ANALYTICS
 
@@ -330,6 +361,306 @@ function Reports() {
     ).length
   }))
 
+  // INTELLIGENT OPERATIONS ANALYTICS
+
+  const parseReportDate = value => {
+    if (!value) return null
+
+    const raw = String(value).trim()
+
+    const parsed = /^\d{4}-\d{2}-\d{2}$/.test(raw)
+      ? new Date(`${raw}T12:00:00`)
+      : new Date(raw)
+
+    return Number.isNaN(parsed.getTime()) ? null : parsed
+  }
+
+  // ANALYTICS FILTERS
+
+  const rangeStart = (() => {
+    if (analyticsRange === 'all') return null
+
+    const date = new Date()
+
+    if (analyticsRange === '30d') {
+      date.setDate(date.getDate() - 30)
+    } else {
+      date.setDate(1)
+      date.setMonth(
+        date.getMonth() - (analyticsRange === '3m' ? 3 : 6)
+      )
+    }
+
+    date.setHours(0, 0, 0, 0)
+    return date
+  })()
+
+  const isWithinAnalyticsRange = value => {
+    // All time includes records with missing or invalid dates.
+    if (analyticsRange === 'all') return true
+
+    const date = parseReportDate(value)
+    return Boolean(date && date >= rangeStart)
+  }
+
+  const villageOptions = [
+    ...new Set(
+      bookings.map(booking =>
+        String(booking.village || booking.farmerVillage || '').trim()
+      ).filter(Boolean)
+    )
+  ].sort((a, b) => a.localeCompare(b))
+
+  const analyticsBookings = bookings.filter(booking => {
+    const date = booking.date || booking.createdAt
+    const village = String(
+      booking.village || booking.farmerVillage || 'Unknown village'
+    ).trim()
+
+    return (
+      isWithinAnalyticsRange(date) &&
+      (analyticsVillage === 'all' || village === analyticsVillage)
+    )
+  })
+
+  const analyticsProcessingJobs = processingJobs.filter(job =>
+    isWithinAnalyticsRange(
+      job.completionDate || job.processingDate || job.createdAt
+    )
+  )
+
+  // Include all payment statuses for pending-payment insights.
+  const analyticsPayments = payments.filter(payment =>
+    isWithinAnalyticsRange(payment.paymentDate || payment.createdAt)
+  )
+
+  const analyticsCompletedPayments = analyticsPayments.filter(
+    payment => isStatus(payment, 'Completed')
+  )
+
+  // VILLAGE DEMAND
+
+  const villageMap = new Map()
+
+  analyticsBookings.forEach(booking => {
+    const village = String(
+      booking.village || booking.farmerVillage || 'Unknown village'
+    ).trim() || 'Unknown village'
+
+    if (!villageMap.has(village)) {
+      villageMap.set(village, {
+        village,
+        bookings: 0,
+        quantities: {}
+      })
+    }
+
+    const entry = villageMap.get(village)
+    entry.bookings += 1
+
+    const quantity = Number(booking.quantity || 0)
+    const unit = String(booking.quantityUnit || 'unspecified').trim()
+
+    if (Number.isFinite(quantity)) {
+      entry.quantities[unit] = (entry.quantities[unit] || 0) + quantity
+    }
+  })
+
+  const villageDemandData = Array.from(villageMap.values())
+    .map(entry => ({
+      ...entry,
+      quantityBreakdown: Object.entries(entry.quantities)
+        .map(([unit, quantity]) => ({
+          unit,
+          quantity
+        }))
+    }))
+    .sort((a, b) => b.bookings - a.bookings)
+    .slice(0, 8)
+
+  const totalVillagesRepresented = villageMap.size
+
+  // MONTHLY TRENDS
+
+  const now = new Date()
+
+  const analyticsDateValues = [
+    ...analyticsBookings.map(item => item.date || item.createdAt),
+    ...analyticsProcessingJobs.map(item =>
+      item.completionDate || item.processingDate || item.createdAt
+    ),
+    ...analyticsCompletedPayments.map(item =>
+      item.paymentDate || item.createdAt
+    )
+  ]
+
+  const validAnalyticsDates = analyticsDateValues
+    .map(parseReportDate)
+    .filter(Boolean)
+
+  const earliestAnalyticsDate = validAnalyticsDates.length
+    ? new Date(Math.min(...validAnalyticsDates.map(date => date.getTime())))
+    : null
+
+  const trendStartDate =
+    analyticsRange === 'all' ? earliestAnalyticsDate : rangeStart
+
+  const monthCount = trendStartDate
+    ? Math.max(
+        1,
+        (now.getFullYear() - trendStartDate.getFullYear()) * 12 +
+        now.getMonth() - trendStartDate.getMonth() + 1
+      )
+    : 6
+
+  const monthlyTrendData = Array.from({ length: monthCount }, (_, index) => {
+    const monthDate = new Date(
+      now.getFullYear(),
+      now.getMonth() - (monthCount - 1 - index),
+      1
+    )
+
+    const year = monthDate.getFullYear()
+    const month = monthDate.getMonth()
+
+    return {
+      key: `${year}-${String(month + 1).padStart(2, '0')}`,
+      label: monthDate.toLocaleDateString('en-IN', {
+        month: 'short',
+        year: '2-digit'
+      }),
+      bookings: 0,
+      completedJobs: 0,
+      collections: 0
+    }
+  })
+
+  const monthlyLookup = new Map(
+    monthlyTrendData.map(item => [item.key, item])
+  )
+
+  analyticsBookings.forEach(booking => {
+    const date = parseReportDate(booking.date || booking.createdAt)
+    if (!date) return
+
+    const key = `${date.getFullYear()}-${String(
+      date.getMonth() + 1
+    ).padStart(2, '0')}`
+
+    const month = monthlyLookup.get(key)
+    if (month) month.bookings += 1
+  })
+
+  analyticsProcessingJobs.forEach(job => {
+    if (!isStatus(job, 'Completed')) return
+
+    const date = parseReportDate(
+      job.completionDate || job.processingDate || job.createdAt
+    )
+
+    if (!date) return
+
+    const key = `${date.getFullYear()}-${String(
+      date.getMonth() + 1
+    ).padStart(2, '0')}`
+
+    const month = monthlyLookup.get(key)
+    if (month) month.completedJobs += 1
+  })
+
+  // Monthly collections include completed payments only.
+  analyticsCompletedPayments.forEach(payment => {
+    const date = parseReportDate(payment.paymentDate || payment.createdAt)
+    if (!date) return
+
+    const key = `${date.getFullYear()}-${String(
+      date.getMonth() + 1
+    ).padStart(2, '0')}`
+
+    const month = monthlyLookup.get(key)
+    if (month) month.collections += amountOf(payment)
+  })
+
+  // OPERATIONAL INSIGHTS
+
+  const operationalInsights = []
+
+  const filteredCompletedBookings = analyticsBookings.filter(
+    booking => isStatus(booking, 'Completed')
+  ).length
+
+  const filteredCompletionRate = analyticsBookings.length
+    ? (filteredCompletedBookings / analyticsBookings.length) * 100
+    : 0
+
+  const filteredPendingProcessingJobs = analyticsProcessingJobs.filter(
+    job => isStatus(job, 'Pending')
+  ).length
+
+  const filteredPendingPayments = analyticsPayments
+    .filter(payment => isStatus(payment, 'Pending'))
+    .reduce((sum, payment) => sum + amountOf(payment), 0)
+
+  const analyticsPeriodLabel = {
+    '30d': 'last 30 days',
+    '3m': 'last 3 months',
+    '6m': 'last 6 months',
+    all: 'all available time'
+  }[analyticsRange] || 'selected period'
+
+  const bookingScopeLabel = analyticsVillage === 'all'
+    ? analyticsPeriodLabel
+    : `${analyticsPeriodLabel} in ${analyticsVillage}`
+
+  if (analyticsBookings.length === 0) {
+    operationalInsights.push({
+      level: 'info',
+      title: 'No bookings in selected scope',
+      message: `No booking records were found for ${bookingScopeLabel}. Try another date range or village.`
+    })
+  } else if (
+    analyticsBookings.length >= 5 &&
+    filteredCompletionRate < 50
+  ) {
+    operationalInsights.push({
+      level: 'warning',
+      title: 'Low booking completion',
+      message: `Only ${filteredCompletionRate.toFixed(1)}% of bookings in ${bookingScopeLabel} are completed. Review pending and in-progress work.`
+    })
+  } else {
+    operationalInsights.push({
+      level: 'success',
+      title: 'Booking completion',
+      message: `${filteredCompletionRate.toFixed(1)}% of bookings in ${bookingScopeLabel} are completed.`
+    })
+  }
+
+  if (filteredPendingProcessingJobs > 0) {
+    operationalInsights.push({
+      level: 'warning',
+      title: 'Pending processing jobs',
+      message: `${filteredPendingProcessingJobs} processing jobs are awaiting work within ${analyticsPeriodLabel}. This count is not village-filtered.`
+    })
+  }
+
+  if (filteredPendingPayments > 0) {
+    operationalInsights.push({
+      level: 'warning',
+      title: 'Pending payment collection',
+      message: `Rs. ${filteredPendingPayments.toLocaleString('en-IN')} is recorded as pending within ${analyticsPeriodLabel}. This amount is not village-filtered.`
+    })
+  }
+
+  if (villageDemandData.length > 0) {
+    const topVillage = villageDemandData[0]
+
+    operationalInsights.push({
+      level: 'info',
+      title: 'Highest booking demand',
+      message: `${topVillage.village} has the highest recorded demand in ${bookingScopeLabel}, with ${topVillage.bookings} bookings.`
+    })
+  }
+
   // BOOKING STATUS
 
   const bookingStatusData = [
@@ -351,10 +682,15 @@ function Reports() {
 
   const exportExcel = async () => {
     try {
-      const XLSX = await import('xlsx');
+      const XLSX = await import('xlsx')
       const workbook = XLSX.utils.book_new()
 
       const summary = [
+        { Metric: 'Analytics Date Range', Value: analyticsPeriodLabel },
+        { Metric: 'Analytics Village', Value: analyticsVillage === 'all' ? 'All villages' : analyticsVillage },
+        { Metric: 'Booking Analytics Scope', Value: bookingScopeLabel },
+        { Metric: 'Processing and Payment Analytics Scope', Value: `${analyticsPeriodLabel} (not village-filtered)` },
+        { Metric: 'Note', Value: 'Business Summary totals and raw data sheets contain overall records; selected filters apply to analytics insights and trend sections.' },
         { Metric: 'Total Farmers', Value: farmers.length },
         { Metric: 'Total Bookings', Value: bookings.length },
         { Metric: 'Pending Bookings', Value: pendingBookings },
@@ -364,7 +700,7 @@ function Reports() {
         { Metric: 'Cancelled Bookings', Value: cancelledBookings },
         { Metric: 'Other Booking Statuses', Value: otherBookings },
         { Metric: 'Cold-Press Oil Bookings', Value: oilBookingCount },
-        { Metric: 'Oil Booking Quantity', Value: oilProcessingQuantity },
+        { Metric: 'Oil Booking Quantity (by unit)', Value: oilProcessingQuantityLabel },
         { Metric: 'Total Processing Jobs', Value: totalProcessingJobs },
         { Metric: 'Pending Processing Jobs', Value: pendingProcessingJobs },
         { Metric: 'In Progress Processing Jobs', Value: activeProcessingJobs },
@@ -378,11 +714,26 @@ function Reports() {
         { Metric: 'Completed Payments', Value: completedPayments.length },
         { Metric: 'Collected Payments (INR)', Value: totalRevenue },
         { Metric: 'Pending Payments (INR)', Value: pendingPayments },
-        { Metric: 'Failed Payments (INR)', Value: failedPayments }
+        { Metric: 'Failed Payments (INR)', Value: failedPayments },
+        { Metric: 'Refunded Payments', Value: refundedPaymentRecords.length },
+        { Metric: 'Villages Represented', Value: totalVillagesRepresented },
+        { Metric: 'Villages in Top Demand Report', Value: villageDemandData.length },
+        { Metric: 'Monthly Trend Period (Months)', Value: monthlyTrendData.length },
+        { Metric: 'Operational Insights', Value: operationalInsights.length }
       ]
 
       const sheets = [
         { name: 'Business Summary', data: summary },
+        {
+          name: 'Analytics Filters',
+          data: [
+            { Filter: 'Date Range', SelectedValue: analyticsPeriodLabel },
+            { Filter: 'Village', SelectedValue: analyticsVillage === 'all' ? 'All villages' : analyticsVillage },
+            { Filter: 'Booking Analytics', SelectedValue: 'Selected date range and village' },
+            { Filter: 'Processing and Payment Analytics', SelectedValue: 'Selected date range only; not village-filtered' },
+            { Filter: 'Overall Business Totals and Raw Data', SelectedValue: 'All available records; not restricted by analytics filters' }
+          ]
+        },
         { name: 'Farmers', data: farmers },
         { name: 'Bookings', data: bookings },
         { name: 'Services', data: services },
@@ -391,7 +742,34 @@ function Reports() {
         { name: 'Processing Status', data: processingStatusData },
         { name: 'Mobile Units', data: units },
         { name: 'Payments', data: payments },
-        { name: 'Booking Status', data: bookingStatusData }
+        { name: 'Booking Status', data: bookingStatusData },
+        {
+          name: 'Village Demand',
+          data: villageDemandData.map(item => ({
+            Village: item.village,
+            Bookings: item.bookings,
+            QuantityBreakdown: item.quantityBreakdown
+              .map(entry => `${entry.quantity} ${entry.unit}`)
+              .join(', ')
+          }))
+        },
+        {
+          name: 'Monthly Trends',
+          data: monthlyTrendData.map(item => ({
+            Month: item.label,
+            Bookings: item.bookings,
+            CompletedJobs: item.completedJobs,
+            CompletedPaymentCollectionsINR: item.collections
+          }))
+        },
+        {
+          name: 'Operational Insights',
+          data: operationalInsights.map(item => ({
+            Level: item.level,
+            Title: item.title,
+            Insight: item.message
+          }))
+        }
       ]
 
       sheets.forEach(sheet => {
@@ -413,7 +791,7 @@ function Reports() {
 
   const exportPDF = async () => {
     try {
-      const { jsPDF } = await import('jspdf');
+      const { jsPDF } = await import('jspdf')
       const pdf = new jsPDF()
 
       pdf.setFillColor(23, 75, 53)
@@ -458,6 +836,15 @@ function Reports() {
       addLine('Generated: ' + new Date().toLocaleString('en-IN'))
 
       y += 5
+      addHeading('ANALYTICS FILTERS')
+
+      addLine(`Date Range: ${analyticsPeriodLabel}`)
+      addLine(`Village: ${analyticsVillage === 'all' ? 'All villages' : analyticsVillage}`)
+      addLine(`Booking Analytics: ${bookingScopeLabel}`)
+      addLine(`Processing and Payment Analytics: ${analyticsPeriodLabel} (not village-filtered)`)
+      addLine('Note: Business overview totals and raw record sections show overall records and are not restricted by the selected analytics filters.')
+
+      y += 5
       addHeading('BUSINESS OVERVIEW')
 
       [
@@ -474,14 +861,15 @@ function Reports() {
         `Payment Records: ${payments.length}`,
         `Collected Payments: Rs. ${totalRevenue.toLocaleString('en-IN')}`,
         `Pending Payments: Rs. ${pendingPayments.toLocaleString('en-IN')}`,
-        `Failed Payments: Rs. ${failedPayments.toLocaleString('en-IN')}`
+        `Failed Payments: Rs. ${failedPayments.toLocaleString('en-IN')}`,
+        `Refunded Payments: ${refundedPaymentRecords.length}`
       ].forEach(addLine)
 
       y += 5
       addHeading('COLD-PRESS OIL PROCESSING')
 
       addLine(`Cold-Press Oil Bookings: ${oilBookingCount}`)
-      addLine(`Oil Booking Quantity: ${oilProcessingQuantity} kg`)
+      addLine(`Oil Booking Quantity (by unit): ${oilProcessingQuantityLabel}`)
       addLine('Core service: Mobile cold-press oil extraction')
 
       y += 5
@@ -524,6 +912,45 @@ function Reports() {
       addLine(`Pending Payments: ${pendingPaymentRecords.length}`)
       addLine(`Failed Payments: ${failedPaymentRecords.length}`)
       addLine(`Refunded Payments: ${refundedPaymentRecords.length}`)
+
+      y += 5
+      addHeading('VILLAGE-WISE DEMAND')
+
+      addLine(`Villages Represented: ${totalVillagesRepresented}`)
+
+      if (!villageDemandData.length) {
+        addLine('No village booking data available.')
+      }
+
+      villageDemandData.forEach(item => {
+        const quantities = item.quantityBreakdown
+          .map(entry => `${entry.quantity} ${entry.unit}`)
+          .join(', ')
+
+        addLine(
+          `${item.village}: ${item.bookings} bookings${quantities ? ` | ${quantities}` : ''}`
+        )
+      })
+
+      y += 5
+      addHeading('MONTHLY OPERATIONAL TRENDS')
+
+      monthlyTrendData.forEach(item => {
+        addLine(
+          `${item.label}: ${item.bookings} bookings | ${item.completedJobs} completed jobs | Collections Rs. ${item.collections.toLocaleString('en-IN')}`
+        )
+      })
+
+      y += 5
+      addHeading('OPERATIONAL INSIGHTS')
+
+      if (!operationalInsights.length) {
+        addLine('No operational insights available.')
+      }
+
+      operationalInsights.forEach(item => {
+        addLine(`${item.level.toUpperCase()}: ${item.title} - ${item.message}`)
+      })
 
       y += 5
       addHeading('REPORT DISCLAIMER')
@@ -640,8 +1067,8 @@ function Reports() {
           </div>
 
           <div>
-            <strong>{oilProcessingQuantity.toLocaleString('en-IN')} kg</strong>
-            <small>Recorded quantity</small>
+            <strong>{oilProcessingQuantityLabel}</strong>
+            <small>Recorded quantities by unit</small>
           </div>
         </div>
       </div>
@@ -697,6 +1124,180 @@ function Reports() {
           </div>
         </div>
       </div>
+
+      <section className="operations-analytics">
+        <div className="operations-analytics-heading">
+          <span>INTELLIGENT OPERATIONS</span>
+          <h2>Operational Analytics</h2>
+          <p>
+            Village demand, monthly activity and rule-based operational insights
+            from recorded HarvestIQ data.
+          </p>
+        </div>
+
+        <section className="analytics-filter-panel">
+          <div>
+            <strong>Analytics filters</strong>
+            <span>Adjust the village demand and monthly trend reports.</span>
+          </div>
+
+          <label>
+            Date range
+            <select
+              value={analyticsRange}
+              onChange={event => setAnalyticsRange(event.target.value)}
+            >
+              <option value="30d">Last 30 days</option>
+              <option value="3m">Last 3 months</option>
+              <option value="6m">Last 6 months</option>
+              <option value="all">All time</option>
+            </select>
+          </label>
+
+          <label>
+            Village
+            <select
+              value={analyticsVillage}
+              onChange={event => setAnalyticsVillage(event.target.value)}
+            >
+              <option value="all">All villages</option>
+              {villageOptions.map(village => (
+                <option key={village} value={village}>{village}</option>
+              ))}
+            </select>
+          </label>
+
+          <button
+            type="button"
+            className="excel-export-btn"
+            onClick={() => {
+              setAnalyticsRange('6m')
+              setAnalyticsVillage('all')
+            }}
+          >
+            Reset filters
+          </button>
+        </section>
+
+        <div className="operations-insights-grid">
+          {operationalInsights.map((item, index) => (
+            <div
+              className={`operations-insight ${item.level}`}
+              key={`${item.title}-${index}`}
+            >
+              <span>
+                {item.level === 'warning'
+                  ? 'Attention'
+                  : item.level === 'success'
+                    ? 'Positive'
+                    : 'Information'}
+              </span>
+              <h3>{item.title}</h3>
+              <p>{item.message}</p>
+            </div>
+          ))}
+        </div>
+
+        <div className="operations-analytics-grid">
+          <div className="report-card chart-card">
+            <h2>Village-wise Demand</h2>
+            <p>Top villages by number of recorded bookings</p>
+
+            {villageDemandData.length > 0 ? (
+              <div className="report-chart">
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart
+                    data={villageDemandData}
+                    layout="vertical"
+                    margin={{ left: 15, right: 20 }}
+                  >
+                    <CartesianGrid strokeDasharray="3 3" horizontal={false} />
+                    <XAxis type="number" allowDecimals={false} />
+                    <YAxis
+                      type="category"
+                      dataKey="village"
+                      width={100}
+                      tick={{ fontSize: 11 }}
+                    />
+                    <Tooltip />
+                    <Bar
+                      dataKey="bookings"
+                      name="Bookings"
+                      fill="#2D8051"
+                      radius={[0, 7, 7, 0]}
+                    />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            ) : (
+              <div className="report-no-data">
+                No village booking data available.
+              </div>
+            )}
+
+            <div className="village-demand-list">
+              {villageDemandData.map(item => (
+                <div key={item.village}>
+                  <strong>{item.village}</strong>
+                  <span>{item.bookings} bookings</span>
+                  <small>
+                    {item.quantityBreakdown.length
+                      ? item.quantityBreakdown
+                          .map(entry =>
+                            `${entry.quantity.toLocaleString('en-IN')} ${entry.unit}`
+                          )
+                          .join(' · ')
+                      : 'No quantity recorded'}
+                  </small>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="report-card chart-card">
+            <h2>Monthly Operational Trends</h2>
+            <p>
+              {analyticsRange === 'all'
+                ? 'Monthly activity across all available records'
+                : `Monthly activity within the ${analyticsPeriodLabel}`}
+            </p>
+
+            <div className="report-chart">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={monthlyTrendData}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                  <XAxis dataKey="label" tick={{ fontSize: 10 }} />
+                  <YAxis allowDecimals={false} />
+                  <Tooltip />
+                  <Legend />
+                  <Bar
+                    dataKey="bookings"
+                    name="Bookings"
+                    fill="#3985C5"
+                    radius={[5, 5, 0, 0]}
+                  />
+                  <Bar
+                    dataKey="completedJobs"
+                    name="Completed Jobs"
+                    fill="#2D8051"
+                    radius={[5, 5, 0, 0]}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+
+            <div className="monthly-collections">
+              <h3>Completed Payment Collections</h3>
+              {monthlyTrendData.map(item => (
+                <div key={item.key}>
+                  <span>{item.label}</span>
+                  <strong>{formatCurrency(item.collections)}</strong>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
 
       <div className="reports-chart-grid">
         <div className="report-card chart-card">
@@ -862,6 +1463,11 @@ function Reports() {
           <div>
             <span>Failed Payments</span>
             <h2>{failedPaymentRecords.length}</h2>
+          </div>
+
+          <div>
+            <span>Refunded Payments</span>
+            <h2>{refundedPaymentRecords.length}</h2>
           </div>
         </div>
       </div>
