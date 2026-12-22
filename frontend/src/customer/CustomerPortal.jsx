@@ -17,6 +17,7 @@ import NewBooking from "./NewBooking";
 import BookingHistory from "./BookingHistory";
 import BookingStatus from "./BookingStatus";
 import CustomerProfile from "./CustomerProfile";
+import CustomerServices from "./CustomerServices";
 import CustomerSupport from "./CustomerSupport";
 
 const THEME_KEY = "cp_theme";
@@ -264,7 +265,6 @@ export default function CustomerPortal() {
 
           <div className="cp-content">
             {[
-              "services",
               "tracking",
               "produce",
               "payments",
@@ -277,6 +277,10 @@ export default function CustomerPortal() {
                 title={TITLES[page]}
               />
             )}
+            
+            {page === "services" && (
+  <CustomerServices onNavigate={setPage} />
+)}
 
             {page === "profile" && (
               <CustomerProfile />
