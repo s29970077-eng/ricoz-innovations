@@ -1,0 +1,236 @@
+.bh-page {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.bh-heading,
+.bh-booking-header,
+.bh-results-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.bh-eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--cp-muted);
+}
+
+.bh-heading h2 {
+  margin: 6px 0;
+  color: var(--cp-forest);
+  font-size: clamp(24px, 3vw, 34px);
+}
+
+.bh-heading p,
+.bh-empty p {
+  margin: 4px 0;
+  color: var(--cp-muted);
+  line-height: 1.6;
+}
+
+/* Booking overview */
+
+.bh-stats {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.bh-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 18px;
+  border: 1px solid var(--cp-border, #dce5df);
+  border-radius: 14px;
+  background: #edf5e9;
+  color: #244c32;
+}
+
+.bh-stat:nth-child(2) {
+  background: #fff3df;
+  color: #76501e;
+}
+
+.bh-stat:nth-child(3) {
+  background: #e8f0fa;
+  color: #294d78;
+}
+
+.bh-stat:nth-child(4) {
+  background: #e4f3ec;
+  color: #215c40;
+}
+
+.bh-stat span {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bh-stat strong {
+  font-size: 28px;
+}
+
+/* Search and filters */
+
+.bh-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.bh-controls label {
+  font-weight: 600;
+}
+
+.bh-controls input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 1px solid var(--cp-border, #cbd5ce);
+  border-radius: 9px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+}
+
+.bh-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.bh-filter {
+  padding: 8px 14px;
+  border: 1px solid var(--cp-border, #cbd5ce);
+  border-radius: 20px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.bh-filter-active {
+  background: #286a45;
+  color: #fff;
+  border-color: #286a45;
+  font-weight: 600;
+}
+
+/* Booking cards */
+
+.bh-results-heading h3,
+.bh-booking-header h3 {
+  margin: 4px 0;
+  color: var(--cp-forest);
+}
+
+.bh-results-heading span,
+.bh-id {
+  color: var(--cp-muted);
+  font-size: 13px;
+}
+
+.bh-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.bh-booking {
+  min-width: 0;
+}
+
+.bh-booking-header {
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--cp-border, #dce5df);
+}
+
+.bh-details {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin: 18px 0;
+}
+
+.bh-details dt {
+  color: var(--cp-muted);
+  font-size: 12px;
+  margin-bottom: 4px;
+}
+
+.bh-details dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.bh-booking-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.bh-empty {
+  text-align: center;
+  padding: 32px 20px;
+}
+
+.bh-empty .cp-btn {
+  margin-top: 14px;
+}
+
+.bh-error {
+  padding: 16px;
+  border-radius: 10px;
+  background: #fce8e6;
+  color: #8c2924;
+}
+
+/* Dark mode */
+
+.cp-dark .bh-stat {
+  background: #263e30;
+  color: #e0f1e4;
+  border-color: #496452;
+}
+
+.cp-dark .bh-stat:nth-child(2) {
+  background: #493b26;
+  color: #ffebc9;
+}
+
+.cp-dark .bh-stat:nth-child(3) {
+  background: #293b52;
+  color: #e0ecff;
+}
+
+/* Responsive layout */
+
+@media (max-width: 1100px) {
+  .bh-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 700px) {
+  .bh-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 420px) {
+  .bh-details {
+    grid-template-columns: 1fr;
+  }
+
+  .bh-booking-actions .cp-btn {
+    width: 100%;
+  }
+}
