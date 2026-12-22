@@ -215,3 +215,77 @@
     width: 100%;
   }
 }
+
+/* Farm location form */
+.booking-form textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--cp-border, #cbd5ce);
+  border-radius: 8px;
+  font: inherit;
+  color: inherit;
+  background: transparent;
+  resize: vertical;
+}
+
+.booking-map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 16px 0;
+}
+
+.booking-map-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
+/* Distinct light background for the summary */
+.cp-card.booking-summary {
+  background: #fff3df;
+  border: 1px solid #ead6b6;
+  color: #493a28;
+}
+
+.booking-summary h3 {
+  color: #634621;
+}
+
+.booking-summary .booking-hint,
+.booking-summary-list dt {
+  color: #796448;
+}
+
+.booking-summary-list > div {
+  border-bottom: 1px solid #e6d3b5;
+}
+
+.booking-summary .booking-note {
+  background: #f3e3c8;
+  color: #594225;
+}
+
+/* Dark mode */
+.cp-dark .cp-card.booking-summary {
+  background: #3c3225;
+  border-color: #66543c;
+  color: #f5e8d4;
+}
+
+.cp-dark .booking-summary h3,
+.cp-dark .booking-summary .booking-hint,
+.cp-dark .booking-summary-list dt {
+  color: #f5e8d4;
+}
+
+.cp-dark .booking-summary .booking-note {
+  background: #51412d;
+  color: #f5e8d4;
+}
+
+.cp-dark .booking-summary-list > div {
+  border-color: #66543c;
+}
