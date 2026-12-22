@@ -23,7 +23,9 @@ router.get(
   permissionForRequest("bookings"),
   async (req, res) => {
     try {
-      const bookings = await Booking.find().sort({ createdAt: -1 });
+      const bookings = await Booking.find()
+  .populate("vendorId", "name email vendorApprovalStatus isActive")
+  .sort({ createdAt: -1 });
 
       return res.json({
         success: true,

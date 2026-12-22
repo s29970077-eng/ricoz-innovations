@@ -1,14 +1,27 @@
-
+﻿
 require("dotenv").config();
+
+// Local development DNS fix
+if (process.env.NODE_ENV !== "production") {
+  require("dns").setServers(["8.8.8.8", "8.8.4.4"]);
+}
 
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const helmet = require("helmet");
+const { rateLimit } = require("express-rate-limit");
 
 const app = express();
 
 // =====================================
-// MIDDLEWARE
+// SECURITY HEADERS
+// =====================================
+
+app.use(helmet());
+
+// =====================================
+// CORS
 // =====================================
 
 app.use(
@@ -23,8 +36,51 @@ app.use(
   })
 );
 
-app.use(express.json());
+// =====================================
+// REQUEST BODY LIMIT
+// =====================================
 
+app.use(express.json({ limit: "1mb" }));
+
+// =====================================
+// RATE LIMITING
+// =====================================
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many authentication requests. Please try again later."
+  }
+});
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many login attempts. Please try again after 15 minutes."
+  }
+});
+const emailOtpRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many email OTP requests. Please try again after 15 minutes."
+  }
+});
+
+app.use("/api/auth", authLimiter);
+app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth/email/change/request", emailOtpRequestLimiter);
 // =====================================
 // API ROUTES
 // =====================================
@@ -39,6 +95,7 @@ const customerRoutes = require("./routes/customerRoutes");
 const unitRoutes = require("./routes/unitRoutes");
 const processingRoutes = require("./routes/processingRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
+const supportRoutes = require("./routes/supportRoutes");
 
 // =====================================
 // REGISTER API ROUTES
@@ -54,6 +111,7 @@ app.use("/api/customer", customerRoutes);
 app.use("/api/units", unitRoutes);
 app.use("/api/processing", processingRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/support", supportRoutes);
 
 // =====================================
 // HOME ROUTE

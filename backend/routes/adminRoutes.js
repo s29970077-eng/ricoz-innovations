@@ -1,4 +1,4 @@
-
+﻿
 const express = require("express");
 const mongoose = require("mongoose");
 const User = require("../models/User");
@@ -24,15 +24,52 @@ const allowedModules = [
   "reports",
   "notifications",
   "map",
-  "investor"
+  "investor",
+  "support"
 ];
 
 const allowedStaffRoles = ["Manager", "Operator", "Viewer"];
 
-const roleDefaults = {
-  Manager: { view: true, add: true, edit: true, delete: true },
-  Operator: { view: true, add: true, edit: true, delete: false },
-  Viewer: { view: true, add: false, edit: false, delete: false }
+const fullAccess = { view: true, add: true, edit: true, delete: true };
+const viewOnly = { view: true, add: false, edit: false, delete: false };
+const noAccess = { view: false, add: false, edit: false, delete: false };
+
+const moduleRoleDefaults = {
+  Manager: {
+    units: viewOnly,
+    payments: fullAccess,
+    reports: fullAccess,
+    notifications: viewOnly,
+    map: viewOnly,
+    investor: viewOnly
+  },
+  Operator: {
+    farmers: fullAccess,
+    bookings: fullAccess,
+    units: viewOnly,
+    processing: fullAccess,
+    notifications: viewOnly
+  },
+  Viewer: {
+    farmers: viewOnly,
+    bookings: viewOnly,
+    services: viewOnly,
+    units: viewOnly,
+    processing: viewOnly,
+    payments: viewOnly,
+    reports: viewOnly,
+    notifications: viewOnly,
+    map: viewOnly,
+    investor: viewOnly
+  }
+};
+
+const getModulePermissionLimit = (module, staffRole) => {
+  if (module === "support") {
+    return { view: true, add: true, edit: true, delete: false };
+  }
+
+  return moduleRoleDefaults[staffRole]?.[module] || noAccess;
 };
 
 const actions = ["view", "add", "edit", "delete"];
@@ -64,17 +101,21 @@ const normalizeModules = modules => {
 // Admin can reduce permissions but cannot exceed role limits.
 const buildPermissions = (modules, staffRole, supplied = {}) => {
   const permissions = {};
-  const roleLimit = roleDefaults[staffRole] || roleDefaults.Viewer;
 
   modules.forEach(module => {
     permissions[module] = {};
 
+    const roleLimit = getModulePermissionLimit(module, staffRole);
+
     actions.forEach(action => {
       const requested = supplied?.[module]?.[action];
+      const defaultEnabled = module === "support"
+        ? false
+        : roleLimit[action] === true;
 
       permissions[module][action] =
-        roleLimit[action] &&
-        (typeof requested === "boolean" ? requested : true);
+        roleLimit[action] === true &&
+        (typeof requested === "boolean" ? requested : defaultEnabled);
     });
   });
 

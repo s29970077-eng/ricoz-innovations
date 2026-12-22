@@ -3,6 +3,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 
 const ProcessingJob = require("../models/ProcessingJob");
+const Booking = require("../models/Booking");
 const Unit = require("../models/Unit");
 const User = require("../models/User");
 
@@ -14,14 +15,109 @@ const {
 
 const router = express.Router();
 
-// Authentication and module access
+const allowedStatuses = [
+  "Pending",
+  "In Progress",
+  "Completed",
+  "Cancelled"
+];
+
+const allowedUnits = ["kg", "quintal", "batch"];
+
+const allowedServices = [
+  "Cleaning",
+  "Grading",
+  "Dehydration",
+  "Cold Press Oil Extraction"
+];
+
 router.use(protect);
 router.use(moduleAccess("processing"));
 
-// =====================================
-// GET ALL PROCESSING JOBS
-// =====================================
+async function validateBooking(bookingId) {
+  if (!bookingId) return null;
 
+  if (!mongoose.isValidObjectId(bookingId)) {
+    const error = new Error("Invalid booking ID");
+    error.status = 400;
+    throw error;
+  }
+
+  const booking = await Booking.findById(bookingId);
+
+  if (!booking) {
+    const error = new Error("Linked booking not found");
+    error.status = 404;
+    throw error;
+  }
+
+  return booking;
+}
+
+async function validateVendor(vendorId) {
+  if (!vendorId) return;
+
+  if (!mongoose.isValidObjectId(vendorId)) {
+    const error = new Error("Invalid vendor ID");
+    error.status = 400;
+    throw error;
+  }
+
+  const vendor = await User.findOne({
+    _id: vendorId,
+    role: "vendor",
+    vendorApprovalStatus: "approved",
+    isActive: true
+  });
+
+  if (!vendor) {
+    const error = new Error("Vendor is not approved or active");
+    error.status = 400;
+    throw error;
+  }
+}
+
+async function validateUnit(unitId) {
+  if (!unitId) return;
+
+  if (!mongoose.isValidObjectId(unitId)) {
+    const error = new Error("Invalid mobile unit ID");
+    error.status = 400;
+    throw error;
+  }
+
+  const unit = await Unit.findById(unitId);
+
+  if (!unit) {
+    const error = new Error("Mobile processing unit not found");
+    error.status = 404;
+    throw error;
+  }
+}
+
+function validateQuantity(value, fieldName) {
+  if (
+    value === undefined ||
+    value === null ||
+    value === "" ||
+    !Number.isFinite(Number(value)) ||
+    Number(value) < 0
+  ) {
+    const error = new Error(`${fieldName} must be a valid non-negative number`);
+    error.status = 400;
+    throw error;
+  }
+}
+
+function validateQuantityUnit(value) {
+  if (!allowedUnits.includes(value)) {
+    const error = new Error("Quantity unit must be kg, quintal or batch");
+    error.status = 400;
+    throw error;
+  }
+}
+
+// GET ALL PROCESSING JOBS
 router.get(
   "/",
   permissionForRequest("processing"),
@@ -48,10 +144,7 @@ router.get(
   }
 );
 
-// =====================================
 // CREATE PROCESSING JOB
-// =====================================
-
 router.post(
   "/",
   permissionForRequest("processing"),
@@ -73,86 +166,78 @@ router.post(
         notes
       } = req.body;
 
-      if (!farmer || !serviceType || seedQuantity === undefined) {
+      const linkedBooking = await validateBooking(booking);
+
+      const finalFarmer =
+        farmer || linkedBooking?.farmer;
+
+      const finalService =
+        serviceType || linkedBooking?.service;
+
+      const finalCrop =
+        crop !== undefined ? crop : linkedBooking?.crop || "";
+
+      const finalQuantityUnit =
+        quantityUnit || linkedBooking?.quantityUnit || "kg";
+
+      const finalSeedQuantity =
+        seedQuantity !== undefined
+          ? seedQuantity
+          : linkedBooking?.quantity;
+
+      if (!finalFarmer || !finalService || finalSeedQuantity === undefined) {
         return res.status(400).json({
           success: false,
           message: "Farmer, service type and seed quantity are required"
         });
       }
 
-      if (!Number.isFinite(Number(seedQuantity)) || Number(seedQuantity) < 0) {
+      if (!allowedServices.includes(finalService)) {
         return res.status(400).json({
           success: false,
-          message: "Seed quantity must be a valid non-negative number"
+          message: "Invalid processing service"
         });
       }
 
-      if (
-        oilExtracted !== undefined &&
-        (!Number.isFinite(Number(oilExtracted)) || Number(oilExtracted) < 0)
-      ) {
+      validateQuantity(finalSeedQuantity, "Seed quantity");
+      validateQuantity(oilExtracted === undefined ? 0 : oilExtracted, "Oil quantity");
+      validateQuantityUnit(finalQuantityUnit);
+
+      if (farmerId && !mongoose.isValidObjectId(farmerId)) {
         return res.status(400).json({
           success: false,
-          message: "Extracted oil quantity must be a valid non-negative number"
+          message: "Invalid farmer reference ID"
         });
       }
 
-      if (vendor && !mongoose.isValidObjectId(vendor)) {
+      await validateVendor(vendor);
+      await validateUnit(unit);
+
+      const finalStatus = status || "Pending";
+
+      if (!allowedStatuses.includes(finalStatus)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid vendor ID"
+          message: "Invalid processing status"
         });
-      }
-
-      if (unit && !mongoose.isValidObjectId(unit)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid unit ID"
-        });
-      }
-
-      if (vendor) {
-        const vendorUser = await User.findOne({
-          _id: vendor,
-          role: "vendor",
-          vendorApprovalStatus: "approved",
-          isActive: true
-        });
-
-        if (!vendorUser) {
-          return res.status(400).json({
-            success: false,
-            message: "Vendor is not approved or active"
-          });
-        }
-      }
-
-      if (unit) {
-        const mobileUnit = await Unit.findById(unit);
-
-        if (!mobileUnit) {
-          return res.status(404).json({
-            success: false,
-            message: "Mobile processing unit not found"
-          });
-        }
       }
 
       const job = await ProcessingJob.create({
         jobId: `HI-PROC-${Date.now()}`,
-        booking: booking || null,
-        farmer,
+        booking: linkedBooking?._id || null,
+        farmer: finalFarmer,
         farmerId: farmerId || null,
         vendor: vendor || null,
         unit: unit || null,
-        serviceType,
-        crop: crop || "",
-        seedQuantity: Number(seedQuantity),
-        quantityUnit: quantityUnit || "kg",
+        serviceType: finalService,
+        crop: finalCrop,
+        seedQuantity: Number(finalSeedQuantity),
+        quantityUnit: finalQuantityUnit,
         oilExtracted: Number(oilExtracted || 0),
         processingDate: processingDate || new Date(),
-        status: status || "Pending",
-        completionDate: status === "Completed" ? new Date() : null,
+        status: finalStatus,
+        completionDate:
+          finalStatus === "Completed" ? new Date() : null,
         notes: notes || ""
       });
 
@@ -162,7 +247,7 @@ router.post(
         job
       });
     } catch (error) {
-      res.status(400).json({
+      res.status(error.status || 400).json({
         success: false,
         message: "Failed to create processing job",
         error: error.message
@@ -171,10 +256,7 @@ router.post(
   }
 );
 
-// =====================================
 // GET SINGLE PROCESSING JOB
-// =====================================
-
 router.get(
   "/:id",
   permissionForRequest("processing"),
@@ -213,10 +295,7 @@ router.get(
   }
 );
 
-// =====================================
 // UPDATE PROCESSING JOB
-// =====================================
-
 router.put(
   "/:id",
   permissionForRequest("processing"),
@@ -229,7 +308,17 @@ router.put(
         });
       }
 
+      const existingJob = await ProcessingJob.findById(req.params.id);
+
+      if (!existingJob) {
+        return res.status(404).json({
+          success: false,
+          message: "Processing job not found"
+        });
+      }
+
       const allowedFields = [
+        "booking",
         "farmer",
         "farmerId",
         "vendor",
@@ -252,80 +341,77 @@ router.put(
         }
       });
 
-      if (
-        updates.seedQuantity !== undefined &&
-        (!Number.isFinite(Number(updates.seedQuantity)) ||
-          Number(updates.seedQuantity) < 0)
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid seed quantity"
-        });
+      if (updates.booking) {
+        const linkedBooking = await validateBooking(updates.booking);
+
+        if (!req.body.farmer) updates.farmer = linkedBooking.farmer;
+        if (!req.body.serviceType) updates.serviceType = linkedBooking.service;
+        if (!req.body.crop) updates.crop = linkedBooking.crop || "";
+        if (!req.body.quantityUnit) {
+          updates.quantityUnit = linkedBooking.quantityUnit || "kg";
+        }
+        if (req.body.seedQuantity === undefined) {
+          updates.seedQuantity = linkedBooking.quantity;
+        }
+      } else if (updates.booking === null || updates.booking === "") {
+        updates.booking = null;
       }
 
       if (
-        updates.oilExtracted !== undefined &&
-        (!Number.isFinite(Number(updates.oilExtracted)) ||
-          Number(updates.oilExtracted) < 0)
+        updates.farmerId &&
+        !mongoose.isValidObjectId(updates.farmerId)
       ) {
         return res.status(400).json({
           success: false,
-          message: "Invalid extracted oil quantity"
+          message: "Invalid farmer reference ID"
         });
-      }
-
-      if (updates.vendor) {
-        if (!mongoose.isValidObjectId(updates.vendor)) {
-          return res.status(400).json({
-            success: false,
-            message: "Invalid vendor ID"
-          });
-        }
-
-        const vendorUser = await User.findOne({
-          _id: updates.vendor,
-          role: "vendor",
-          vendorApprovalStatus: "approved",
-          isActive: true
-        });
-
-        if (!vendorUser) {
-          return res.status(400).json({
-            success: false,
-            message: "Vendor is not approved or active"
-          });
-        }
-      }
-
-      if (updates.unit) {
-        if (!mongoose.isValidObjectId(updates.unit)) {
-          return res.status(400).json({
-            success: false,
-            message: "Invalid unit ID"
-          });
-        }
-
-        const mobileUnit = await Unit.findById(updates.unit);
-
-        if (!mobileUnit) {
-          return res.status(404).json({
-            success: false,
-            message: "Mobile processing unit not found"
-          });
-        }
       }
 
       if (updates.seedQuantity !== undefined) {
+        validateQuantity(updates.seedQuantity, "Seed quantity");
         updates.seedQuantity = Number(updates.seedQuantity);
       }
 
       if (updates.oilExtracted !== undefined) {
+        validateQuantity(updates.oilExtracted, "Oil quantity");
         updates.oilExtracted = Number(updates.oilExtracted);
+      }
+
+      if (updates.quantityUnit !== undefined) {
+        validateQuantityUnit(updates.quantityUnit);
+      }
+
+      if (
+        updates.serviceType !== undefined &&
+        !allowedServices.includes(updates.serviceType)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid processing service"
+        });
+      }
+
+      if (updates.status && !allowedStatuses.includes(updates.status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid processing status"
+        });
+      }
+
+      if (updates.vendor) {
+        await validateVendor(updates.vendor);
+      }
+
+      if (updates.unit) {
+        await validateUnit(updates.unit);
       }
 
       if (updates.status === "Completed") {
         updates.completionDate = new Date();
-      } else if (updates.status && updates.status !== "Completed") {
+      } else if (
+        updates.status &&
+        updates.status !== "Completed"
+      ) {
         updates.completionDate = null;
       }
 
@@ -338,20 +424,13 @@ router.put(
         }
       );
 
-      if (!job) {
-        return res.status(404).json({
-          success: false,
-          message: "Processing job not found"
-        });
-      }
-
       res.status(200).json({
         success: true,
         message: "Processing job updated successfully",
         job
       });
     } catch (error) {
-      res.status(400).json({
+      res.status(error.status || 400).json({
         success: false,
         message: "Failed to update processing job",
         error: error.message
@@ -360,23 +439,13 @@ router.put(
   }
 );
 
-// =====================================
 // UPDATE PROCESSING STATUS
-// =====================================
-
 router.patch(
   "/:id/status",
   permissionForRequest("processing"),
   async (req, res) => {
     try {
       const { status } = req.body;
-
-      const allowedStatuses = [
-        "Pending",
-        "In Progress",
-        "Completed",
-        "Cancelled"
-      ];
 
       if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({
@@ -392,15 +461,19 @@ router.patch(
         });
       }
 
-      const updates = {
-        status,
-        completionDate: status === "Completed" ? new Date() : null
-      };
-
       const job = await ProcessingJob.findByIdAndUpdate(
         req.params.id,
-        { $set: updates },
-        { new: true, runValidators: true }
+        {
+          $set: {
+            status,
+            completionDate:
+              status === "Completed" ? new Date() : null
+          }
+        },
+        {
+          new: true,
+          runValidators: true
+        }
       );
 
       if (!job) {
@@ -425,10 +498,7 @@ router.patch(
   }
 );
 
-// =====================================
 // DELETE PROCESSING JOB
-// =====================================
-
 router.delete(
   "/:id",
   permissionForRequest("processing"),

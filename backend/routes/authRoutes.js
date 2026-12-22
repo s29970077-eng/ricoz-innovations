@@ -1,8 +1,10 @@
 
 const express = require("express");
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const User = require("../models/User");
 const { protect } = require("../middleware/authMiddleware");
+const { sendEmailChangeOtp } = require("../utils/emailService");
 
 const router = express.Router();
 
@@ -84,9 +86,7 @@ router.post("/register/customer", async (req, res) => {
 
     const normalizedEmail = email.toLowerCase().trim();
 
-    const existingUser = await User.findOne({
-      email: normalizedEmail
-    });
+    const existingUser = await User.findOne({ email: normalizedEmail });
 
     if (existingUser) {
       return res.status(409).json({
@@ -103,16 +103,14 @@ router.post("/register/customer", async (req, res) => {
       isActive: true
     });
 
-    const token = generateToken(user);
-
     return res.status(201).json({
       success: true,
       message: "Customer account created successfully",
-      token,
+      token: generateToken(user),
       user: formatUser(user)
     });
   } catch (error) {
-    console.error("Customer registration error:", error);
+    console.error("Customer registration error:", error.message);
 
     if (error.code === 11000) {
       return res.status(409).json({
@@ -159,9 +157,7 @@ router.post("/register/vendor", async (req, res) => {
 
     const normalizedEmail = email.toLowerCase().trim();
 
-    const existingUser = await User.findOne({
-      email: normalizedEmail
-    });
+    const existingUser = await User.findOne({ email: normalizedEmail });
 
     if (existingUser) {
       return res.status(409).json({
@@ -185,7 +181,7 @@ router.post("/register/vendor", async (req, res) => {
       user: formatUser(user)
     });
   } catch (error) {
-    console.error("Vendor registration error:", error);
+    console.error("Vendor registration error:", error.message);
 
     if (error.code === 11000) {
       return res.status(409).json({
@@ -225,23 +221,13 @@ router.post("/login", async (req, res) => {
       email: email.toLowerCase().trim()
     }).select("+password");
 
-    if (!user) {
+    if (!user || !(await user.comparePassword(password))) {
       return res.status(401).json({
         success: false,
         message: "Invalid email or password"
       });
     }
 
-    const isMatch = await user.comparePassword(password);
-
-    if (!isMatch) {
-      return res.status(401).json({
-        success: false,
-        message: "Invalid email or password"
-      });
-    }
-
-    // Vendor approval check
     if (
       user.role === "vendor" &&
       user.vendorApprovalStatus !== "approved"
@@ -252,7 +238,6 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    // Account activation check
     if (!user.isActive) {
       return res.status(403).json({
         success: false,
@@ -260,16 +245,15 @@ router.post("/login", async (req, res) => {
       });
     }
 
-    const token = generateToken(user);
-
     return res.status(200).json({
       success: true,
       message: "Login successful",
-      token,
+      token: generateToken(user),
       user: formatUser(user)
     });
   } catch (error) {
-    console.error("LOGIN ERROR DETAILS:", error.stack || error);
+    console.error("LOGIN ERROR:", error.message);
+
     return res.status(500).json({
       success: false,
       message: "Server error during login"
@@ -288,11 +272,196 @@ router.get("/me", protect, async (req, res) => {
       user: formatUser(req.user)
     });
   } catch (error) {
-    console.error("Session verification error:", error);
+    console.error("Session verification error:", error.message);
 
     return res.status(500).json({
       success: false,
       message: "Unable to verify user session"
+    });
+  }
+});
+
+// =====================================
+// REQUEST EMAIL CHANGE OTP
+// =====================================
+
+router.post("/email/change/request", protect, async (req, res) => {
+  try {
+    const email = String(req.body.email || "").trim().toLowerCase();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid email address."
+      });
+    }
+
+    if (email === req.user.email.toLowerCase()) {
+      return res.status(400).json({
+        success: false,
+        message: "This is already your registered email."
+      });
+    }
+
+    const existing = await User.findOne({ email });
+
+    if (existing) {
+      return res.status(409).json({
+        success: false,
+        message: "This email is already registered."
+      });
+    }
+
+    const user = await User.findById(req.user._id).select(
+      "+pendingEmail +emailChangeOtpHash +emailChangeOtpExpires +emailChangeOtpAttempts"
+    );
+
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: "Account not found."
+      });
+    }
+
+    if (
+      user.emailChangeOtpExpires &&
+      user.emailChangeOtpExpires > new Date()
+    ) {
+      return res.status(429).json({
+        success: false,
+        message: "An OTP is already active. Please wait until it expires."
+      });
+    }
+
+    const otp = crypto.randomInt(100000, 1000000).toString();
+
+    const otpHash = crypto
+      .createHash("sha256")
+      .update(otp)
+      .digest("hex");
+
+    // Send before saving so a failed email does not create an unusable OTP.
+    await sendEmailChangeOtp(email, otp);
+
+    user.pendingEmail = email;
+    user.emailChangeOtpHash = otpHash;
+    user.emailChangeOtpExpires = new Date(Date.now() + 10 * 60 * 1000);
+    user.emailChangeOtpAttempts = 0;
+
+    await user.save();
+
+    return res.json({
+      success: true,
+      message: "Verification code sent to your new email address."
+    });
+  } catch (error) {
+    console.error("Email change request failed:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to send verification email."
+    });
+  }
+});
+
+// =====================================
+// VERIFY EMAIL CHANGE OTP
+// =====================================
+
+router.post("/email/change/verify", protect, async (req, res) => {
+  try {
+    const otp = String(req.body.otp || "").trim();
+
+    if (!/^\d{6}$/.test(otp)) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid six-digit OTP."
+      });
+    }
+
+    const user = await User.findById(req.user._id).select(
+      "+pendingEmail +emailChangeOtpHash +emailChangeOtpExpires +emailChangeOtpAttempts"
+    );
+
+    if (
+      !user ||
+      !user.pendingEmail ||
+      !user.emailChangeOtpHash ||
+      !user.emailChangeOtpExpires ||
+      user.emailChangeOtpExpires <= new Date()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "OTP is missing or expired. Request a new one."
+      });
+    }
+
+    if (user.emailChangeOtpAttempts >= 5) {
+      return res.status(429).json({
+        success: false,
+        message: "Too many attempts. Request a new OTP."
+      });
+    }
+
+    user.emailChangeOtpAttempts += 1;
+
+    const submittedHash = crypto
+      .createHash("sha256")
+      .update(otp)
+      .digest("hex");
+
+    const valid = crypto.timingSafeEqual(
+      Buffer.from(submittedHash, "hex"),
+      Buffer.from(user.emailChangeOtpHash, "hex")
+    );
+
+    if (!valid) {
+      await user.save();
+
+      return res.status(400).json({
+        success: false,
+        message: "Incorrect verification code."
+      });
+    }
+
+    const duplicate = await User.findOne({
+      email: user.pendingEmail,
+      _id: { $ne: user._id }
+    });
+
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        message: "This email is already registered."
+      });
+    }
+
+    user.email = user.pendingEmail;
+    user.pendingEmail = null;
+    user.emailChangeOtpHash = null;
+    user.emailChangeOtpExpires = null;
+    user.emailChangeOtpAttempts = 0;
+
+    await user.save();
+
+    return res.json({
+      success: true,
+      message: "Email address updated successfully.",
+      user: formatUser(user)
+    });
+  } catch (error) {
+    console.error("Email verification failed:", error.message);
+
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "This email is already registered."
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to verify email address."
     });
   }
 });
