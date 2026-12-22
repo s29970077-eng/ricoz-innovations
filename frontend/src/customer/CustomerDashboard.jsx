@@ -503,6 +503,86 @@ export default function CustomerDashboard({
         </div>
       )}
 
+     {/* Quick actions */}
+<section
+  className="hq-panel"
+  aria-labelledby="hq-quick-actions-title"
+>
+  <div className="hq-heading">
+    <div>
+      <h2 id="hq-quick-actions-title">
+        Quick actions
+      </h2>
+
+      <p>
+        Access your frequently used customer features.
+      </p>
+    </div>
+  </div>
+
+  <div className="hq-quick-actions">
+    {[
+      {
+        key: "new",
+        icon: "＋",
+        title: "New Booking",
+        description: "Request a processing service"
+      },
+      {
+        key: "services",
+        icon: "⚙",
+        title: "Our Services",
+        description: "Explore processing options"
+      },
+      {
+        key: "history",
+        icon: "☰",
+        title: "My Bookings",
+        description: "View your booking history"
+      },
+      {
+        key: "tracking",
+        icon: "◎",
+        title: "Track Booking",
+        description: "Access booking status"
+      },
+      {
+        key: "produce",
+        icon: "♧",
+        title: "My Produce",
+        description: "Manage produce information"
+      },
+      {
+        key: "support",
+        icon: "?",
+        title: "Help & Support",
+        description: "Get assistance"
+      }
+    ].map((action) => (
+      <button
+        key={action.key}
+        type="button"
+        className="hq-quick-action"
+        onClick={() => onNavigate(action.key)}
+      >
+        <span
+          className="hq-quick-action-icon"
+          aria-hidden="true"
+        >
+          {action.icon}
+        </span>
+
+        <span className="hq-quick-action-text">
+          <strong>{action.title}</strong>
+          <span>{action.description}</span>
+        </span>
+
+        <Icon name="arrow" size={18} />
+      </button>
+    ))}
+  </div>
+</section>
+      
       {/* Booking charts */}
       <div className="hq-charts">
         <ActivityChart
@@ -529,7 +609,7 @@ export default function CustomerDashboard({
           <button
             type="button"
             className="hq-secondary"
-            onClick={() => onNavigate("new")}
+            onClick={() => onNavigate("services")}
           >
             View services
           </button>
