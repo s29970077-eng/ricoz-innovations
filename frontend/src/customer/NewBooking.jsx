@@ -18,19 +18,31 @@ const emptyForm = {
   service: "",
   quantity: "",
   date: "",
+  crop: "",
+  farmName: "",
+  state: "",
+  district: "",
   village: "",
-  crop: ""
+  pinCode: "",
+  address: "",
+  landmark: "",
+  directions: "",
+  latitude: "",
+  longitude: "",
+  mapsLink: ""
 };
 
 export default function NewBooking({ onBooked }) {
+  const [form, setForm] = useState(emptyForm);
   const [services, setServices] = useState([]);
   const [servicesLoading, setServicesLoading] = useState(true);
   const [servicesError, setServicesError] = useState("");
   const [reloadCount, setReloadCount] = useState(0);
 
-  const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [gpsMessage, setGpsMessage] = useState("");
+  const [gpsLoading, setGpsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   const selectedService = services.find(
@@ -39,11 +51,20 @@ export default function NewBooking({ onBooked }) {
 
   const unit = selectedService?.unit || "kg";
   const quantity = Number(form.quantity);
-  const canSubmit =
-    !submitting &&
-    !servicesLoading &&
-    !servicesError &&
-    services.length > 0;
+
+  const hasCoordinates =
+    form.latitude.trim() !== "" &&
+    form.longitude.trim() !== "" &&
+    Number.isFinite(Number(form.latitude)) &&
+    Number.isFinite(Number(form.longitude)) &&
+    Math.abs(Number(form.latitude)) <= 90 &&
+    Math.abs(Number(form.longitude)) <= 180;
+
+  const mapUrl = hasCoordinates
+    ? `https://www.google.com/maps?q=${encodeURIComponent(
+        `${form.latitude},${form.longitude}`
+      )}`
+    : "https://www.google.com/maps";
 
   useEffect(() => {
     let cancelled = false;
@@ -56,7 +77,7 @@ export default function NewBooking({ onBooked }) {
         const data = await getServices();
 
         if (!data?.success || !Array.isArray(data.services)) {
-          throw new Error("Unable to load available services.");
+          throw new Error("Unexpected service response.");
         }
 
         if (!cancelled) {
@@ -64,6 +85,7 @@ export default function NewBooking({ onBooked }) {
         }
       } catch (err) {
         if (!cancelled) {
+          setServices([]);
           setServicesError(
             err.message || "Unable to load available services."
           );
@@ -94,6 +116,48 @@ export default function NewBooking({ onBooked }) {
     setSuccess("");
   }
 
+  function markCurrentLocation() {
+    setGpsMessage("");
+
+    if (!navigator.geolocation) {
+      setGpsMessage(
+        "GPS is unavailable on this device. Use Google Maps instead."
+      );
+      return;
+    }
+
+    setGpsLoading(true);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setForm((previous) => ({
+          ...previous,
+          latitude: position.coords.latitude.toFixed(6),
+          longitude: position.coords.longitude.toFixed(6)
+        }));
+
+        setGpsMessage(
+          `Location captured. Estimated accuracy: ${Math.round(
+            position.coords.accuracy
+          )} metres. Verify the pin on Google Maps.`
+        );
+        setGpsLoading(false);
+      },
+      () => {
+        setGpsMessage(
+          "Location could not be captured. Check location permission " +
+          "or select the farm manually in Google Maps."
+        );
+        setGpsLoading(false);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0
+      }
+    );
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
 
@@ -102,13 +166,13 @@ export default function NewBooking({ onBooked }) {
     setError("");
     setSuccess("");
 
-    if (!canSubmit || !selectedService) {
+    if (!selectedService || servicesLoading || servicesError) {
       setError("Please select an available service.");
       return;
     }
 
-    if (!Number.isFinite(quantity) || quantity <= 0) {
-      setError("Enter a quantity greater than zero.");
+    if (!Number.isFinite(quantity) || quantity < 0.01) {
+      setError("Enter a valid quantity of at least 0.01.");
       return;
     }
 
@@ -117,10 +181,57 @@ export default function NewBooking({ onBooked }) {
       return;
     }
 
-    if (!form.village.trim()) {
-      setError("Enter your village or farm location.");
+    if (
+      !form.state.trim() ||
+      !form.district.trim() ||
+      !form.village.trim() ||
+      !form.address.trim() ||
+      !form.landmark.trim()
+    ) {
+      setError("Complete the required farm location details.");
       return;
     }
+
+    if (!/^\d{6}$/.test(form.pinCode.trim())) {
+      setError("Enter a valid six-digit PIN code.");
+      return;
+    }
+
+    if (
+      (form.latitude.trim() || form.longitude.trim()) &&
+      !hasCoordinates
+    ) {
+      setError("Enter valid latitude and longitude together.");
+      return;
+    }
+
+    if (
+      form.mapsLink.trim() &&
+      !/^https:\/\/(www\.google\.com\/maps|maps\.google\.com\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)/i.test(
+        form.mapsLink.trim()
+      )
+    ) {
+      setError("Enter a valid Google Maps link.");
+      return;
+    }
+
+    // The current backend stores location in the village field.
+    const locationDetails = [
+      form.farmName.trim() && `Farm: ${form.farmName.trim()}`,
+      `Village: ${form.village.trim()}`,
+      `District: ${form.district.trim()}`,
+      `State: ${form.state.trim()}`,
+      `PIN: ${form.pinCode.trim()}`,
+      `Farm address: ${form.address.trim()}`,
+      `Landmark: ${form.landmark.trim()}`,
+      form.directions.trim() &&
+        `Directions: ${form.directions.trim()}`,
+      hasCoordinates &&
+        `GPS: ${form.latitude}, ${form.longitude}`,
+      hasCoordinates && `Map: ${mapUrl}`,
+      form.mapsLink.trim() &&
+        `Shared map: ${form.mapsLink.trim()}`
+    ].filter(Boolean).join(" | ");
 
     setSubmitting(true);
 
@@ -128,27 +239,27 @@ export default function NewBooking({ onBooked }) {
       const data = await createCustomerBooking({
         service: form.service,
         quantity,
-        village: form.village.trim(),
         date: form.date,
-        crop: form.crop.trim()
+        crop: form.crop.trim(),
+        village: locationDetails
       });
 
       if (!data?.success || !data?.booking?.bookingId) {
         throw new Error(
           data?.message ||
-          "Booking could not be confirmed. Check My Bookings before retrying."
+          "Check My Bookings before retrying."
         );
       }
 
       setSuccess(
         `Booking ${data.booking.bookingId} submitted successfully.`
       );
-
       setForm(emptyForm);
+      setGpsMessage("");
     } catch (err) {
       setError(
         err.message ||
-        "Unable to confirm your booking. Check My Bookings before retrying."
+        "Unable to confirm the booking. Check My Bookings before retrying."
       );
     } finally {
       setSubmitting(false);
@@ -158,14 +269,9 @@ export default function NewBooking({ onBooked }) {
   return (
     <div className="booking-page">
       <div className="booking-intro">
-        <span className="booking-eyebrow">
-          SERVICE REQUEST
-        </span>
+        <span className="booking-eyebrow">SERVICE REQUEST</span>
         <h2>Book a processing service</h2>
-        <p>
-          Enter your requirements and submit a booking
-          request for the HarvestIQ team to review.
-        </p>
+        <p>Enter your service requirements and farm location.</p>
       </div>
 
       {error && (
@@ -177,9 +283,6 @@ export default function NewBooking({ onBooked }) {
       {success && (
         <div className="booking-alert booking-alert-success" role="status">
           <strong>{success}</strong>
-          <p>
-            View your booking to check its current status.
-          </p>
           {onBooked && (
             <button
               type="button"
@@ -193,23 +296,12 @@ export default function NewBooking({ onBooked }) {
       )}
 
       <div className="booking-layout">
-        <form
-          className="cp-card booking-form"
-          onSubmit={handleSubmit}
-        >
-          <div className="booking-section-heading">
-            <span className="booking-step">1</span>
-            <div>
-              <h3>Service details</h3>
-              <p>Choose the service and quantity.</p>
-            </div>
-          </div>
-
+        <form className="cp-card booking-form" onSubmit={handleSubmit}>
           <fieldset disabled={submitting}>
+            <h3>1. Service details</h3>
+
             <div className="booking-field">
-              <label htmlFor="booking-service">
-                Service *
-              </label>
+              <label htmlFor="booking-service">Service *</label>
               <select
                 id="booking-service"
                 name="service"
@@ -224,7 +316,7 @@ export default function NewBooking({ onBooked }) {
                     : servicesError
                       ? "Services unavailable"
                       : services.length === 0
-                        ? "No services available"
+                        ? "No active services"
                         : "Select a service"}
                 </option>
 
@@ -240,27 +332,39 @@ export default function NewBooking({ onBooked }) {
             </div>
 
             {servicesError && (
-              <div className="booking-alert booking-alert-error" role="alert">
+              <div className="booking-alert booking-alert-error">
                 <p>{servicesError}</p>
                 <button
                   type="button"
-                  className="cp-btn cp-btn-ghost"
-                  onClick={() => setReloadCount((count) => count + 1)}
+                  className="cp-btn"
+                  onClick={() => setReloadCount((n) => n + 1)}
                 >
-                  Retry loading services
+                  Retry services
                 </button>
               </div>
             )}
 
-            {!servicesLoading && !servicesError && services.length === 0 && (
-              <p className="booking-hint">
-                No services are currently available for booking.
-              </p>
-            )}
+            {!servicesLoading &&
+              !servicesError &&
+              services.length === 0 && (
+                <div className="booking-alert booking-alert-error">
+                  <p>No active services were returned by HarvestIQ.</p>
+                  <button
+                    type="button"
+                    className="cp-btn"
+                    onClick={() => setReloadCount((n) => n + 1)}
+                  >
+                    Refresh services
+                  </button>
+                </div>
+              )}
 
             {selectedService && (
               <div className="booking-service-info">
                 <strong>{selectedService.name}</strong>
+                {selectedService.description && (
+                  <span>{selectedService.description}</span>
+                )}
                 {selectedService.rate != null && (
                   <span>
                     Listed rate: {selectedService.rate} per {unit}
@@ -269,36 +373,25 @@ export default function NewBooking({ onBooked }) {
               </div>
             )}
 
-            <div className="booking-field">
-              <label htmlFor="booking-quantity">
-                Quantity ({unit}) *
-              </label>
-              <input
-                id="booking-quantity"
-                name="quantity"
-                type="number"
-                min="0.01"
-                step="any"
-                value={form.quantity}
-                onChange={updateField}
-                placeholder="Enter quantity"
-                required
-              />
-            </div>
-
-            <div className="booking-section-heading booking-section-divider">
-              <span className="booking-step">2</span>
-              <div>
-                <h3>Schedule and location</h3>
-                <p>Tell us when and where you need the service.</p>
-              </div>
-            </div>
-
             <div className="booking-field-grid">
               <div className="booking-field">
-                <label htmlFor="booking-date">
-                  Preferred date *
+                <label htmlFor="booking-quantity">
+                  Quantity ({unit}) *
                 </label>
+                <input
+                  id="booking-quantity"
+                  name="quantity"
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  value={form.quantity}
+                  onChange={updateField}
+                  required
+                />
+              </div>
+
+              <div className="booking-field">
+                <label htmlFor="booking-date">Preferred date *</label>
                 <input
                   id="booking-date"
                   name="date"
@@ -309,41 +402,233 @@ export default function NewBooking({ onBooked }) {
                   required
                 />
               </div>
+            </div>
+
+            <div className="booking-field">
+              <label htmlFor="booking-crop">Crop (optional)</label>
+              <input
+                id="booking-crop"
+                name="crop"
+                value={form.crop}
+                onChange={updateField}
+                placeholder="e.g. Mustard, mint or turmeric"
+              />
+            </div>
+
+            <h3 className="booking-section-divider">
+              2. Farm location
+            </h3>
+
+            <p className="booking-hint">
+              Enter the location of the agricultural land where
+              the processing service is required.
+            </p>
+
+            <div className="booking-field">
+              <label htmlFor="booking-farm-name">
+                Farm / field name (optional)
+              </label>
+              <input
+                id="booking-farm-name"
+                name="farmName"
+                value={form.farmName}
+                onChange={updateField}
+                placeholder="Name or identification of the farm"
+              />
+            </div>
+
+            <div className="booking-field-grid">
+              <div className="booking-field">
+                <label htmlFor="booking-state">State *</label>
+                <input
+                  id="booking-state"
+                  name="state"
+                  value={form.state}
+                  onChange={updateField}
+                  required
+                />
+              </div>
 
               <div className="booking-field">
-                <label htmlFor="booking-village">
-                  Village / farm location *
-                </label>
+                <label htmlFor="booking-district">District *</label>
+                <input
+                  id="booking-district"
+                  name="district"
+                  value={form.district}
+                  onChange={updateField}
+                  required
+                />
+              </div>
+
+              <div className="booking-field">
+                <label htmlFor="booking-village">Village *</label>
                 <input
                   id="booking-village"
                   name="village"
                   value={form.village}
                   onChange={updateField}
-                  placeholder="Enter location"
+                  required
+                />
+              </div>
+
+              <div className="booking-field">
+                <label htmlFor="booking-pin">PIN code *</label>
+                <input
+                  id="booking-pin"
+                  name="pinCode"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={form.pinCode}
+                  onChange={updateField}
+                  placeholder="Six-digit PIN code"
                   required
                 />
               </div>
             </div>
 
             <div className="booking-field">
-              <label htmlFor="booking-crop">
-                Crop <span className="booking-optional">(optional)</span>
+              <label htmlFor="booking-address">
+                Farm address / approach road *
               </label>
-              <input
-                id="booking-crop"
-                name="crop"
-                value={form.crop}
+              <textarea
+                id="booking-address"
+                name="address"
+                value={form.address}
                 onChange={updateField}
-                placeholder="e.g. Mint or turmeric"
+                placeholder="Mouza, block, road or field entrance"
+                rows={3}
+                required
               />
             </div>
+
+            <div className="booking-field">
+              <label htmlFor="booking-landmark">
+                Nearest landmark *
+              </label>
+              <input
+                id="booking-landmark"
+                name="landmark"
+                value={form.landmark}
+                onChange={updateField}
+                placeholder="e.g. village school or irrigation pump"
+                required
+              />
+            </div>
+
+            <div className="booking-field">
+              <label htmlFor="booking-directions">
+                Additional directions (optional)
+              </label>
+              <textarea
+                id="booking-directions"
+                name="directions"
+                value={form.directions}
+                onChange={updateField}
+                placeholder="Describe how to reach the field"
+                rows={3}
+              />
+            </div>
+
+            <h3 className="booking-section-divider">
+              3. GPS and Google Maps
+            </h3>
+
+            <p className="booking-hint">
+              Capture your current location if you are at the farm,
+              or manually select the farm on Google Maps.
+            </p>
+
+            <div className="booking-map-actions">
+              <button
+                type="button"
+                className="cp-btn"
+                onClick={markCurrentLocation}
+                disabled={gpsLoading}
+              >
+                {gpsLoading ? "Locating..." : "Use current GPS location"}
+              </button>
+
+              <a
+                className="cp-btn booking-map-link"
+                href={mapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open Google Maps
+              </a>
+            </div>
+
+            {gpsMessage && (
+              <p className="booking-hint" role="status">
+                {gpsMessage}
+              </p>
+            )}
+
+            <div className="booking-field-grid">
+              <div className="booking-field">
+                <label htmlFor="booking-latitude">Latitude</label>
+                <input
+                  id="booking-latitude"
+                  name="latitude"
+                  type="number"
+                  step="any"
+                  min="-90"
+                  max="90"
+                  value={form.latitude}
+                  onChange={updateField}
+                  placeholder="e.g. 23.123456"
+                />
+              </div>
+
+              <div className="booking-field">
+                <label htmlFor="booking-longitude">Longitude</label>
+                <input
+                  id="booking-longitude"
+                  name="longitude"
+                  type="number"
+                  step="any"
+                  min="-180"
+                  max="180"
+                  value={form.longitude}
+                  onChange={updateField}
+                  placeholder="e.g. 87.123456"
+                />
+              </div>
+            </div>
+
+            <div className="booking-field">
+              <label htmlFor="booking-maps-link">
+                Google Maps shared link (optional)
+              </label>
+              <input
+                id="booking-maps-link"
+                name="mapsLink"
+                type="url"
+                value={form.mapsLink}
+                onChange={updateField}
+                placeholder="Paste the shared farm location link"
+              />
+            </div>
+
+            <p className="booking-hint">
+              To mark a different location, open Google Maps,
+              select the farm entrance, copy its shared link and
+              paste it above. Verify the location before submitting.
+            </p>
           </fieldset>
 
           <div className="booking-actions">
             <button
               type="submit"
               className="cp-btn"
-              disabled={!canSubmit}
+              disabled={
+                submitting ||
+                gpsLoading ||
+                servicesLoading ||
+                !!servicesError ||
+                services.length === 0
+              }
             >
               {submitting ? "Submitting..." : "Submit booking"}
             </button>
@@ -364,9 +649,7 @@ export default function NewBooking({ onBooked }) {
             <div>
               <dt>Quantity</dt>
               <dd>
-                {form.quantity && quantity > 0
-                  ? `${quantity} ${unit}`
-                  : "Not entered"}
+                {quantity > 0 ? `${quantity} ${unit}` : "Not entered"}
               </dd>
             </div>
             <div>
@@ -374,21 +657,52 @@ export default function NewBooking({ onBooked }) {
               <dd>{form.date || "Not selected"}</dd>
             </div>
             <div>
-              <dt>Location</dt>
-              <dd>{form.village.trim() || "Not entered"}</dd>
+              <dt>Farm</dt>
+              <dd>{form.farmName || "Not provided"}</dd>
+            </div>
+            <div>
+              <dt>Village</dt>
+              <dd>{form.village || "Not entered"}</dd>
+            </div>
+            <div>
+              <dt>District</dt>
+              <dd>{form.district || "Not entered"}</dd>
+            </div>
+            <div>
+              <dt>State</dt>
+              <dd>{form.state || "Not entered"}</dd>
+            </div>
+            <div>
+              <dt>PIN code</dt>
+              <dd>{form.pinCode || "Not entered"}</dd>
+            </div>
+            <div>
+              <dt>Landmark</dt>
+              <dd>{form.landmark || "Not entered"}</dd>
+            </div>
+            <div>
+              <dt>GPS</dt>
+              <dd>
+                {hasCoordinates
+                  ? `${form.latitude}, ${form.longitude}`
+                  : "Not marked"}
+              </dd>
+            </div>
+            <div>
+              <dt>Maps link</dt>
+              <dd>{form.mapsLink ? "Provided" : "Not provided"}</dd>
             </div>
             <div>
               <dt>Crop</dt>
-              <dd>{form.crop.trim() || "Not provided"}</dd>
+              <dd>{form.crop || "Not provided"}</dd>
             </div>
           </dl>
 
           <div className="booking-note">
             <strong>What happens next?</strong>
             <p>
-              Your request will be reviewed by the team.
-              The preferred date is subject to confirmation.
-              Check My Bookings for status updates.
+              The team will review your request and confirm
+              the service date. Check My Bookings for updates.
             </p>
           </div>
         </aside>
