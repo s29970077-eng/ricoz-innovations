@@ -84,10 +84,10 @@ export default function CustomerProfile() {
       const result = await verifyFingerprint(user);
       setUnlocked(true);
       setMessage(
-        result === "set-up"
-          ? "Fingerprint set up on this phone. Details unlocked."
-          : "Fingerprint verified. Details unlocked."
-      );
+  result === "set-up"
+    ? "Fingerprint set up on this phone. Your profile is verified."
+    : "Fingerprint verified on this phone. Your profile is verified."
+);
     } catch (err) {
       setMessage(err.message || "Fingerprint check was cancelled or failed.");
     } finally {
@@ -205,13 +205,13 @@ export default function CustomerProfile() {
         <dd>Customer</dd>
 
         <dt>Password</dt>
-        <dd>••••••••</dd>
+        <dd>Password protected — cannot be displayed</dd>
       </dl>
 
       <div className="cp-profile-actions" style={{ marginTop: 18 }}>
         {!unlocked ? (
           <button type="button" className="cp-btn" onClick={unlock} disabled={busy}>
-            {busy ? "Checking fingerprint..." : "Unlock with fingerprint"}
+            {busy ? "Checking fingerprint..." : "Verify with fingerprint"}
           </button>
         ) : (
           <button type="button" className="cp-btn cp-btn-ghost" onClick={lock}>
