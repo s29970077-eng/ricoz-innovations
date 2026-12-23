@@ -20,6 +20,7 @@ import CustomerTracking from "./CustomerTracking";
 import CustomerProfile from "./CustomerProfile";
 import CustomerServices from "./CustomerServices";
 import CustomerSupport from "./CustomerSupport";
+import CustomerProduce from "./CustomerProduce";
 
 const THEME_KEY = "cp_theme";
 
@@ -265,24 +266,11 @@ export default function CustomerPortal() {
           </header>
 
           <div className="cp-content">
-            {[
-               "produce",
-               "payments",
-               "invoices",
-               "notifications",
-               "feedback",
-               "settings"
-             ].includes(page) && (
-                      <CustomerComingSoon
-                   title={TITLES[page]}
-           />
-         )}
-            
-            {page === "tracking" && (
-  <CustomerTracking
-    onOpenBooking={openBooking}
-  />
+            {["payments", "invoices", "notifications", "feedback", "settings"].includes(page) && (
+  <CustomerComingSoon title={TITLES[page]} />
 )}
+
+{page === "produce" && <CustomerProduce />}
             
             {page === "services" && (
   <CustomerServices onNavigate={setPage} />
