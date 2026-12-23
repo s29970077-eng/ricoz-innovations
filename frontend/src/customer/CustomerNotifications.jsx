@@ -2,40 +2,45 @@
 import { useMemo, useState } from "react";
 import "./customerNotifications.css";
 
-export default function CustomerNotifications({ notifications = [] }) {
+export default function CustomerNotifications({
+  notifications = []
+}) {
   const [filter, setFilter] = useState("all");
   const [readIds, setReadIds] = useState([]);
-  const [hiddenIds, setHiddenIds] = useState([]);
 
-  const safeNotifications = Array.isArray(notifications)
+  const records = Array.isArray(notifications)
     ? notifications
     : [];
 
+  function getId(item, index) {
+    return String(item.id ?? index);
+  }
+
+  function isRead(item, index) {
+    return Boolean(item.read) || readIds.includes(getId(item, index));
+  }
+
+  const unreadCount = records.filter(
+    (item, index) => !isRead(item, index)
+  ).length;
+
+  const readCount = records.length - unreadCount;
+
   const visibleNotifications = useMemo(() => {
-    return safeNotifications.filter((item) => {
-      const id = String(item.id);
-      if (hiddenIds.includes(id)) return false;
+    return records.filter((item, index) => {
+      const read = Boolean(item.read) ||
+        readIds.includes(getId(item, index));
 
-      const isRead = readIds.includes(id) || Boolean(item.read);
-
-      if (filter === "unread") return !isRead;
-      if (filter === "read") return isRead;
+      if (filter === "unread") return !read;
+      if (filter === "read") return read;
 
       return true;
     });
-  }, [safeNotifications, filter, readIds, hiddenIds]);
-
-  const unreadCount = safeNotifications.filter((item) => {
-    const id = String(item.id);
-    return !hiddenIds.includes(id) &&
-      !readIds.includes(id) &&
-      !item.read;
-  }).length;
+  }, [records, filter, readIds]);
 
   function markAsRead(id) {
-    const value = String(id);
     setReadIds((current) =>
-      current.includes(value) ? current : [...current, value]
+      current.includes(id) ? current : [...current, id]
     );
   }
 
@@ -43,18 +48,7 @@ export default function CustomerNotifications({ notifications = [] }) {
     setReadIds((current) => [
       ...new Set([
         ...current,
-        ...safeNotifications
-          .filter((item) => !hiddenIds.includes(String(item.id)))
-          .map((item) => String(item.id))
-      ])
-    ]);
-  }
-
-  function clearNotifications() {
-    setHiddenIds((current) => [
-      ...new Set([
-        ...current,
-        ...safeNotifications.map((item) => String(item.id))
+        ...records.map((item, index) => getId(item, index))
       ])
     ]);
   }
@@ -63,7 +57,10 @@ export default function CustomerNotifications({ notifications = [] }) {
     if (!value) return "Date unavailable";
 
     const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return "Date unavailable";
+
+    if (Number.isNaN(date.getTime())) {
+      return "Date unavailable";
+    }
 
     return date.toLocaleString("en-IN", {
       day: "2-digit",
@@ -74,113 +71,126 @@ export default function CustomerNotifications({ notifications = [] }) {
     });
   }
 
+  function getSymbol(type) {
+    const symbols = {
+      booking: "▣",
+      payment: "₹",
+      service: "⚙",
+      account: "●"
+    };
+
+    return symbols[type] || "♢";
+  }
+
   return (
     <section className="cp-notifications-page">
+
       <div className="cp-notifications-heading">
         <div>
           <span className="cp-notifications-eyebrow">
-            CUSTOMER ACCOUNT
+            ACCOUNT ACTIVITY
           </span>
-          <h1>Notifications</h1>
+
+          <h1>
+            Notifications
+            {unreadCount > 0 && (
+              <span className="cp-notifications-count">
+                {unreadCount}
+              </span>
+            )}
+          </h1>
+
           <p>
-            Stay informed about your HarvestIQ account and bookings.
+            Your latest account and booking updates.
           </p>
         </div>
 
-        <div className="cp-notifications-icon" aria-hidden="true">
-          ♢
-        </div>
-      </div>
-
-      <div className="cp-notifications-summary">
-        <div>
-          <span>Total notifications</span>
-          <strong>
-            {safeNotifications.filter(
-              (item) => !hiddenIds.includes(String(item.id))
-            ).length}
-          </strong>
-        </div>
-
-        <div>
-          <span>Unread notifications</span>
-          <strong>{unreadCount}</strong>
-        </div>
+        <button
+          type="button"
+          className="cp-notifications-mark-all"
+          onClick={markAllAsRead}
+          disabled={unreadCount === 0}
+        >
+          <span aria-hidden="true">✓</span>
+          Mark all as read
+        </button>
       </div>
 
       <div className="cp-notifications-panel">
-        <div className="cp-notifications-panel-heading">
-          <div>
-            <h2>Notification centre</h2>
-            <p>Review your latest account updates.</p>
+
+        <div className="cp-notifications-toolbar">
+          <div className="cp-notifications-filters">
+            <button
+              type="button"
+              className={filter === "all" ? "active" : ""}
+              onClick={() => setFilter("all")}
+            >
+              All
+              <span>{records.length}</span>
+            </button>
+
+            <button
+              type="button"
+              className={filter === "unread" ? "active" : ""}
+              onClick={() => setFilter("unread")}
+            >
+              Unread
+              <span>{unreadCount}</span>
+            </button>
+
+            <button
+              type="button"
+              className={filter === "read" ? "active" : ""}
+              onClick={() => setFilter("read")}
+            >
+              Read
+              <span>{readCount}</span>
+            </button>
           </div>
-
-          <div className="cp-notifications-actions">
-            <button
-              type="button"
-              onClick={markAllAsRead}
-              disabled={unreadCount === 0}
-            >
-              Mark all as read
-            </button>
-
-            <button
-              type="button"
-              className="cp-notifications-clear"
-              onClick={clearNotifications}
-              disabled={visibleNotifications.length === 0}
-            >
-              Clear all
-            </button>
-          </div>
-        </div>
-
-        <div className="cp-notifications-filters">
-          {["all", "unread", "read"].map((value) => (
-            <button
-              type="button"
-              key={value}
-              className={filter === value ? "active" : ""}
-              onClick={() => setFilter(value)}
-            >
-              {value.charAt(0).toUpperCase() + value.slice(1)}
-            </button>
-          ))}
         </div>
 
         {visibleNotifications.length > 0 ? (
           <div className="cp-notifications-list">
+
             {visibleNotifications.map((item, index) => {
-              const id = String(item.id ?? index);
-              const isRead = readIds.includes(id) || Boolean(item.read);
+              const id = getId(item, index);
+              const read = isRead(item, index);
 
               return (
                 <article
-                  className={`cp-notification-item ${
-                    isRead ? "is-read" : "is-unread"
-                  }`}
                   key={id}
+                  className={`cp-notification-item ${
+                    read ? "is-read" : "is-unread"
+                  }`}
                 >
                   <div className="cp-notification-symbol">
-                    {item.type === "booking" ? "▣" : "●"}
+                    {getSymbol(item.type)}
                   </div>
 
                   <div className="cp-notification-content">
+
                     <div className="cp-notification-title-row">
-                      <h3>{item.title || "Notification"}</h3>
-                      {!isRead && (
-                        <span className="cp-notification-unread">
+                      <h3>
+                        {item.title || "Notification"}
+                      </h3>
+
+                      {!read && (
+                        <span className="cp-notification-new">
                           New
                         </span>
                       )}
                     </div>
 
-                    <p>{item.message || "No additional details."}</p>
+                    <p>
+                      {item.message || "No additional details."}
+                    </p>
 
-                    <small>{formatDate(item.createdAt)}</small>
+                    <time>
+                      {formatDate(item.createdAt)}
+                    </time>
                   </div>
 
-                  {!isRead && (
+                  {!read && (
                     <button
                       type="button"
                       className="cp-notification-read-btn"
@@ -192,28 +202,43 @@ export default function CustomerNotifications({ notifications = [] }) {
                 </article>
               );
             })}
+
           </div>
         ) : (
           <div className="cp-notifications-empty">
-            <div className="cp-notifications-empty-icon">♢</div>
+            <div className="cp-notifications-empty-icon">
+              ♢
+            </div>
+
             <h3>
-              {safeNotifications.length === 0
-                ? "No notifications available"
+              {records.length === 0
+                ? "No notifications yet"
                 : "No matching notifications"}
             </h3>
+
             <p>
-              {safeNotifications.length === 0
-                ? "When notifications are connected to your account, they will appear here."
+              {records.length === 0
+                ? "New booking and account updates will appear here when notifications are connected."
                 : "There are no notifications in this category."}
             </p>
           </div>
         )}
+
+      </div>
+
+      <div className="cp-notifications-footer">
+        <span className="cp-notifications-status-dot" />
+        Notification centre
+        <span className="cp-notifications-footer-note">
+          {records.length} total
+        </span>
       </div>
 
       <p className="cp-notifications-note">
-        Notification records are not connected to the backend yet.
-        Read and clear actions in this version only affect the current page session.
+        Backend notification integration is pending.
+        Read status currently applies only during this page session.
       </p>
+
     </section>
   );
 }
