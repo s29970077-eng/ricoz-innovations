@@ -278,6 +278,12 @@ export default function CustomerPortal() {
            />
          )}
             
+            {page === "tracking" && (
+  <CustomerTracking
+    onOpenBooking={openBooking}
+  />
+)}
+            
             {page === "services" && (
   <CustomerServices onNavigate={setPage} />
 )}
