@@ -16,6 +16,7 @@ import CustomerDashboard from "./CustomerDashboard";
 import NewBooking from "./NewBooking";
 import BookingHistory from "./BookingHistory";
 import BookingStatus from "./BookingStatus";
+import CustomerTracking from "./CustomerTracking";
 import CustomerProfile from "./CustomerProfile";
 import CustomerServices from "./CustomerServices";
 import CustomerSupport from "./CustomerSupport";
@@ -265,18 +266,17 @@ export default function CustomerPortal() {
 
           <div className="cp-content">
             {[
-              "tracking",
-              "produce",
-              "payments",
-              "invoices",
-              "notifications",
-              "feedback",
-              "settings"
-            ].includes(page) && (
-              <CustomerComingSoon
-                title={TITLES[page]}
-              />
-            )}
+               "produce",
+               "payments",
+               "invoices",
+               "notifications",
+               "feedback",
+               "settings"
+             ].includes(page) && (
+                      <CustomerComingSoon
+                   title={TITLES[page]}
+           />
+         )}
             
             {page === "services" && (
   <CustomerServices onNavigate={setPage} />
