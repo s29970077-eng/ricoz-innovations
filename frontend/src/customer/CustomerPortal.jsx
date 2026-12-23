@@ -10,6 +10,7 @@ import {
 } from "./customerAuth";
 
 import CustomerComingSoon from "./CustomerComingSoon";
+import CustomerNotifications from "./CustomerNotifications";
 import CustomerLogin from "./CustomerLogin";
 import CustomerRegister from "./CustomerRegister";
 import CustomerDashboard from "./CustomerDashboard";
@@ -268,9 +269,11 @@ export default function CustomerPortal() {
           </header>
 
           <div className="cp-content">
-            {["notifications", "feedback", "settings"].includes(page) && (
+            {["feedback", "settings"].includes(page) && (
   <CustomerComingSoon title={TITLES[page]} />
 )}
+
+{page === "notifications" && <CustomerNotifications />}
 
 {page === "invoices" && <CustomerInvoices />}
 
