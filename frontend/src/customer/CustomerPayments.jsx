@@ -1,12 +1,51 @@
-
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { getMyPayments } from "./customerApi";
 import "./customerPayments.css";
 
-export default function CustomerPayments({ payments = [] }) {
+export default function CustomerPayments() {
+  const [payments, setPayments] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
 
-  // Only display payment records explicitly supplied by a verified source.
+  // Load payment records from the backend.
+  useEffect(() => {
+    let active = true;
+
+    async function loadPayments() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const data = await getMyPayments();
+
+        if (active) {
+          setPayments(
+            Array.isArray(data.payments) ? data.payments : []
+          );
+        }
+      } catch (err) {
+        if (active) {
+          setError(
+            err.message || "Unable to load payment history."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadPayments();
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const safePayments = Array.isArray(payments) ? payments : [];
 
   const filteredPayments = useMemo(() => {
@@ -19,10 +58,11 @@ export default function CustomerPayments({ payments = [] }) {
         statusFilter === "all" || status === statusFilter;
 
       const searchableText = [
-        payment.bookingId,
-        payment.service,
-        payment.reference,
-        payment.method,
+        payment.booking?.bookingId,
+        payment.booking?.service,
+        payment.paymentId,
+        payment.transactionId,
+        payment.paymentMethod,
         payment.status
       ]
         .filter(Boolean)
@@ -47,35 +87,47 @@ export default function CustomerPayments({ payments = [] }) {
     });
   }
 
-  function formatAmount(value) {
+  function formatAmount(value, currency = "INR") {
     const amount = Number(value);
 
     if (!Number.isFinite(amount)) return "—";
 
-    return amount.toLocaleString("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 2
-    });
+    try {
+      return amount.toLocaleString("en-IN", {
+        style: "currency",
+        currency: currency || "INR",
+        maximumFractionDigits: 2
+      });
+    } catch {
+      return `${currency || "INR"} ${amount.toLocaleString("en-IN")}`;
+    }
   }
 
   function getStatusClass(status) {
     const value = String(status || "").toLowerCase();
 
-    if (value === "paid" || value === "completed") {
+    if (value === "completed") {
       return "cp-payment-status paid";
     }
 
-    if (value === "pending" || value === "processing") {
+    if (value === "pending") {
       return "cp-payment-status pending";
     }
 
-    if (value === "failed" || value === "cancelled") {
+    if (value === "failed") {
       return "cp-payment-status failed";
     }
 
     return "cp-payment-status";
   }
+
+  const totalPaid = safePayments
+    .filter((item) => item.status === "Completed")
+    .reduce((total, item) => total + Number(item.amount || 0), 0);
+
+  const pendingAmount = safePayments
+    .filter((item) => item.status === "Pending")
+    .reduce((total, item) => total + Number(item.amount || 0), 0);
 
   return (
     <section className="cp-payments-page">
@@ -84,7 +136,9 @@ export default function CustomerPayments({ payments = [] }) {
           <span className="cp-payments-eyebrow">
             CUSTOMER ACCOUNT
           </span>
+
           <h1>Payments</h1>
+
           <p>
             View and track payments related to your HarvestIQ bookings.
           </p>
@@ -95,41 +149,25 @@ export default function CustomerPayments({ payments = [] }) {
         </div>
       </div>
 
-      <div className="cp-payment-notice" role="status">
-        <span className="cp-payment-notice-icon" aria-hidden="true">
-          i
-        </span>
-        <div>
-          <strong>Payment records are not connected yet</strong>
-          <p>
-            Your payment history will appear here when a verified
-            payment data source is available. No payment amounts or
-            transaction details are being assumed.
-          </p>
+      {error && (
+        <div className="cp-payment-notice" role="alert">
+          <span className="cp-payment-notice-icon">!</span>
+
+          <div>
+            <strong>Unable to load payments</strong>
+            <p>{error}</p>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="cp-payment-summary">
         <article className="cp-payment-summary-card">
           <div className="cp-payment-summary-icon">₹</div>
+
           <div>
             <span>Total paid</span>
             <strong>
-              {safePayments.length
-                ? formatAmount(
-                    safePayments
-                      .filter((item) =>
-                        ["paid", "completed"].includes(
-                          String(item.status || "").toLowerCase()
-                        )
-                      )
-                      .reduce(
-                        (total, item) =>
-                          total + (Number(item.amount) || 0),
-                        0
-                      )
-                  )
-                : "Not available"}
+              {loading ? "Loading..." : formatAmount(totalPaid)}
             </strong>
           </div>
         </article>
@@ -138,24 +176,11 @@ export default function CustomerPayments({ payments = [] }) {
           <div className="cp-payment-summary-icon pending-icon">
             ◷
           </div>
+
           <div>
             <span>Pending amount</span>
             <strong>
-              {safePayments.length
-                ? formatAmount(
-                    safePayments
-                      .filter(
-                        (item) =>
-                          String(item.status || "").toLowerCase() ===
-                          "pending"
-                      )
-                      .reduce(
-                        (total, item) =>
-                          total + (Number(item.amount) || 0),
-                        0
-                      )
-                  )
-                : "Not available"}
+              {loading ? "Loading..." : formatAmount(pendingAmount)}
             </strong>
           </div>
         </article>
@@ -164,12 +189,11 @@ export default function CustomerPayments({ payments = [] }) {
           <div className="cp-payment-summary-icon records-icon">
             ☰
           </div>
+
           <div>
             <span>Payment records</span>
             <strong>
-              {safePayments.length
-                ? safePayments.length
-                : "Not available"}
+              {loading ? "Loading..." : safePayments.length}
             </strong>
           </div>
         </article>
@@ -179,6 +203,7 @@ export default function CustomerPayments({ payments = [] }) {
         <div className="cp-payment-history-header">
           <div>
             <h2>Payment history</h2>
+
             <p>
               Transaction details associated with your bookings.
             </p>
@@ -188,6 +213,7 @@ export default function CustomerPayments({ payments = [] }) {
         <div className="cp-payment-filters">
           <label className="cp-payment-search">
             <span aria-hidden="true">⌕</span>
+
             <input
               type="search"
               value={search}
@@ -203,15 +229,23 @@ export default function CustomerPayments({ payments = [] }) {
             aria-label="Filter payment status"
           >
             <option value="all">All statuses</option>
-            <option value="paid">Paid</option>
+            <option value="completed">Completed</option>
             <option value="pending">Pending</option>
-            <option value="processing">Processing</option>
             <option value="failed">Failed</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="refunded">Refunded</option>
           </select>
         </div>
 
-        {filteredPayments.length > 0 ? (
+        {loading ? (
+          <div className="cp-payment-empty">
+            <h3>Loading payment history...</h3>
+          </div>
+        ) : error ? (
+          <div className="cp-payment-empty">
+            <h3>Payment history unavailable</h3>
+            <p>Please try again later.</p>
+          </div>
+        ) : filteredPayments.length > 0 ? (
           <div className="cp-payment-table-wrap">
             <table className="cp-payment-table">
               <thead>
@@ -228,24 +262,32 @@ export default function CustomerPayments({ payments = [] }) {
 
               <tbody>
                 {filteredPayments.map((payment, index) => (
-                  <tr key={payment.id || payment.reference || index}>
-                    <td>
-                      {payment.bookingId || "—"}
-                    </td>
-                    <td>
-                      {payment.service || "—"}
-                    </td>
+                  <tr key={payment._id || payment.paymentId || index}>
+                    <td>{payment.booking?.bookingId || "—"}</td>
+
+                    <td>{payment.booking?.service || "—"}</td>
+
                     <td className="cp-payment-amount">
-                      {formatAmount(payment.amount)}
+                      {formatAmount(payment.amount, payment.currency)}
                     </td>
-                    <td>{formatDate(payment.date)}</td>
-                    <td>{payment.method || "—"}</td>
+
+                    <td>
+                      {formatDate(
+                        payment.paymentDate || payment.createdAt
+                      )}
+                    </td>
+
+                    <td>{payment.paymentMethod || "—"}</td>
+
                     <td>
                       <span className={getStatusClass(payment.status)}>
                         {payment.status || "Unknown"}
                       </span>
                     </td>
-                    <td>{payment.reference || "—"}</td>
+
+                    <td>
+                      {payment.transactionId || payment.paymentId || "—"}
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -266,7 +308,7 @@ export default function CustomerPayments({ payments = [] }) {
             <p>
               {safePayments.length
                 ? "Try changing your search or payment status filter."
-                : "When verified payment records become available, they will be displayed here."}
+                : "Your verified payment records will appear here when they are recorded."}
             </p>
 
             {safePayments.length > 0 && (
@@ -287,10 +329,11 @@ export default function CustomerPayments({ payments = [] }) {
 
       <div className="cp-payment-security-note">
         <span aria-hidden="true">🔒</span>
+
         <p>
           <strong>Payment information</strong>
           <br />
-          This page is currently a read-only payment overview.
+          This page is a read-only payment overview.
           It does not collect payment details or process transactions.
         </p>
       </div>
