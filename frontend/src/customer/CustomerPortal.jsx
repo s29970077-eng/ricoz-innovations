@@ -10,7 +10,6 @@ import {
   readCustomerPreference
 } from "./customerAuth";
 
-import CustomerComingSoon from "./CustomerComingSoon";
 import CustomerNotifications from "./CustomerNotifications";
 import CustomerLogin from "./CustomerLogin";
 import CustomerRegister from "./CustomerRegister";
@@ -72,17 +71,15 @@ export default function CustomerPortal() {
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState("");
 
-  // Theme preference
   const [dark, setDark] = useState(
     () => localStorage.getItem(THEME_KEY) === "dark"
   );
 
-  // Hide account name preference
   const [hideName, setHideName] = useState(
     () => localStorage.getItem(HIDE_NAME_KEY) === "true"
   );
 
-  // Apply theme globally
+  // Apply the selected theme.
   useEffect(() => {
     document.documentElement.classList.toggle("cp-dark", dark);
 
@@ -91,7 +88,6 @@ export default function CustomerPortal() {
     };
   }, [dark]);
 
-  // Theme control
   function toggleTheme() {
     const next = !dark;
 
@@ -103,7 +99,7 @@ export default function CustomerPortal() {
     setDark(next);
   }
 
-  // Hide account name control
+  // Hide or show the account name in the portal header.
   function toggleHideName() {
     const next = !hideName;
 
@@ -115,7 +111,7 @@ export default function CustomerPortal() {
     setHideName(next);
   }
 
-  // Restore existing customer session
+  // Restore the existing customer session.
   useEffect(() => {
     const token = getCustomerToken();
 
@@ -147,14 +143,12 @@ export default function CustomerPortal() {
       });
   }, []);
 
-  // Successful login or registration
   function handleLoggedIn(loggedInUser) {
     setNotice("");
     setUser(loggedInUser);
     setPage("dashboard");
   }
 
-  // Logout
   function handleLogout() {
     clearCustomerSession();
 
@@ -164,13 +158,11 @@ export default function CustomerPortal() {
     setSelectedBookingId(null);
   }
 
-  // Open booking details
   function openBooking(bookingId) {
     setSelectedBookingId(bookingId);
     setPage("status");
   }
 
-  // Session loading screen
   if (checking) {
     return (
       <div className="cp-root cp-checking">
@@ -179,7 +171,7 @@ export default function CustomerPortal() {
     );
   }
 
-  // Login and registration
+  // Login and registration screen.
   if (!user) {
     return (
       <div className="cp-root">
@@ -208,7 +200,7 @@ export default function CustomerPortal() {
     );
   }
 
-  // Customer profile information
+  // Customer profile information.
   const photo = readCustomerPreference(user, "photo");
 
   const displayName =
@@ -222,7 +214,7 @@ export default function CustomerPortal() {
 
   const avatarInitial = hideName
     ? "C"
-    : (displayName || "C").charAt(0).toUpperCase();
+    : displayName.charAt(0).toUpperCase();
 
   return (
     <div className="cp-root">
@@ -269,8 +261,6 @@ export default function CustomerPortal() {
             ))}
           </nav>
 
-          {/* Sidebar theme toggle */}
-
           <button
             type="button"
             className="cp-nav-btn cp-theme-toggle"
@@ -300,13 +290,9 @@ export default function CustomerPortal() {
             </div>
 
             <div className="cp-account">
-
               <div className="cp-account-avatar">
                 {!hideName && photo ? (
-                  <img
-                    src={photo}
-                    alt="Profile"
-                  />
+                  <img src={photo} alt="Profile" />
                 ) : (
                   avatarInitial
                 )}
@@ -323,7 +309,6 @@ export default function CustomerPortal() {
               >
                 Log Out
               </button>
-
             </div>
           </header>
 
@@ -340,9 +325,7 @@ export default function CustomerPortal() {
             )}
 
             {page === "services" && (
-              <CustomerServices
-                onNavigate={setPage}
-              />
+              <CustomerServices onNavigate={setPage} />
             )}
 
             {page === "new" && (
@@ -403,18 +386,10 @@ export default function CustomerPortal() {
               <CustomerSettings
                 dark={dark}
                 onToggleTheme={toggleTheme}
-                compact={compact}
-                onToggleCompact={toggleCompact}
                 hideName={hideName}
                 onToggleHideName={toggleHideName}
                 onNavigate={setPage}
                 onLogout={handleLogout}
-              />
-            )}
-
-            {["unused"].includes(page) && (
-              <CustomerComingSoon
-                title={TITLES[page] || "Coming Soon"}
               />
             )}
 
