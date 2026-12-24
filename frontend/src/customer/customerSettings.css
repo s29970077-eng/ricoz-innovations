@@ -1,4 +1,3 @@
-
 .cp-settings-page {
   width: 100%;
   color: var(--cp-text, #20372a);
@@ -112,6 +111,8 @@
   line-height: 1.5;
 }
 
+/* Theme selector */
+
 .cp-settings-theme-options {
   display: flex;
   gap: 7px;
@@ -149,8 +150,8 @@
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
-  width: 42px;
-  height: 24px;
+  width: 44px;
+  height: 25px;
   padding: 3px;
   border: 0;
   border-radius: 20px;
@@ -161,8 +162,8 @@
 
 .cp-settings-switch span {
   display: block;
-  width: 18px;
-  height: 18px;
+  width: 19px;
+  height: 19px;
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
@@ -174,7 +175,7 @@
 }
 
 .cp-settings-switch.on span {
-  transform: translateX(18px);
+  transform: translateX(19px);
 }
 
 .cp-settings-switch:focus-visible,
@@ -183,6 +184,62 @@
   outline: 3px solid #e6b94f;
   outline-offset: 3px;
 }
+
+/* Privacy section */
+
+.cp-settings-privacy-card {
+  border-color: #b9d9c1;
+}
+
+.cp-settings-highlight-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 17px;
+  border: 1px solid #c9e4d0;
+  border-radius: 10px;
+  background: #f0f8f2;
+}
+
+.cp-settings-option-copy {
+  min-width: 0;
+}
+
+.cp-settings-option-copy strong {
+  display: block;
+  color: #174b2d;
+  font-size: 13px;
+}
+
+.cp-settings-option-copy p {
+  margin: 6px 0;
+  color: #536c5a;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.cp-settings-current-state {
+  display: inline-block;
+  margin-top: 4px;
+  color: #258653;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.cp-settings-privacy-note,
+.cp-settings-local-note {
+  padding: 12px 14px;
+  margin-top: 10px;
+  border: 1px solid var(--cp-border, #e5ece6);
+  border-radius: 9px;
+  background: var(--cp-bg, #f4f7f4);
+  color: var(--cp-muted, #687a6d);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+/* Account actions */
 
 .cp-settings-action {
   flex-shrink: 0;
@@ -220,28 +277,7 @@
   font-weight: 700;
 }
 
-.cp-settings-privacy-note,
-.cp-settings-local-note {
-  padding: 12px 14px;
-  margin-top: 10px;
-  border: 1px solid var(--cp-border, #e5ece6);
-  border-radius: 9px;
-  background: var(--cp-bg, #f4f7f4);
-  color: var(--cp-muted, #687a6d);
-  font-size: 11px;
-  line-height: 1.6;
-}
-
-.cp-settings-privacy-note strong {
-  display: block;
-  margin-bottom: 5px;
-  color: var(--cp-text, #20372a);
-  font-size: 11px;
-}
-
-.cp-settings-privacy-note p {
-  margin: 5px 0 0;
-}
+/* Saved preference note */
 
 .cp-settings-saved {
   display: flex;
@@ -316,20 +352,25 @@ html.cp-dark .cp-settings-local-note {
   border-color: #2a3d31;
 }
 
-/* Compact layout */
-
-.cp-root.cp-compact .cp-content {
-  padding-top: 18px;
-  padding-bottom: 25px;
+html.cp-dark .cp-settings-privacy-card {
+  border-color: #385b42;
 }
 
-.cp-root.cp-compact .cp-card {
-  padding: 17px;
+html.cp-dark .cp-settings-highlight-option {
+  background: #172d20;
+  border-color: #385b42;
 }
 
-.cp-root.cp-compact .cp-grid-4,
-.cp-root.cp-compact .cp-grid-2 {
-  gap: 12px;
+html.cp-dark .cp-settings-option-copy strong {
+  color: #d7f1dd;
+}
+
+html.cp-dark .cp-settings-option-copy p {
+  color: #a9c4b0;
+}
+
+html.cp-dark .cp-settings-current-state {
+  color: #91d9a7;
 }
 
 /* Mobile */
@@ -347,6 +388,10 @@ html.cp-dark .cp-settings-local-note {
     align-items: flex-start;
     flex-direction: column;
     gap: 10px;
+  }
+
+  .cp-settings-highlight-option {
+    align-items: flex-start;
   }
 
   .cp-settings-theme-options {
