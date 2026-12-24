@@ -29,7 +29,6 @@ import CustomerFeedback from "./CustomerFeedback";
 import CustomerSettings from "./CustomerSettings";
 
 const THEME_KEY = "cp_theme";
-const COMPACT_KEY = "cp_compact";
 const HIDE_NAME_KEY = "cp_hide_name";
 
 const PAGES = [
@@ -78,11 +77,6 @@ export default function CustomerPortal() {
     () => localStorage.getItem(THEME_KEY) === "dark"
   );
 
-  // Compact layout preference
-  const [compact, setCompact] = useState(
-    () => localStorage.getItem(COMPACT_KEY) === "true"
-  );
-
   // Hide account name preference
   const [hideName, setHideName] = useState(
     () => localStorage.getItem(HIDE_NAME_KEY) === "true"
@@ -107,18 +101,6 @@ export default function CustomerPortal() {
     );
 
     setDark(next);
-  }
-
-  // Compact layout control
-  function toggleCompact() {
-    const next = !compact;
-
-    localStorage.setItem(
-      COMPACT_KEY,
-      String(next)
-    );
-
-    setCompact(next);
   }
 
   // Hide account name control
@@ -243,9 +225,7 @@ export default function CustomerPortal() {
     : (displayName || "C").charAt(0).toUpperCase();
 
   return (
-    <div
-      className={`cp-root ${compact ? "cp-compact" : ""}`}
-    >
+    <div className="cp-root">
       <div className="cp-layout">
 
         {/* SIDEBAR */}
