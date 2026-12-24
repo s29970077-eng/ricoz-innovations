@@ -1,7 +1,8 @@
-
 import { useEffect, useState } from "react";
 import "./CustomerPortal.css";
+
 import { getMe } from "./customerApi";
+
 import {
   getCustomerToken,
   saveCustomerSession,
@@ -28,6 +29,8 @@ import CustomerFeedback from "./CustomerFeedback";
 import CustomerSettings from "./CustomerSettings";
 
 const THEME_KEY = "cp_theme";
+const COMPACT_KEY = "cp_compact";
+const HIDE_NAME_KEY = "cp_hide_name";
 
 const PAGES = [
   { key: "dashboard", label: "Dashboard", icon: "▦" },
@@ -70,17 +73,22 @@ export default function CustomerPortal() {
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState("");
 
+  // Theme preference
   const [dark, setDark] = useState(
     () => localStorage.getItem(THEME_KEY) === "dark"
   );
+
+  // Compact layout preference
   const [compact, setCompact] = useState(
-  () => localStorage.getItem("cp_compact") === "true"
-);
+    () => localStorage.getItem(COMPACT_KEY) === "true"
+  );
 
-const [hideName, setHideName] = useState(
-  () => localStorage.getItem("cp_hide_name") === "true"
-);
+  // Hide account name preference
+  const [hideName, setHideName] = useState(
+    () => localStorage.getItem(HIDE_NAME_KEY) === "true"
+  );
 
+  // Apply theme globally
   useEffect(() => {
     document.documentElement.classList.toggle("cp-dark", dark);
 
@@ -89,6 +97,7 @@ const [hideName, setHideName] = useState(
     };
   }, [dark]);
 
+  // Theme control
   function toggleTheme() {
     const next = !dark;
 
@@ -100,6 +109,31 @@ const [hideName, setHideName] = useState(
     setDark(next);
   }
 
+  // Compact layout control
+  function toggleCompact() {
+    const next = !compact;
+
+    localStorage.setItem(
+      COMPACT_KEY,
+      String(next)
+    );
+
+    setCompact(next);
+  }
+
+  // Hide account name control
+  function toggleHideName() {
+    const next = !hideName;
+
+    localStorage.setItem(
+      HIDE_NAME_KEY,
+      String(next)
+    );
+
+    setHideName(next);
+  }
+
+  // Restore existing customer session
   useEffect(() => {
     const token = getCustomerToken();
 
@@ -121,44 +155,40 @@ const [hideName, setHideName] = useState(
       })
       .catch(() => {
         clearCustomerSession();
+
         setNotice(
           "Your session has ended. Please log in again."
         );
       })
-      .finally(() => setChecking(false));
+      .finally(() => {
+        setChecking(false);
+      });
   }, []);
 
-  function toggleCompact() {
-  const next = !compact;
-  localStorage.setItem("cp_compact", String(next));
-  setCompact(next);
-}
-
-function toggleHideName() {
-  const next = !hideName;
-  localStorage.setItem("cp_hide_name", String(next));
-  setHideName(next);
-}
-
+  // Successful login or registration
   function handleLoggedIn(loggedInUser) {
     setNotice("");
     setUser(loggedInUser);
     setPage("dashboard");
   }
 
+  // Logout
   function handleLogout() {
     clearCustomerSession();
+
     setUser(null);
     setAuthScreen("login");
     setPage("dashboard");
     setSelectedBookingId(null);
   }
 
+  // Open booking details
   function openBooking(bookingId) {
     setSelectedBookingId(bookingId);
     setPage("status");
   }
 
+  // Session loading screen
   if (checking) {
     return (
       <div className="cp-root cp-checking">
@@ -167,9 +197,10 @@ function toggleHideName() {
     );
   }
 
+  // Login and registration
   if (!user) {
     return (
-      <div className={`cp-root ${compact ? "cp-compact" : ""}`}>
+      <div className="cp-root">
         {notice && (
           <div className="cp-notice" role="alert">
             {notice}
@@ -195,6 +226,7 @@ function toggleHideName() {
     );
   }
 
+  // Customer profile information
   const photo = readCustomerPreference(user, "photo");
 
   const displayName =
@@ -202,9 +234,22 @@ function toggleHideName() {
     user.name ||
     "Customer";
 
+  const visibleName = hideName
+    ? "Customer"
+    : displayName;
+
+  const avatarInitial = hideName
+    ? "C"
+    : (displayName || "C").charAt(0).toUpperCase();
+
   return (
-    <div className="cp-root">
+    <div
+      className={`cp-root ${compact ? "cp-compact" : ""}`}
+    >
       <div className="cp-layout">
+
+        {/* SIDEBAR */}
+
         <aside className="cp-sidebar">
           <div className="cp-brand">
             <span className="cp-brand-icon">🌱</span>
@@ -238,10 +283,13 @@ function toggleHideName() {
                 <span aria-hidden="true">
                   {p.icon}
                 </span>
+
                 {p.label}
               </button>
             ))}
           </nav>
+
+          {/* Sidebar theme toggle */}
 
           <button
             type="button"
@@ -251,33 +299,42 @@ function toggleHideName() {
             <span aria-hidden="true">
               {dark ? "☀" : "☾"}
             </span>
+
             {dark ? "Light mode" : "Dark mode"}
           </button>
         </aside>
 
+        {/* MAIN CONTENT */}
+
         <div className="cp-main">
+
+          {/* TOP HEADER */}
+
           <header className="cp-topbar">
             <div>
               <div className="cp-crumb">
                 HarvestIQ · Customer Portal
               </div>
+
               <h2>{TITLES[page]}</h2>
             </div>
 
             <div className="cp-account">
-              <div className="cp-account-avatar">
-  {photo ? (
-    <img src={photo} alt="Profile" />
-  ) : (
-    (hideName ? "C" : (displayName || "C"))
-      .charAt(0)
-      .toUpperCase()
-  )}
-</div>
 
-<span className="cp-account-name">
-  {hideName ? "Customer" : displayName}
-</span>
+              <div className="cp-account-avatar">
+                {!hideName && photo ? (
+                  <img
+                    src={photo}
+                    alt="Profile"
+                  />
+                ) : (
+                  avatarInitial
+                )}
+              </div>
+
+              <span className="cp-account-name">
+                {visibleName}
+              </span>
 
               <button
                 type="button"
@@ -286,40 +343,25 @@ function toggleHideName() {
               >
                 Log Out
               </button>
+
             </div>
           </header>
 
+          {/* PAGE CONTENT */}
+
           <div className="cp-content">
-            {page === "settings" && (
-  <CustomerSettings
-    dark={dark}
-    onToggleTheme={toggleTheme}
-  />
-)}
-
-{page === "feedback" && <CustomerFeedback />}
-
-{page === "notifications" && <CustomerNotifications />}
-
-{page === "invoices" && <CustomerInvoices />}
-
-{page === "payments" && <CustomerPayments />}
-
-{page === "produce" && <CustomerProduce />}
-            
-            {page === "services" && (
-  <CustomerServices onNavigate={setPage} />
-)}
-
-            {page === "profile" && (
-              <CustomerProfile />
-            )}
 
             {page === "dashboard" && (
               <CustomerDashboard
                 onNavigate={setPage}
                 onOpenBooking={openBooking}
-                customerName={displayName}
+                customerName={visibleName}
+              />
+            )}
+
+            {page === "services" && (
+              <CustomerServices
+                onNavigate={setPage}
               />
             )}
 
@@ -336,8 +378,10 @@ function toggleHideName() {
               />
             )}
 
-            {page === "support" && (
-              <CustomerSupport />
+            {page === "tracking" && (
+              <CustomerTracking
+                onOpenBooking={openBooking}
+              />
             )}
 
             {page === "status" && (
@@ -346,6 +390,54 @@ function toggleHideName() {
                 onBack={() => setPage("history")}
               />
             )}
+
+            {page === "produce" && (
+              <CustomerProduce />
+            )}
+
+            {page === "payments" && (
+              <CustomerPayments />
+            )}
+
+            {page === "invoices" && (
+              <CustomerInvoices />
+            )}
+
+            {page === "notifications" && (
+              <CustomerNotifications />
+            )}
+
+            {page === "profile" && (
+              <CustomerProfile />
+            )}
+
+            {page === "support" && (
+              <CustomerSupport />
+            )}
+
+            {page === "feedback" && (
+              <CustomerFeedback />
+            )}
+
+            {page === "settings" && (
+              <CustomerSettings
+                dark={dark}
+                onToggleTheme={toggleTheme}
+                compact={compact}
+                onToggleCompact={toggleCompact}
+                hideName={hideName}
+                onToggleHideName={toggleHideName}
+                onNavigate={setPage}
+                onLogout={handleLogout}
+              />
+            )}
+
+            {["unused"].includes(page) && (
+              <CustomerComingSoon
+                title={TITLES[page] || "Coming Soon"}
+              />
+            )}
+
           </div>
         </div>
       </div>
