@@ -24,6 +24,7 @@ import CustomerSupport from "./CustomerSupport";
 import CustomerProduce from "./CustomerProduce";
 import CustomerPayments from "./CustomerPayments";
 import CustomerInvoices from "./CustomerInvoices";
+import CustomerFeedback from "./CustomerFeedback";
 
 const THEME_KEY = "cp_theme";
 
@@ -269,9 +270,11 @@ export default function CustomerPortal() {
           </header>
 
           <div className="cp-content">
-            {["feedback", "settings"].includes(page) && (
+            {page === "settings" && (
   <CustomerComingSoon title={TITLES[page]} />
 )}
+
+{page === "feedback" && <CustomerFeedback />}
 
 {page === "notifications" && <CustomerNotifications />}
 
