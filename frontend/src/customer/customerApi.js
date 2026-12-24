@@ -77,7 +77,11 @@ export function getMyBookings() {
 }
 
 // Active services
-export function getServices() {
+export function getServices(){
+  // Customer payment history
+export function getMyPayments() {
+  return request("/customer/payments");
+}
   return request("/services/active");
 }
 
