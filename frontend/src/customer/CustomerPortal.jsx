@@ -29,6 +29,8 @@ import CustomerSettings from "./CustomerSettings";
 
 const THEME_KEY = "cp_theme";
 const HIDE_NAME_KEY = "cp_hide_name";
+const PAGE_KEY = "cp_current_page";
+const BOOKING_KEY = "cp_selected_booking";
 
 const PAGES = [
   { key: "dashboard", label: "Dashboard", icon: "▦" },
@@ -63,13 +65,64 @@ const TITLES = {
   status: "Booking Status"
 };
 
+// Read the last page when the portal starts.
+function getSavedPage() {
+  try {
+    const savedPage = localStorage.getItem(PAGE_KEY);
+
+    if (savedPage === "status") {
+      const savedBooking = localStorage.getItem(BOOKING_KEY);
+      return savedBooking ? "status" : "dashboard";
+    }
+
+    const validPage = PAGES.some(
+      (item) => item.key === savedPage
+    );
+
+    return validPage ? savedPage : "dashboard";
+  } catch {
+    return "dashboard";
+  }
+}
+
+function getSavedBookingId() {
+  try {
+    return localStorage.getItem(BOOKING_KEY) || null;
+  } catch {
+    return null;
+  }
+}
+
+function removeSavedValue(key) {
+  try {
+    localStorage.removeItem(key);
+  } catch {
+    // Continue even if browser storage is unavailable.
+  }
+}
+
+function saveValue(key, value) {
+  try {
+    localStorage.setItem(key, String(value));
+  } catch {
+    // The current page remains usable if storage is unavailable.
+  }
+}
+
 export default function CustomerPortal() {
   const [user, setUser] = useState(null);
   const [authScreen, setAuthScreen] = useState("login");
-  const [page, setPage] = useState("dashboard");
-  const [selectedBookingId, setSelectedBookingId] = useState(null);
+
+  const [page, setPage] = useState(getSavedPage);
+  const [selectedBookingId, setSelectedBookingId] = useState(
+    getSavedBookingId
+  );
+
   const [checking, setChecking] = useState(true);
   const [notice, setNotice] = useState("");
+
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [logoutPromptOpen, setLogoutPromptOpen] = useState(false);
 
   const [dark, setDark] = useState(
     () => localStorage.getItem(THEME_KEY) === "dark"
@@ -81,34 +134,77 @@ export default function CustomerPortal() {
 
   // Apply the selected theme.
   useEffect(() => {
-    document.documentElement.classList.toggle("cp-dark", dark);
+    document.documentElement.classList.toggle(
+      "cp-dark",
+      dark
+    );
 
     return () => {
       document.documentElement.classList.remove("cp-dark");
     };
   }, [dark]);
 
+  // Close the menu or dialog with the Escape key.
+  useEffect(() => {
+    if (!menuOpen && !logoutPromptOpen) return;
+
+    function handleKeyDown(event) {
+      if (event.key === "Escape") {
+        if (logoutPromptOpen) {
+          setLogoutPromptOpen(false);
+        } else {
+          setMenuOpen(false);
+        }
+      }
+    }
+
+    window.addEventListener("keydown", handleKeyDown);
+
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen, logoutPromptOpen]);
+
   function toggleTheme() {
     const next = !dark;
 
-    localStorage.setItem(
-      THEME_KEY,
-      next ? "dark" : "light"
-    );
-
+    saveValue(THEME_KEY, next ? "dark" : "light");
     setDark(next);
   }
 
-  // Hide or show the account name in the portal header.
   function toggleHideName() {
     const next = !hideName;
 
-    localStorage.setItem(
-      HIDE_NAME_KEY,
-      String(next)
-    );
-
+    saveValue(HIDE_NAME_KEY, next);
     setHideName(next);
+  }
+
+  // Navigate to a page and remember it for the next refresh.
+  function navigateToPage(nextPage) {
+    if (!TITLES[nextPage]) return;
+
+    if (nextPage !== "status") {
+      setSelectedBookingId(null);
+      removeSavedValue(BOOKING_KEY);
+    }
+
+    saveValue(PAGE_KEY, nextPage);
+
+    setPage(nextPage);
+    setMenuOpen(false);
+  }
+
+  // Open the detailed status page for a selected booking.
+  function openBooking(bookingId) {
+    if (!bookingId) return;
+
+    setSelectedBookingId(String(bookingId));
+
+    saveValue(BOOKING_KEY, bookingId);
+    saveValue(PAGE_KEY, "status");
+
+    setPage("status");
+    setMenuOpen(false);
   }
 
   // Restore the existing customer session.
@@ -146,21 +242,35 @@ export default function CustomerPortal() {
   function handleLoggedIn(loggedInUser) {
     setNotice("");
     setUser(loggedInUser);
+
+    setSelectedBookingId(null);
+    removeSavedValue(BOOKING_KEY);
+
+    saveValue(PAGE_KEY, "dashboard");
+
     setPage("dashboard");
+    setMenuOpen(false);
   }
 
+  // The first logout click only opens the confirmation dialog.
   function handleLogout() {
+    setLogoutPromptOpen(true);
+  }
+
+  // Logout happens only after the customer confirms.
+  function confirmLogout() {
     clearCustomerSession();
+
+    removeSavedValue(PAGE_KEY);
+    removeSavedValue(BOOKING_KEY);
 
     setUser(null);
     setAuthScreen("login");
     setPage("dashboard");
     setSelectedBookingId(null);
-  }
 
-  function openBooking(bookingId) {
-    setSelectedBookingId(bookingId);
-    setPage("status");
+    setMenuOpen(false);
+    setLogoutPromptOpen(false);
   }
 
   if (checking) {
@@ -220,9 +330,26 @@ export default function CustomerPortal() {
     <div className="cp-root">
       <div className="cp-layout">
 
+        {/* SIDEBAR BACKDROP */}
+
+        {menuOpen && (
+          <button
+            type="button"
+            className="cp-sidebar-backdrop"
+            aria-label="Close navigation menu"
+            onClick={() => setMenuOpen(false)}
+          />
+        )}
+
         {/* SIDEBAR */}
 
-        <aside className="cp-sidebar">
+        <aside
+          id="customer-sidebar"
+          className={`cp-sidebar ${
+            menuOpen ? "is-open" : ""
+          }`}
+          aria-hidden={!menuOpen}
+        >
           <div className="cp-brand">
             <span className="cp-brand-icon">🌱</span>
             <span>HarvestIQ</span>
@@ -240,29 +367,31 @@ export default function CustomerPortal() {
             className="cp-navigation"
             aria-label="Customer navigation"
           >
-            {PAGES.map((p) => (
+            {PAGES.map((item) => (
               <button
                 type="button"
-                key={p.key}
+                key={item.key}
+                tabIndex={menuOpen ? 0 : -1}
                 className={`cp-nav-btn ${
-                  page === p.key ? "active" : ""
+                  page === item.key ? "active" : ""
                 }`}
                 aria-current={
-                  page === p.key ? "page" : undefined
+                  page === item.key ? "page" : undefined
                 }
-                onClick={() => setPage(p.key)}
+                onClick={() => navigateToPage(item.key)}
               >
                 <span aria-hidden="true">
-                  {p.icon}
+                  {item.icon}
                 </span>
 
-                {p.label}
+                {item.label}
               </button>
             ))}
           </nav>
 
           <button
             type="button"
+            tabIndex={menuOpen ? 0 : -1}
             className="cp-nav-btn cp-theme-toggle"
             onClick={toggleTheme}
           >
@@ -281,7 +410,8 @@ export default function CustomerPortal() {
           {/* TOP HEADER */}
 
           <header className="cp-topbar">
-            <div>
+
+            <div className="cp-topbar-title">
               <div className="cp-crumb">
                 HarvestIQ · Customer Portal
               </div>
@@ -318,26 +448,28 @@ export default function CustomerPortal() {
 
             {page === "dashboard" && (
               <CustomerDashboard
-                onNavigate={setPage}
+                onNavigate={navigateToPage}
                 onOpenBooking={openBooking}
                 customerName={visibleName}
               />
             )}
 
             {page === "services" && (
-              <CustomerServices onNavigate={setPage} />
+              <CustomerServices
+                onNavigate={navigateToPage}
+              />
             )}
 
             {page === "new" && (
               <NewBooking
-                onBooked={() => setPage("history")}
+                onBooked={() => navigateToPage("history")}
               />
             )}
 
             {page === "history" && (
               <BookingHistory
                 onOpenBooking={openBooking}
-                onNewBooking={() => setPage("new")}
+                onNewBooking={() => navigateToPage("new")}
               />
             )}
 
@@ -350,7 +482,7 @@ export default function CustomerPortal() {
             {page === "status" && (
               <BookingStatus
                 bookingId={selectedBookingId}
-                onBack={() => setPage("history")}
+                onBack={() => navigateToPage("history")}
               />
             )}
 
@@ -388,7 +520,7 @@ export default function CustomerPortal() {
                 onToggleTheme={toggleTheme}
                 hideName={hideName}
                 onToggleHideName={toggleHideName}
-                onNavigate={setPage}
+                onNavigate={navigateToPage}
                 onLogout={handleLogout}
               />
             )}
@@ -396,6 +528,74 @@ export default function CustomerPortal() {
           </div>
         </div>
       </div>
+
+      {/* THREE-LINE MENU BUTTON */}
+
+      <button
+        type="button"
+        className={`cp-menu-toggle ${
+          menuOpen ? "is-open" : ""
+        }`}
+        aria-label={
+          menuOpen
+            ? "Close navigation menu"
+            : "Open navigation menu"
+        }
+        aria-expanded={menuOpen}
+        aria-controls="customer-sidebar"
+        onClick={() =>
+          setMenuOpen((current) => !current)
+        }
+      >
+        <span />
+        <span />
+        <span />
+      </button>
+
+      {/* LOGOUT CONFIRMATION */}
+
+      {logoutPromptOpen && (
+        <div className="cp-logout-backdrop">
+          <section
+            className="cp-logout-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cp-logout-title"
+            aria-describedby="cp-logout-description"
+          >
+            <div className="cp-logout-icon">
+              ↗
+            </div>
+
+            <h2 id="cp-logout-title">
+              Confirm Logout
+            </h2>
+
+            <p id="cp-logout-description">
+              Are you sure you want to log out of your
+              HarvestIQ customer account?
+            </p>
+
+            <div className="cp-logout-actions">
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost"
+                onClick={() => setLogoutPromptOpen(false)}
+              >
+                No, Stay Logged In
+              </button>
+
+              <button
+                type="button"
+                className="cp-btn cp-btn-danger"
+                onClick={confirmLogout}
+              >
+                Yes, Log Out
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 }
