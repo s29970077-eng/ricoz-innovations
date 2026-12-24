@@ -25,6 +25,7 @@ import CustomerProduce from "./CustomerProduce";
 import CustomerPayments from "./CustomerPayments";
 import CustomerInvoices from "./CustomerInvoices";
 import CustomerFeedback from "./CustomerFeedback";
+import CustomerSettings from "./CustomerSettings";
 
 const THEME_KEY = "cp_theme";
 
@@ -271,7 +272,10 @@ export default function CustomerPortal() {
 
           <div className="cp-content">
             {page === "settings" && (
-  <CustomerComingSoon title={TITLES[page]} />
+  <CustomerSettings
+    dark={dark}
+    onToggleTheme={toggleTheme}
+  />
 )}
 
 {page === "feedback" && <CustomerFeedback />}
