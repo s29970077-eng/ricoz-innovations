@@ -26,6 +26,7 @@ import CustomerPayments from "./CustomerPayments";
 import CustomerInvoices from "./CustomerInvoices";
 import CustomerFeedback from "./CustomerFeedback";
 import CustomerSettings from "./CustomerSettings";
+import "./customerDarkMode.css";
 
 const THEME_KEY = "cp_theme";
 const HIDE_NAME_KEY = "cp_hide_name";
