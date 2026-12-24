@@ -1,0 +1,556 @@
+
+/* =====================================================
+   HARVESTIQ CUSTOMER PORTAL
+   GLOBAL DARK MODE OVERRIDES
+   Uses the actual page classes in this project.
+===================================================== */
+
+html.cp-dark .cp-root {
+  --cp-bg: #0d1711;
+  --cp-card: #17251c;
+  --cp-border: #304538;
+  --cp-text: #e2eee5;
+  --cp-heading: #edf7ef;
+  --cp-muted: #a4b7a9;
+  --cp-primary-light: #203c2b;
+  --cp-line: #304538;
+
+  background: #0d1711;
+  color: #e2eee5;
+}
+
+/* Main portal surfaces */
+
+html.cp-dark .cp-root .cp-main,
+html.cp-dark .cp-root .cp-content,
+html.cp-dark .cp-root .cp-topbar {
+  background: #0d1711;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-topbar {
+  background: #17251c;
+  border-color: #304538;
+}
+
+html.cp-dark .cp-root h1,
+html.cp-dark .cp-root h2,
+html.cp-dark .cp-root h3,
+html.cp-dark .cp-root h4,
+html.cp-dark .cp-root strong {
+  color: #edf7ef;
+}
+
+html.cp-dark .cp-root p,
+html.cp-dark .cp-root small {
+  color: #a4b7a9;
+}
+
+/* =====================================================
+   DASHBOARD
+===================================================== */
+
+html.cp-dark .cp-root .hq-dash {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .hq-stat,
+html.cp-dark .cp-root .hq-panel,
+html.cp-dark .cp-root .hq-chart-panel,
+html.cp-dark .cp-root .hq-service-card,
+html.cp-dark .cp-root .hq-quick-action,
+html.cp-dark .cp-root .hq-empty-state,
+html.cp-dark .cp-root .hq-table-wrap {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .hq-stat-value,
+html.cp-dark .cp-root .hq-heading h2,
+html.cp-dark .cp-root .hq-service-info strong,
+html.cp-dark .cp-root .hq-quick-action-text strong {
+  color: #edf7ef;
+}
+
+html.cp-dark .cp-root .hq-stat-label,
+html.cp-dark .cp-root .hq-heading p,
+html.cp-dark .cp-root .hq-service-info span,
+html.cp-dark .cp-root .hq-chart-hint,
+html.cp-dark .cp-root .hq-empty,
+html.cp-dark .cp-root .hq-chart-message,
+html.cp-dark .cp-root .hq-quick-action-text span {
+  color: #a4b7a9;
+}
+
+html.cp-dark .cp-root .hq-quick-action:hover {
+  background: #22382a;
+  border-color: #568363;
+}
+
+html.cp-dark .cp-root .hq-quick-action-icon,
+html.cp-dark .cp-root .hq-stat-icon {
+  background-color: #294b35;
+  color: #a9dfb7;
+}
+
+html.cp-dark .cp-root .hq-secondary {
+  background: #203b2b;
+  color: #d7f1dd;
+  border-color: #385b42;
+}
+
+html.cp-dark .cp-root .hq-secondary:hover {
+  background: #2a4934;
+}
+
+html.cp-dark .cp-root .hq-table-wrap th {
+  background: #203128;
+  color: #a4b7a9;
+}
+
+html.cp-dark .cp-root .hq-table-wrap td {
+  background: transparent;
+  color: #dcebe0;
+  border-color: #304538;
+}
+
+html.cp-dark .cp-root .hq-alert {
+  background: #382522;
+  border-color: #69413b;
+  color: #ffb5a9;
+}
+
+/* Keep the dashboard's photographic hero and service images unchanged. */
+
+/* =====================================================
+   OUR SERVICES
+===================================================== */
+
+html.cp-dark .cp-root .hqs-root {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .hqs-card,
+html.cp-dark .cp-root .hqs-details,
+html.cp-dark .cp-root .hqs-empty {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .hqs-card-body {
+  background: #17251c;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .hqs-search input {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+/* =====================================================
+   NEW BOOKING
+===================================================== */
+
+html.cp-dark .cp-root .booking-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .booking-form,
+html.cp-dark .cp-root .booking-summary,
+html.cp-dark .cp-root .booking-step {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .booking-field input,
+html.cp-dark .cp-root .booking-field select,
+html.cp-dark .cp-root .booking-field textarea {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .booking-service-info,
+html.cp-dark .cp-root .booking-note {
+  background: #203b2b;
+  color: #d7f1dd;
+}
+
+html.cp-dark .cp-root .booking-summary-list > div,
+html.cp-dark .cp-root .booking-section-divider {
+  border-color: #304538;
+}
+
+html.cp-dark .cp-root .booking-alert-error {
+  background: #382522;
+  color: #ffb5a9;
+}
+
+html.cp-dark .cp-root .booking-alert-success {
+  background: #203b2b;
+  color: #a9dfb7;
+}
+
+/* =====================================================
+   MY BOOKINGS
+===================================================== */
+
+html.cp-dark .cp-root .bh-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .bh-booking,
+html.cp-dark .cp-root .bh-list,
+html.cp-dark .cp-root .bh-details,
+html.cp-dark .cp-root .bh-controls {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .bh-controls input,
+html.cp-dark .cp-root .bh-controls select {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .bh-filter {
+  background: #17251c;
+  border-color: #405a48;
+  color: #dcebe0;
+}
+
+html.cp-dark .cp-root .bh-filter-active {
+  background: #286b46;
+  color: #ffffff;
+}
+
+html.cp-dark .cp-root .bh-booking-actions,
+html.cp-dark .cp-root .bh-error {
+  color: #dcebe0;
+}
+
+/* =====================================================
+   TRACK BOOKING
+===================================================== */
+
+html.cp-dark .cp-root .ct-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .ct-search-card,
+html.cp-dark .cp-root .ct-results,
+html.cp-dark .cp-root .ct-result,
+html.cp-dark .cp-root .ct-message,
+html.cp-dark .cp-root .ct-information {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .ct-search-form input {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+/* =====================================================
+   BOOKING STATUS
+===================================================== */
+
+html.cp-dark .cp-root .cbs-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cbs-service-header,
+html.cp-dark .cp-root .cbs-progress,
+html.cp-dark .cp-root .cbs-timeline,
+html.cp-dark .cp-root .cbs-details-card,
+html.cp-dark .cp-root .cbs-status-note {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cbs-step-circle {
+  background: #263d2e;
+  color: #c9e8d0;
+}
+
+html.cp-dark .cp-root .cbs-step.completed .cbs-step-circle,
+html.cp-dark .cp-root .cbs-step.current .cbs-step-circle {
+  background: #286b46;
+  color: #ffffff;
+}
+
+html.cp-dark .cp-root .cbs-cancelled {
+  background: #382522;
+  color: #ffb5a9;
+}
+
+/* =====================================================
+   MY PRODUCE
+===================================================== */
+
+html.cp-dark .cp-root .cp-produce-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-produce-stat,
+html.cp-dark .cp-root .cp-produce-list,
+html.cp-dark .cp-root .cp-produce-item,
+html.cp-dark .cp-root .cp-produce-message,
+html.cp-dark .cp-root .cp-produce-empty {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-produce-controls input,
+html.cp-dark .cp-root .cp-produce-controls select {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-produce-filter {
+  background: #17251c;
+  border-color: #405a48;
+  color: #dcebe0;
+}
+
+html.cp-dark .cp-root .cp-produce-filter.active {
+  background: #286b46;
+  color: #ffffff;
+}
+
+/* =====================================================
+   PAYMENTS
+===================================================== */
+
+html.cp-dark .cp-root .cp-payments-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-payment-summary-card,
+html.cp-dark .cp-root .cp-payment-history,
+html.cp-dark .cp-root .cp-payment-table-wrap,
+html.cp-dark .cp-root .cp-payment-empty {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-payment-search input {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-payment-table th {
+  background: #203128;
+  color: #a4b7a9;
+}
+
+html.cp-dark .cp-root .cp-payment-table td {
+  background: transparent;
+  color: #dcebe0;
+  border-color: #304538;
+}
+
+/* =====================================================
+   INVOICES
+===================================================== */
+
+html.cp-dark .cp-root .cp-invoices-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-invoice-overview-card,
+html.cp-dark .cp-root .cp-invoice-list,
+html.cp-dark .cp-root .cp-invoice-table-wrap,
+html.cp-dark .cp-root .cp-invoice-modal,
+html.cp-dark .cp-root .cp-invoice-empty {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-invoice-search input {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-invoice-table th {
+  background: #203128;
+  color: #a4b7a9;
+}
+
+html.cp-dark .cp-root .cp-invoice-table td {
+  background: transparent;
+  color: #dcebe0;
+  border-color: #304538;
+}
+
+/* =====================================================
+   NOTIFICATIONS
+===================================================== */
+
+html.cp-dark .cp-root .cp-notifications-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-notifications-panel,
+html.cp-dark .cp-root .cp-notifications-toolbar,
+html.cp-dark .cp-root .cp-notification-item {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-notification-item.is-unread {
+  background: #203b2b;
+}
+
+html.cp-dark .cp-root .cp-notifications-filters button {
+  background: #17251c;
+  border-color: #405a48;
+  color: #dcebe0;
+}
+
+html.cp-dark .cp-root .cp-notifications-filters button.active {
+  background: #286b46;
+  color: #ffffff;
+}
+
+/* =====================================================
+   MY PROFILE
+===================================================== */
+
+html.cp-dark .cp-root .cp-profile-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-profile-page input,
+html.cp-dark .cp-root .cp-profile-page select,
+html.cp-dark .cp-root .cp-profile-page textarea {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+/* =====================================================
+   HELP AND SUPPORT
+===================================================== */
+
+html.cp-dark .cp-root .cp-support-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-support-card,
+html.cp-dark .cp-root .cp-support-ticket,
+html.cp-dark .cp-root .cp-support-conversation,
+html.cp-dark .cp-root .cp-support-message {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-support-field input,
+html.cp-dark .cp-root .cp-support-field select,
+html.cp-dark .cp-root .cp-support-field textarea {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+/* =====================================================
+   FEEDBACK
+===================================================== */
+
+html.cp-dark .cp-root .cp-feedback-page {
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-feedback-card,
+html.cp-dark .cp-root .cp-feedback-section {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-feedback-field input,
+html.cp-dark .cp-root .cp-feedback-field select,
+html.cp-dark .cp-root .cp-feedback-field textarea {
+  background: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+/* =====================================================
+   SETTINGS
+===================================================== */
+
+html.cp-dark .cp-root .cp-settings-card {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root .cp-settings-option {
+  border-color: #304538;
+}
+
+html.cp-dark .cp-root .cp-settings-option strong {
+  color: #edf7ef;
+}
+
+/* =====================================================
+   SHARED FORMS, TABLES AND DIALOGS
+===================================================== */
+
+html.cp-dark .cp-root input,
+html.cp-dark .cp-root select,
+html.cp-dark .cp-root textarea {
+  background-color: #101c15;
+  border-color: #405a48;
+  color: #e2eee5;
+}
+
+html.cp-dark .cp-root input::placeholder,
+html.cp-dark .cp-root textarea::placeholder {
+  color: #91a697;
+}
+
+html.cp-dark .cp-root table th {
+  background: #203128;
+  color: #a4b7a9;
+  border-color: #304538;
+}
+
+html.cp-dark .cp-root table td {
+  background: transparent;
+  color: #dcebe0;
+  border-color: #304538;
+}
+
+html.cp-dark .cp-root .cp-logout-dialog {
+  background: #17251c;
+  border-color: #304538;
+  color: #e2eee5;
+}
+
+/* Preserve the existing dark sidebar and meaningful status colours. */
+html.cp-dark .cp-root .cp-sidebar {
+  background: linear-gradient(180deg, #123d2c, #0b2c1f);
+}
+
+html.cp-dark .cp-root img {
+  filter: none;
+}
