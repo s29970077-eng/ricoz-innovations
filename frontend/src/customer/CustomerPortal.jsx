@@ -73,6 +73,13 @@ export default function CustomerPortal() {
   const [dark, setDark] = useState(
     () => localStorage.getItem(THEME_KEY) === "dark"
   );
+  const [compact, setCompact] = useState(
+  () => localStorage.getItem("cp_compact") === "true"
+);
+
+const [hideName, setHideName] = useState(
+  () => localStorage.getItem("cp_hide_name") === "true"
+);
 
   useEffect(() => {
     document.documentElement.classList.toggle("cp-dark", dark);
@@ -121,6 +128,18 @@ export default function CustomerPortal() {
       .finally(() => setChecking(false));
   }, []);
 
+  function toggleCompact() {
+  const next = !compact;
+  localStorage.setItem("cp_compact", String(next));
+  setCompact(next);
+}
+
+function toggleHideName() {
+  const next = !hideName;
+  localStorage.setItem("cp_hide_name", String(next));
+  setHideName(next);
+}
+
   function handleLoggedIn(loggedInUser) {
     setNotice("");
     setUser(loggedInUser);
@@ -150,7 +169,7 @@ export default function CustomerPortal() {
 
   if (!user) {
     return (
-      <div className="cp-root">
+      <div className={`cp-root ${compact ? "cp-compact" : ""}`}>
         {notice && (
           <div className="cp-notice" role="alert">
             {notice}
@@ -247,18 +266,18 @@ export default function CustomerPortal() {
 
             <div className="cp-account">
               <div className="cp-account-avatar">
-                {photo ? (
-                  <img src={photo} alt="Profile" />
-                ) : (
-                  (displayName || "C")
-                    .charAt(0)
-                    .toUpperCase()
-                )}
-              </div>
+  {photo ? (
+    <img src={photo} alt="Profile" />
+  ) : (
+    (hideName ? "C" : (displayName || "C"))
+      .charAt(0)
+      .toUpperCase()
+  )}
+</div>
 
-              <span className="cp-account-name">
-                {displayName}
-              </span>
+<span className="cp-account-name">
+  {hideName ? "Customer" : displayName}
+</span>
 
               <button
                 type="button"
