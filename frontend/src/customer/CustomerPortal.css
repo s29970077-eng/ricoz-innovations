@@ -109,6 +109,9 @@
   padding: 30px 19px 22px;
   display: flex;
   flex-direction: column;
+  transition:
+  transform 0.28s ease,
+  visibility 0s linear 0.28s;
   gap: 4px;
   overflow-x: hidden;
   overflow-y: auto;
@@ -129,6 +132,9 @@
 
 .cp-root .cp-sidebar.is-open {
   transform: translateX(0);
+  transition:
+  transform 0.28s ease,
+  visibility 0s;
   visibility: visible;
 }
 
