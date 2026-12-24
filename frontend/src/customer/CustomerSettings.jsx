@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import "./customerSettings.css";
 
@@ -19,18 +18,31 @@ function readNotificationPreferences() {
 
     return {
       ...DEFAULT_NOTIFICATIONS,
-      ...(saved || {})
+      ...(saved && typeof saved === "object" ? saved : {})
     };
   } catch {
-    return DEFAULT_NOTIFICATIONS;
+    return { ...DEFAULT_NOTIFICATIONS };
   }
+}
+
+function SettingSwitch({ checked, onChange, label }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-label={label}
+      aria-checked={checked}
+      className={`cp-settings-switch ${checked ? "on" : ""}`}
+      onClick={() => onChange(!checked)}
+    >
+      <span />
+    </button>
+  );
 }
 
 export default function CustomerSettings({
   dark,
   onToggleTheme,
-  compact,
-  onToggleCompact,
   hideName,
   onToggleHideName,
   onNavigate,
@@ -48,27 +60,38 @@ export default function CustomerSettings({
 
     setNotifications(updated);
 
-    localStorage.setItem(
-      NOTIFICATION_KEY,
-      JSON.stringify(updated)
-    );
+    try {
+      localStorage.setItem(
+        NOTIFICATION_KEY,
+        JSON.stringify(updated)
+      );
+    } catch {
+      // The current UI state remains usable if storage is unavailable.
+    }
   }
 
   return (
     <section className="cp-settings-page">
+
+      {/* PAGE HEADING */}
 
       <div className="cp-settings-heading">
         <div>
           <span className="cp-settings-eyebrow">
             PREFERENCES & ACCOUNT
           </span>
+
           <h1>Settings</h1>
+
           <p>
-            Manage your portal appearance, privacy and preferences.
+            Manage your appearance, privacy and account preferences.
           </p>
         </div>
 
-        <div className="cp-settings-heading-icon" aria-hidden="true">
+        <div
+          className="cp-settings-heading-icon"
+          aria-hidden="true"
+        >
           ⚙
         </div>
       </div>
@@ -78,9 +101,12 @@ export default function CustomerSettings({
       <div className="cp-settings-card">
         <div className="cp-settings-card-heading">
           <div className="cp-settings-icon">◐</div>
+
           <div>
             <h2>Appearance</h2>
-            <p>Personalise how HarvestIQ looks on this device.</p>
+            <p>
+              Personalise how HarvestIQ looks on this device.
+            </p>
           </div>
         </div>
 
@@ -117,28 +143,73 @@ export default function CustomerSettings({
           </div>
         </div>
 
+        <div className="cp-settings-saved">
+          <span className="cp-settings-saved-dot" />
+          Theme preference is saved on this device.
+        </div>
+      </div>
+
+      {/* PRIVACY & DISPLAY */}
+
+      <div className="cp-settings-card cp-settings-privacy-card">
+        <div className="cp-settings-card-heading">
+          <div className="cp-settings-icon">◇</div>
+
+          <div>
+            <h2>Privacy & Display</h2>
+            <p>
+              Control how your account information appears in the portal.
+            </p>
+          </div>
+        </div>
+
+        <div className="cp-settings-highlight-option">
+          <div className="cp-settings-option-copy">
+            <strong>Hide my name in portal header</strong>
+
+            <p>
+              Replace your name with the generic label
+              "Customer" in the top header.
+            </p>
+
+            <span className="cp-settings-current-state">
+              {hideName
+                ? "Your name is currently hidden."
+                : "Your account name is currently visible."}
+            </span>
+          </div>
+
+          <SettingSwitch
+            checked={hideName}
+            onChange={onToggleHideName}
+            label="Hide my name in portal header"
+          />
+        </div>
+
+        <div className="cp-settings-privacy-note">
+          This setting only changes the name and profile photo
+          displayed in the customer portal header. It does not
+          change your registered account information or hide
+          your identity from authorised systems.
+        </div>
+
         <div className="cp-settings-option">
           <div>
-            <strong>Compact layout</strong>
+            <strong>Profile privacy lock</strong>
+
             <p>
-              Reduce spacing to fit more content on the screen.
+              Review your existing device verification and
+              profile editing controls.
             </p>
           </div>
 
           <button
             type="button"
-            role="switch"
-            aria-checked={compact}
-            className={`cp-settings-switch ${compact ? "on" : ""}`}
-            onClick={onToggleCompact}
+            className="cp-settings-action"
+            onClick={() => onNavigate("profile")}
           >
-            <span />
+            Open privacy controls →
           </button>
-        </div>
-
-        <div className="cp-settings-saved">
-          <span className="cp-settings-saved-dot" />
-          Appearance preferences are saved on this device.
         </div>
       </div>
 
@@ -147,15 +218,19 @@ export default function CustomerSettings({
       <div className="cp-settings-card">
         <div className="cp-settings-card-heading">
           <div className="cp-settings-icon">♙</div>
+
           <div>
             <h2>Account</h2>
-            <p>Manage your customer profile and account session.</p>
+            <p>
+              Manage your customer profile and account session.
+            </p>
           </div>
         </div>
 
         <div className="cp-settings-option">
           <div>
             <strong>Profile information</strong>
+
             <p>
               View or edit your display name and profile photo.
             </p>
@@ -173,6 +248,7 @@ export default function CustomerSettings({
         <div className="cp-settings-option">
           <div>
             <strong>Password management</strong>
+
             <p>
               Password changes require a supported backend
               authentication flow.
@@ -187,6 +263,7 @@ export default function CustomerSettings({
         <div className="cp-settings-option">
           <div>
             <strong>Current account session</strong>
+
             <p>
               Sign out of your current customer portal session.
             </p>
@@ -202,76 +279,15 @@ export default function CustomerSettings({
         </div>
       </div>
 
-      {/* PRIVACY */}
-
-      <div className="cp-settings-card">
-        <div className="cp-settings-card-heading">
-          <div className="cp-settings-icon">◇</div>
-          <div>
-            <h2>Account & Privacy</h2>
-            <p>Control what personal information is displayed.</p>
-          </div>
-        </div>
-
-        <div className="cp-settings-option">
-          <div>
-            <strong>Hide account name in header</strong>
-            <p>
-              Display a generic customer label instead of your
-              name in the portal header.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            role="switch"
-            aria-checked={hideName}
-            className={`cp-settings-switch ${hideName ? "on" : ""}`}
-            onClick={onToggleHideName}
-          >
-            <span />
-          </button>
-        </div>
-
-        <div className="cp-settings-option">
-          <div>
-            <strong>Profile privacy lock</strong>
-            <p>
-              Review the existing device verification and
-              profile editing controls.
-            </p>
-          </div>
-
-          <button
-            type="button"
-            className="cp-settings-action"
-            onClick={() => onNavigate("profile")}
-          >
-            Open privacy controls →
-          </button>
-        </div>
-
-        <div className="cp-settings-privacy-note">
-          <strong>Privacy information</strong>
-          <p>
-            Hiding your name only changes its display in the
-            customer portal header. It does not hide your identity
-            from the server or other authorised systems.
-          </p>
-          <p>
-            The existing profile lock is a frontend device-level
-            convenience. It is not server-side account security.
-          </p>
-        </div>
-      </div>
-
       {/* NOTIFICATION PREFERENCES */}
 
       <div className="cp-settings-card">
         <div className="cp-settings-card-heading">
           <div className="cp-settings-icon">♢</div>
+
           <div>
             <h2>Notification Preferences</h2>
+
             <p>
               Save your preferred notification categories on this device.
             </p>
@@ -282,59 +298,58 @@ export default function CustomerSettings({
           {
             key: "booking",
             title: "Booking updates",
-            description: "Booking confirmations and status changes."
+            description:
+              "Booking confirmations and status changes."
           },
           {
             key: "payment",
             title: "Payment updates",
-            description: "Payment and invoice-related updates."
+            description:
+              "Payment and invoice-related updates."
           },
           {
             key: "service",
             title: "Service updates",
-            description: "Updates about available services."
+            description:
+              "Updates about available services."
           },
           {
             key: "account",
             title: "Account updates",
-            description: "Important account-related information."
+            description:
+              "Important account-related information."
           }
         ].map((item) => (
-          <div className="cp-settings-option" key={item.key}>
+          <div
+            className="cp-settings-option"
+            key={item.key}
+          >
             <div>
               <strong>{item.title}</strong>
               <p>{item.description}</p>
             </div>
 
-            <button
-              type="button"
-              role="switch"
-              aria-checked={notifications[item.key]}
-              className={`cp-settings-switch ${
-                notifications[item.key] ? "on" : ""
-              }`}
-              onClick={() =>
-                updateNotification(
-                  item.key,
-                  !notifications[item.key]
-                )
+            <SettingSwitch
+              checked={notifications[item.key]}
+              onChange={(value) =>
+                updateNotification(item.key, value)
               }
-            >
-              <span />
-            </button>
+              label={item.title}
+            />
           </div>
         ))}
 
         <div className="cp-settings-local-note">
           These preferences are stored locally only. They do not
-          currently control notification delivery because backend
-          notification integration is pending.
+          currently control actual notification delivery because
+          backend notification integration is pending.
         </div>
       </div>
 
       <p className="cp-settings-note">
-        Settings changed here apply to this device unless stated otherwise.
-        Password and server-side security changes are not performed here.
+        Settings changed here apply to this device unless stated
+        otherwise. Password and server-side security changes are
+        not performed here.
       </p>
 
     </section>
