@@ -162,3 +162,32 @@ export function getServices() {
 export function getMyPayments() {
   return request("/customer/payments");
 }
+
+// =====================================
+// CUSTOMER NOTIFICATIONS
+// =====================================
+
+export function getCustomerNotifications() {
+  return request("/customer/notifications");
+}
+
+export function markCustomerNotificationRead(notificationId) {
+  if (!notificationId) {
+    return Promise.reject(
+      new Error("Notification ID is required.")
+    );
+  }
+
+  return request(
+    `/customer/notifications/${encodeURIComponent(notificationId)}/read`,
+    {
+      method: "PATCH"
+    }
+  );
+}
+
+export function markAllCustomerNotificationsRead() {
+  return request("/customer/notifications/read-all", {
+    method: "PATCH"
+  });
+}
