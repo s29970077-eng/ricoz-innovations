@@ -1,4 +1,3 @@
-
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 
@@ -104,7 +103,6 @@ const moduleAccess = (moduleName) => {
       });
     }
 
-    // Super Admin has unrestricted access
     if (req.user.role === "admin") {
       return next();
     }
@@ -143,7 +141,6 @@ const modulePermission = (moduleName, action) => {
       });
     }
 
-    // Validate requested action
     if (!allowedActions.includes(action)) {
       return res.status(400).json({
         success: false,
@@ -151,7 +148,6 @@ const modulePermission = (moduleName, action) => {
       });
     }
 
-    // Super Admin bypass
     if (req.user.role === "admin") {
       return next();
     }
@@ -163,7 +159,6 @@ const modulePermission = (moduleName, action) => {
       });
     }
 
-    // Check module assignment
     const assignedModules = req.user.assignedModules || [];
 
     if (!assignedModules.includes(moduleName)) {
@@ -173,14 +168,18 @@ const modulePermission = (moduleName, action) => {
       });
     }
 
-    // Support both Mongoose Map and plain JavaScript objects
+    // Read both ordinary objects and Mongoose Maps correctly.
     const permissions = req.user.permissions;
+
     const modulePermissions =
-      permissions instanceof Map
+      typeof permissions?.get === "function"
         ? permissions.get(moduleName)
         : permissions?.[moduleName];
 
-    const hasPermission = modulePermissions?.[action] === true;
+    const hasPermission =
+      typeof modulePermissions?.get === "function"
+        ? modulePermissions.get(action) === true
+        : modulePermissions?.[action] === true;
 
     if (!hasPermission) {
       return res.status(403).json({
