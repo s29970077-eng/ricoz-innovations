@@ -90,18 +90,19 @@ const buildPermissions = (modules, staffRole, supplied = {}) => {
     const roleLimit = getModulePermissionLimit(module, staffRole);
 
     actions.forEach(action => {
-  const requested = supplied?.[module]?.[action];
+      const requested = supplied?.[module]?.[action];
 
-  if (action === "view") {
-    permissions[module][action] = true;
-  } else if (action === "delete") {
-    permissions[module][action] = false;
-  } else {
-    permissions[module][action] =
-      roleLimit[action] === true &&
-      (typeof requested === "boolean" ? requested : false);
-  }
-});
+      if (action === "view") {
+        permissions[module][action] = true;
+      } else if (action === "delete") {
+        permissions[module][action] = false;
+      } else {
+        permissions[module][action] =
+          roleLimit[action] === true &&
+          (typeof requested === "boolean" ? requested : false);
+      }
+    });
+  });
 
   return permissions;
 };
