@@ -38,6 +38,7 @@ async function request(path, options = {}) {
     const error = new Error(
       data.message || "Something went wrong. Please try again."
     );
+
     error.status = response.status;
     throw error;
   }
@@ -45,7 +46,10 @@ async function request(path, options = {}) {
   return data;
 }
 
-// Authentication
+// =====================================
+// AUTHENTICATION
+// =====================================
+
 export function registerCustomer(name, email, password) {
   return request("/auth/register/customer", {
     method: "POST",
@@ -64,7 +68,49 @@ export function getMe() {
   return request("/auth/me");
 }
 
-// Customer bookings
+// =====================================
+// CUSTOMER PROFILE
+// =====================================
+
+export function updateCustomerProfile(name) {
+  return request("/customer/profile", {
+    method: "PUT",
+    body: JSON.stringify({ name })
+  });
+}
+
+export function requestCustomerEmailChange(email) {
+  return request("/auth/email/change/request", {
+    method: "POST",
+    body: JSON.stringify({ email })
+  });
+}
+
+export function verifyCustomerEmailChange(otp) {
+  return request("/auth/email/change/verify", {
+    method: "POST",
+    body: JSON.stringify({ otp })
+  });
+}
+
+// =====================================
+// CUSTOMER PASSWORD
+// =====================================
+
+export function changeCustomerPassword(currentPassword, newPassword) {
+  return request("/customer/password/change", {
+    method: "POST",
+    body: JSON.stringify({
+      currentPassword,
+      newPassword
+    })
+  });
+}
+
+// =====================================
+// CUSTOMER BOOKINGS
+// =====================================
+
 export function createCustomerBooking(bookingData) {
   return request("/bookings/customer", {
     method: "POST",
@@ -101,12 +147,18 @@ export function requestBookingChange(bookingId, requestType, message) {
   );
 }
 
-// Active services
+// =====================================
+// ACTIVE SERVICES
+// =====================================
+
 export function getServices() {
   return request("/services/active");
 }
 
-// Customer payment history
+// =====================================
+// CUSTOMER PAYMENT HISTORY
+// =====================================
+
 export function getMyPayments() {
   return request("/customer/payments");
 }
