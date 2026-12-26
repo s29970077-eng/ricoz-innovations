@@ -27,16 +27,18 @@ app.use(helmet());
 // CORS
 // =====================================
 
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "https://ricoz-innovations.vercel.app",
+  "https://ricoz-innovations-git-main-harvestiq1.vercel.app",
+  "https://ricoz-innovations-2vkn5862x-harvestiq1.vercel.app",
+  "https://ricoz-innovations-git-feature-customer-portal-ui-harvestiq1.vercel.app"
+];
+
 app.use(
   cors({
-    origin: [
-      "http://localhost:5173",
-      "http://127.0.0.1:5173",
-      "https://ricoz-innovations.vercel.app",
-      "https://ricoz-innovations-git-main-harvestiq1.vercel.app",
-      "https://ricoz-innovations-2vkn5862x-harvestiq1.vercel.app",
-      "https://ricoz-innovations-git-feature-customer-portal-ui-harvestiq1.vercel.app"
-    ],
+    origin: allowedOrigins,
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
   })
