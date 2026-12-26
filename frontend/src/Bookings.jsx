@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { useApp } from './context/AppContext'
+import CustomerBookingRequests from './components/CustomerBookingRequests'
 import './Bookings.css'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
@@ -13,10 +14,7 @@ function getSession() {
     try {
       const user = JSON.parse(staff)
       if (user?.role === 'staff') {
-        return {
-          user,
-          token: localStorage.getItem('harvestiq_staff_token'),
-        }
+        return { user, token: localStorage.getItem('harvestiq_staff_token') }
       }
     } catch {}
   }
@@ -25,10 +23,7 @@ function getSession() {
     try {
       const user = JSON.parse(admin)
       if (user?.role === 'admin') {
-        return {
-          user,
-          token: localStorage.getItem('harvestiq_admin_token'),
-        }
+        return { user, token: localStorage.getItem('harvestiq_admin_token') }
       }
     } catch {}
   }
@@ -401,7 +396,6 @@ function Bookings() {
 
   return (
     <div className="bookings-page">
-
       <div className="bookings-header">
         <div>
           <span className="booking-eyebrow">HARVESTIQ</span>
@@ -466,6 +460,13 @@ function Bookings() {
           </p>
         </div>
       </div>
+
+      {/* Customer change and cancellation request review */}
+      <CustomerBookingRequests
+        bookings={bookings}
+        canReview={canEdit}
+        onReviewed={loadBookings}
+      />
 
       <div className="booking-status-overview">
         <div><strong>{confirmed}</strong><span>Confirmed</span></div>
