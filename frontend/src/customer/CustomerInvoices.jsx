@@ -1,18 +1,57 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { getMyInvoices } from "./customerApi";
 import "./customerInvoices.css";
 
-export default function CustomerInvoices({ invoices = [] }) {
+export default function CustomerInvoices() {
+  const [invoices, setInvoices] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
   const [selectedInvoice, setSelectedInvoice] = useState(null);
 
-  const safeInvoices = Array.isArray(invoices) ? invoices : [];
+  useEffect(() => {
+    let active = true;
+
+    async function loadInvoices() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const response = await getMyInvoices();
+
+        if (!active) return;
+
+        setInvoices(
+          Array.isArray(response.invoices)
+            ? response.invoices
+            : []
+        );
+      } catch (loadError) {
+        if (active) {
+          setError(
+            loadError.message || "Unable to load your invoices."
+          );
+        }
+      } finally {
+        if (active) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadInvoices();
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const filteredInvoices = useMemo(() => {
     const query = search.trim().toLowerCase();
 
-    return safeInvoices.filter((invoice) => {
+    return invoices.filter((invoice) => {
       const status = String(invoice.status || "").toLowerCase();
 
       const matchesStatus =
@@ -22,7 +61,8 @@ export default function CustomerInvoices({ invoices = [] }) {
         invoice.invoiceNumber,
         invoice.bookingId,
         invoice.service,
-        invoice.status
+        invoice.status,
+        invoice.reference
       ]
         .filter(Boolean)
         .join(" ")
@@ -30,7 +70,7 @@ export default function CustomerInvoices({ invoices = [] }) {
 
       return matchesStatus && searchable.includes(query);
     });
-  }, [safeInvoices, search, statusFilter]);
+  }, [invoices, search, statusFilter]);
 
   function formatDate(value) {
     if (!value) return "—";
@@ -46,30 +86,34 @@ export default function CustomerInvoices({ invoices = [] }) {
     });
   }
 
-  function formatAmount(value) {
+  function formatAmount(value, currency = "INR") {
     const amount = Number(value);
 
     if (!Number.isFinite(amount)) return "—";
 
-    return amount.toLocaleString("en-IN", {
-      style: "currency",
-      currency: "INR",
-      maximumFractionDigits: 2
-    });
+    try {
+      return amount.toLocaleString("en-IN", {
+        style: "currency",
+        currency: String(currency || "INR").toUpperCase(),
+        maximumFractionDigits: 2
+      });
+    } catch {
+      return `${currency || "INR"} ${amount.toLocaleString("en-IN")}`;
+    }
   }
 
   function statusClass(status) {
     const value = String(status || "").toLowerCase();
 
-    if (["paid", "completed"].includes(value)) {
+    if (value === "paid") {
       return "cp-invoice-status paid";
     }
 
-    if (["pending", "unpaid"].includes(value)) {
+    if (value === "pending") {
       return "cp-invoice-status pending";
     }
 
-    if (["cancelled", "failed"].includes(value)) {
+    if (["failed", "refunded", "voided"].includes(value)) {
       return "cp-invoice-status failed";
     }
 
@@ -81,6 +125,14 @@ export default function CustomerInvoices({ invoices = [] }) {
     window.print();
   }
 
+  const paidCount = invoices.filter(
+    (invoice) => invoice.status === "Paid"
+  ).length;
+
+  const pendingCount = invoices.filter(
+    (invoice) => invoice.status === "Pending"
+  ).length;
+
   return (
     <section className="cp-invoices-page">
       <div className="cp-invoices-heading">
@@ -90,7 +142,7 @@ export default function CustomerInvoices({ invoices = [] }) {
           </span>
           <h1>Invoices</h1>
           <p>
-            Review invoices associated with your HarvestIQ bookings.
+            Review invoice records associated with your HarvestIQ payments.
           </p>
         </div>
 
@@ -104,22 +156,26 @@ export default function CustomerInvoices({ invoices = [] }) {
           i
         </span>
         <div>
-          <strong>Invoice records are not connected yet</strong>
+          <strong>Invoice record information</strong>
           <p>
-            This section is ready for verified invoice information.
-            No invoice numbers, amounts, or documents have been generated.
+            This page displays invoice records created from recorded
+            HarvestIQ payments. It is not a tax invoice or GST document.
           </p>
         </div>
       </div>
+
+      {error && (
+        <div className="cp-invoice-error" role="alert">
+          {error}
+        </div>
+      )}
 
       <div className="cp-invoice-overview">
         <div className="cp-invoice-overview-card">
           <span className="cp-invoice-overview-icon">▤</span>
           <div>
             <small>Total invoices</small>
-            <strong>
-              {safeInvoices.length || "Not available"}
-            </strong>
+            <strong>{loading ? "Loading..." : invoices.length}</strong>
           </div>
         </div>
 
@@ -127,15 +183,7 @@ export default function CustomerInvoices({ invoices = [] }) {
           <span className="cp-invoice-overview-icon paid-icon">✓</span>
           <div>
             <small>Paid invoices</small>
-            <strong>
-              {safeInvoices.length
-                ? safeInvoices.filter((invoice) =>
-                    ["paid", "completed"].includes(
-                      String(invoice.status || "").toLowerCase()
-                    )
-                  ).length
-                : "Not available"}
-            </strong>
+            <strong>{loading ? "Loading..." : paidCount}</strong>
           </div>
         </div>
 
@@ -143,15 +191,7 @@ export default function CustomerInvoices({ invoices = [] }) {
           <span className="cp-invoice-overview-icon pending-icon">◷</span>
           <div>
             <small>Pending invoices</small>
-            <strong>
-              {safeInvoices.length
-                ? safeInvoices.filter((invoice) =>
-                    ["pending", "unpaid"].includes(
-                      String(invoice.status || "").toLowerCase()
-                    )
-                  ).length
-                : "Not available"}
-            </strong>
+            <strong>{loading ? "Loading..." : pendingCount}</strong>
           </div>
         </div>
       </div>
@@ -160,7 +200,7 @@ export default function CustomerInvoices({ invoices = [] }) {
         <div className="cp-invoice-list-heading">
           <div>
             <h2>Invoice history</h2>
-            <p>Find and review your booking invoices.</p>
+            <p>Find and review your payment invoice records.</p>
           </div>
         </div>
 
@@ -173,6 +213,7 @@ export default function CustomerInvoices({ invoices = [] }) {
               onChange={(event) => setSearch(event.target.value)}
               placeholder="Search invoice, booking or service..."
               aria-label="Search invoices"
+              disabled={loading}
             />
           </label>
 
@@ -180,18 +221,26 @@ export default function CustomerInvoices({ invoices = [] }) {
             value={statusFilter}
             onChange={(event) => setStatusFilter(event.target.value)}
             aria-label="Filter invoice status"
+            disabled={loading}
           >
             <option value="all">All statuses</option>
             <option value="paid">Paid</option>
-            <option value="completed">Completed</option>
             <option value="pending">Pending</option>
-            <option value="unpaid">Unpaid</option>
             <option value="failed">Failed</option>
-            <option value="cancelled">Cancelled</option>
+            <option value="refunded">Refunded</option>
+            <option value="voided">Voided</option>
           </select>
         </div>
 
-        {filteredInvoices.length > 0 ? (
+        {loading ? (
+          <div className="cp-invoice-empty">
+            <div className="cp-invoice-empty-icon" aria-hidden="true">
+              ◷
+            </div>
+            <h3>Loading invoices</h3>
+            <p>Your invoice records are being retrieved securely.</p>
+          </div>
+        ) : filteredInvoices.length > 0 ? (
           <div className="cp-invoice-table-wrap">
             <table className="cp-invoice-table">
               <thead>
@@ -206,14 +255,14 @@ export default function CustomerInvoices({ invoices = [] }) {
                 </tr>
               </thead>
               <tbody>
-                {filteredInvoices.map((invoice, index) => (
-                  <tr key={invoice.id || invoice.invoiceNumber || index}>
+                {filteredInvoices.map((invoice) => (
+                  <tr key={invoice._id}>
                     <td>{invoice.invoiceNumber || "—"}</td>
                     <td>{invoice.bookingId || "—"}</td>
                     <td>{invoice.service || "—"}</td>
                     <td>{formatDate(invoice.issueDate)}</td>
                     <td className="cp-invoice-amount">
-                      {formatAmount(invoice.amount)}
+                      {formatAmount(invoice.amount, invoice.currency)}
                     </td>
                     <td>
                       <span className={statusClass(invoice.status)}>
@@ -240,17 +289,17 @@ export default function CustomerInvoices({ invoices = [] }) {
               ▤
             </div>
             <h3>
-              {safeInvoices.length
+              {invoices.length
                 ? "No matching invoices"
-                : "No invoices available"}
+                : "No invoices available yet"}
             </h3>
             <p>
-              {safeInvoices.length
+              {invoices.length
                 ? "Try another search term or change the status filter."
-                : "When verified invoices are available for your bookings, they will appear here."}
+                : "When invoice records are generated from your payments, they will appear here."}
             </p>
 
-            {safeInvoices.length > 0 && (
+            {invoices.length > 0 && (
               <button
                 type="button"
                 className="cp-invoice-clear-btn"
@@ -316,16 +365,29 @@ export default function CustomerInvoices({ invoices = [] }) {
                 <strong>{formatDate(selectedInvoice.issueDate)}</strong>
               </div>
               <div>
-                <small>Payment status</small>
+                <small>Invoice status</small>
                 <strong>{selectedInvoice.status || "Unknown"}</strong>
               </div>
               <div>
                 <small>Amount</small>
-                <strong>{formatAmount(selectedInvoice.amount)}</strong>
+                <strong>
+                  {formatAmount(
+                    selectedInvoice.amount,
+                    selectedInvoice.currency
+                  )}
+                </strong>
+              </div>
+              <div>
+                <small>Payment method</small>
+                <strong>{selectedInvoice.paymentMethod || "—"}</strong>
               </div>
               <div>
                 <small>Payment reference</small>
                 <strong>{selectedInvoice.reference || "—"}</strong>
+              </div>
+              <div>
+                <small>Customer</small>
+                <strong>{selectedInvoice.customerName || "—"}</strong>
               </div>
             </div>
 
