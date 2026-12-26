@@ -1,6 +1,59 @@
 
 const mongoose = require("mongoose");
 
+const farmLocationSchema = new mongoose.Schema(
+  {
+    farmName: { type: String, default: "", trim: true },
+    state: { type: String, default: "", trim: true },
+    district: { type: String, default: "", trim: true },
+    village: { type: String, default: "", trim: true },
+    pinCode: { type: String, default: "", trim: true },
+    address: { type: String, default: "", trim: true },
+    landmark: { type: String, default: "", trim: true },
+    directions: { type: String, default: "", trim: true },
+    latitude: { type: Number, default: null },
+    longitude: { type: Number, default: null },
+    mapsLink: { type: String, default: "", trim: true }
+  },
+  { _id: false }
+);
+
+const customerRequestSchema = new mongoose.Schema(
+  {
+    requestType: {
+      type: String,
+      enum: ["Change", "Cancellation"],
+      required: true
+    },
+    message: {
+      type: String,
+      required: true,
+      trim: true,
+      maxlength: 1000
+    },
+    status: {
+      type: String,
+      enum: ["Pending", "Reviewed", "Approved", "Rejected"],
+      default: "Pending"
+    },
+    requestedAt: {
+      type: Date,
+      default: Date.now
+    },
+    reviewedAt: {
+      type: Date,
+      default: null
+    },
+    adminNote: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 1000
+    }
+  },
+  { _id: true }
+);
+
 const bookingSchema = new mongoose.Schema(
   {
     bookingId: {
@@ -15,7 +68,6 @@ const bookingSchema = new mongoose.Schema(
       default: null
     },
 
-    // Vendor assigned to handle this booking
     vendorId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
@@ -46,7 +98,6 @@ const bookingSchema = new mongoose.Schema(
       min: 0.01
     },
 
-    // Unit selected from the active service record
     quantityUnit: {
       type: String,
       enum: ["kg", "quintal", "batch"],
@@ -58,10 +109,23 @@ const bookingSchema = new mongoose.Schema(
       default: ""
     },
 
+    // Legacy location field retained for existing Admin and Staff screens.
     village: {
       type: String,
       required: true,
       trim: true
+    },
+
+    // Structured location for the Customer Portal.
+    farmLocation: {
+      type: farmLocationSchema,
+      default: () => ({})
+    },
+
+    // Customer requests are reviewed by the HarvestIQ team.
+    customerRequests: {
+      type: [customerRequestSchema],
+      default: []
     },
 
     date: {
