@@ -222,6 +222,16 @@ export function AppProvider({ children }) {
         return
       }
 
+      // Clear cached records before loading the current user's permitted data.
+if (active) {
+  setFarmers([])
+  setBookings([])
+  setServices([])
+  setUnits([])
+  setPayments([])
+  setProcessingJobs([])
+}
+
       const endpoints = [
         {
           module: 'farmers',
