@@ -1,4 +1,3 @@
-﻿
 import { useCallback, useEffect, useState } from 'react'
 import AdminSupportTickets from './AdminSupportTickets'
 
@@ -10,7 +9,6 @@ const availableModules = [
 ]
 
 const actions = ['view', 'add', 'edit', 'delete']
-
 const staffRoles = ['Manager', 'Operator']
 
 const viewOnly = {
@@ -27,12 +25,8 @@ const standardStaffAccess = {
   delete: false
 }
 
-// Both new staff designations share the same permission limits.
-// Viewer remains supported only for existing accounts.
 const getModulePermissionLimit = (_module, staffRole) =>
-  staffRole === 'Viewer'
-    ? viewOnly
-    : standardStaffAccess
+  staffRole === 'Viewer' ? viewOnly : standardStaffAccess
 
 const emptyForm = {
   name: '',
@@ -53,7 +47,6 @@ const createDefaultPermissions = (modules, role, existing = {}) => {
 
   modules.forEach(module => {
     result[module] = {}
-
     const roleLimit = getModulePermissionLimit(module, role)
 
     actions.forEach(action => {
@@ -86,14 +79,12 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   const [error, setError] = useState('')
   const [message, setMessage] = useState('')
 
-  // EMAIL CHANGE
   const [showEmailChange, setShowEmailChange] = useState(false)
   const [newEmail, setNewEmail] = useState('')
   const [emailOtp, setEmailOtp] = useState('')
   const [emailOtpSent, setEmailOtpSent] = useState(false)
   const [emailChangeBusy, setEmailChangeBusy] = useState(false)
 
-  // MANAGEMENT STATES
   const [creating, setCreating] = useState(false)
   const [saving, setSaving] = useState(false)
   const [deletingId, setDeletingId] = useState('')
@@ -106,10 +97,6 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   const [editingStaff, setEditingStaff] = useState(null)
 
   const token = localStorage.getItem('harvestiq_admin_token')
-
-  // =====================================
-  // API REQUEST HELPER
-  // =====================================
 
   const request = async (url, options = {}) => {
     const response = await fetch(`${API_URL}${url}`, {
@@ -130,9 +117,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     return data
   }
 
-  // =====================================
-  // REQUEST EMAIL CHANGE OTP
-  // =====================================
+  // ACCOUNT EMAIL CHANGE
 
   const handleRequestEmailOtp = async () => {
     setError('')
@@ -161,10 +146,6 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     }
   }
 
-  // =====================================
-  // VERIFY EMAIL CHANGE OTP
-  // =====================================
-
   const handleVerifyEmailOtp = async () => {
     setError('')
     setMessage('')
@@ -191,7 +172,6 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
       }
 
       onProfileUpdate(data.user)
-
       setNewEmail('')
       setEmailOtp('')
       setEmailOtpSent(false)
@@ -204,14 +184,11 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     }
   }
 
-  // =====================================
   // STAFF MANAGEMENT
-  // =====================================
 
   const fetchStaff = useCallback(async () => {
     try {
       setLoading(true)
-
       const data = await request('/api/admin/staff')
       setStaff(data.staff || [])
     } catch (err) {
@@ -221,14 +198,11 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     }
   }, [token])
 
-  // =====================================
   // VENDOR MANAGEMENT
-  // =====================================
 
   const fetchVendors = useCallback(async () => {
     try {
       setVendorsLoading(true)
-
       const data = await request('/api/admin/vendors')
       setVendors(data.vendors || [])
     } catch (err) {
@@ -238,9 +212,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     }
   }, [token])
 
-  // =====================================
   // BOOKINGS AND AVAILABLE VENDORS
-  // =====================================
 
   const fetchBookings = useCallback(async () => {
     try {
@@ -266,9 +238,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     fetchBookings()
   }, [fetchStaff, fetchVendors, fetchBookings])
 
-  // =====================================
   // LOGOUT
-  // =====================================
 
   const handleLogout = () => {
     localStorage.removeItem('harvestiq_admin_token')
@@ -276,9 +246,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     onLogout()
   }
 
-  // =====================================
   // CREATE STAFF
-  // =====================================
 
   const changeCreateRole = role => {
     setForm(previous => ({
@@ -324,32 +292,29 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   }
 
   const createStaff = async e => {
-  e.preventDefault()
+    e.preventDefault()
 
-  setCreating(true)
-  setError('')
-  setMessage('')
+    setCreating(true)
+    setError('')
+    setMessage('')
 
-  try {
-    await request('/api/admin/staff', {
-      method: 'POST',
-      body: JSON.stringify(form)
-    })
+    try {
+      await request('/api/admin/staff', {
+        method: 'POST',
+        body: JSON.stringify(form)
+      })
 
-    setMessage('Staff account created successfully.')
-    setForm({ ...emptyForm })
-
-    await fetchStaff()
-  } catch (err) {
-    setError(err.message)
-  } finally {
-    setCreating(false)
+      setMessage('Staff account created successfully.')
+      setForm({ ...emptyForm })
+      await fetchStaff()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setCreating(false)
+    }
   }
-  }
 
-  // =====================================
   // EDIT STAFF
-  // =====================================
 
   const openEditor = member => {
     const assignedModules = member.assignedModules || []
@@ -417,7 +382,6 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
 
   const saveStaffChanges = async e => {
     e.preventDefault()
-
     if (!editingStaff) return
 
     setSaving(true)
@@ -452,7 +416,6 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
 
       setEditingStaff(null)
       setMessage('Staff profile and permissions updated.')
-
       await fetchStaff()
     } catch (err) {
       setError(err.message)
@@ -500,9 +463,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     }
   }
 
-  // =====================================
   // VENDOR ACTIONS
-  // =====================================
 
   const vendorAction = async (vendor, action) => {
     const vendorName = vendor.name || vendor.businessName || vendor.email
@@ -538,9 +499,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     }
   }
 
-  // =====================================
   // ASSIGN BOOKING TO VENDOR
-  // =====================================
 
   const assignBooking = async (bookingId, vendorId) => {
     if (!vendorId) return
@@ -564,73 +523,71 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     }
   }
 
-  // =====================================
   // SHARED FORM COMPONENTS
-  // =====================================
 
   const renderPermissionEditor = (
-  assignedModules,
-  permissions,
-  onChange,
-  staffRole
-) => (
-  <div style={{ marginTop: 20 }}>
-    <h3>Individual Module Permissions</h3>
+    assignedModules,
+    permissions,
+    onChange,
+    staffRole
+  ) => (
+    <div style={{ marginTop: 20 }}>
+      <h3>Individual Module Permissions</h3>
 
-    <p style={mutedText}>
-      View access is automatically enabled for assigned modules.
-      Select Add or Edit when required. Delete access is reserved for Admin.
-    </p>
-
-    {assignedModules.length === 0 && (
       <p style={mutedText}>
-        Assign at least one module to configure permissions.
+        View access is automatically enabled for assigned modules.
+        Select Add or Edit when required. Delete access is reserved for Admin.
       </p>
-    )}
 
-    {assignedModules.map(module => {
-      const roleLimit = getModulePermissionLimit(module, staffRole)
+      {assignedModules.length === 0 && (
+        <p style={mutedText}>
+          Assign at least one module to configure permissions.
+        </p>
+      )}
 
-      return (
-        <div key={module} style={permissionCard}>
-          <strong>{moduleLabel(module)}</strong>
+      {assignedModules.map(module => {
+        const roleLimit = getModulePermissionLimit(module, staffRole)
 
-          <div style={permissionGrid}>
-            <span style={permissionLabel}>
-              View: Enabled automatically
-            </span>
+        return (
+          <div key={module} style={permissionCard}>
+            <strong>{moduleLabel(module)}</strong>
 
-            {['add', 'edit'].map(action => (
-              <label
-                key={action}
-                style={{
-                  ...permissionLabel,
-                  opacity: roleLimit[action] ? 1 : 0.5,
-                  cursor: roleLimit[action] ? 'pointer' : 'not-allowed'
-                }}
-              >
-                <input
-                  type="checkbox"
-                  checked={permissions[module]?.[action] === true}
-                  disabled={!roleLimit[action]}
-                  onChange={e =>
-                    onChange(module, action, e.target.checked)
-                  }
-                />
-                {' '}
-                {capitalize(action)}
-              </label>
-            ))}
+            <div style={permissionGrid}>
+              <span style={permissionLabel}>
+                View: Enabled automatically
+              </span>
 
-            <span style={{ ...permissionLabel, opacity: 0.6 }}>
-              Delete: Admin only
-            </span>
+              {['add', 'edit'].map(action => (
+                <label
+                  key={action}
+                  style={{
+                    ...permissionLabel,
+                    opacity: roleLimit[action] ? 1 : 0.5,
+                    cursor: roleLimit[action] ? 'pointer' : 'not-allowed'
+                  }}
+                >
+                  <input
+                    type="checkbox"
+                    checked={permissions[module]?.[action] === true}
+                    disabled={!roleLimit[action]}
+                    onChange={e =>
+                      onChange(module, action, e.target.checked)
+                    }
+                  />
+                  {' '}
+                  {capitalize(action)}
+                </label>
+              ))}
+
+              <span style={{ ...permissionLabel, opacity: 0.6 }}>
+                Delete: Admin only
+              </span>
+            </div>
           </div>
-        </div>
-      )
-    })}
-  </div>
-)
+        )
+      })}
+    </div>
+  )
 
   const renderModuleSelector = (assignedModules, onChange) => (
     <div style={moduleGrid}>
@@ -640,16 +597,15 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
             type="checkbox"
             checked={assignedModules.includes(module)}
             onChange={() => onChange(module)}
-          />{' '}
+          />
+          {' '}
           {moduleLabel(module)}
         </label>
       ))}
     </div>
   )
 
-  // =====================================
   // VENDOR FILTERS
-  // =====================================
 
   const pendingVendors = vendors.filter(
     vendor => vendor.vendorApprovalStatus === 'pending'
@@ -679,9 +635,26 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     return true
   })
 
+  // STAFF SEARCH
+
+  const searchTerm = staffSearch.trim().toLowerCase()
+
+  const filteredStaff = staff.filter(member => {
+    const searchableText = [
+      member.name,
+      member.email,
+      member.staffRole,
+      ...(member.assignedModules || [])
+    ].filter(Boolean).join(' ').toLowerCase()
+
+    return searchableText.includes(searchTerm)
+  })
+
   // Supports populated vendor objects and legacy string IDs.
+
   const getBookingVendorId = booking => {
     if (!booking.vendorId) return ''
+
     return typeof booking.vendorId === 'object'
       ? booking.vendorId._id || ''
       : booking.vendorId
@@ -691,9 +664,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     booking => Boolean(getBookingVendorId(booking))
   )
 
-  // =====================================
   // DASHBOARD UI
-  // =====================================
 
   return (
     <div style={pageStyle}>
@@ -710,8 +681,6 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
           Sign Out
         </button>
       </header>
-
-      {/* WELCOME */}
 
       <section style={{ margin: '30px 0' }}>
         <h2>Welcome, {profile?.name || 'Administrator'}!</h2>
@@ -867,23 +836,21 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
 
             <label style={fieldLabel}>Staff Designation</label>
 
-          <select
-  value={editingStaff.staffRole}
-  onChange={e => changeEditRole(e.target.value)}
-  style={inputStyle}
->
-  {editingStaff.staffRole === 'Viewer' && (
-    <option value="Viewer">
-      Viewer (Legacy Account)
-    </option>
-  )}
+            <select
+              value={editingStaff.staffRole}
+              onChange={e => changeEditRole(e.target.value)}
+              style={inputStyle}
+            >
+              {editingStaff.staffRole === 'Viewer' && (
+                <option value="Viewer">Viewer (Legacy Account)</option>
+              )}
 
-  {staffRoles.map(role => (
-    <option key={role} value={role}>
-      {role}
-    </option>
-  ))}
-</select>
+              {staffRoles.map(role => (
+                <option key={role} value={role}>
+                  {role}
+                </option>
+              ))}
+            </select>
 
             <h3>Assigned Modules</h3>
 
@@ -921,13 +888,27 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
           </button>
         </div>
 
+        <label style={fieldLabel}>Search Staff</label>
+
+        <input
+          type="search"
+          value={staffSearch}
+          onChange={e => setStaffSearch(e.target.value)}
+          placeholder="Search by name, email, designation or module..."
+          style={{ ...inputStyle, maxWidth: 500 }}
+        />
+
         {loading && <p>Loading staff accounts...</p>}
 
         {!loading && staff.length === 0 && (
           <p style={mutedText}>No staff accounts found.</p>
         )}
 
-        {!loading && staff.map(member => (
+        {!loading && staff.length > 0 && filteredStaff.length === 0 && (
+          <p style={mutedText}>No staff accounts match your search.</p>
+        )}
+
+        {!loading && filteredStaff.map(member => (
           <article key={member._id} style={staffCard}>
             <div style={{ flex: 1, minWidth: 220 }}>
               <h3>{member.name}</h3>
@@ -1336,9 +1317,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   )
 }
 
-// =====================================
 // STYLES
-// =====================================
 
 const pageStyle = {
   minHeight: '100vh',
