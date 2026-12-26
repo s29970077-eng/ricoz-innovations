@@ -10,55 +10,35 @@ const availableModules = [
 ]
 
 const actions = ['view', 'add', 'edit', 'delete']
-const staffRoles = ['Manager', 'Operator', 'Viewer']
 
-const fullAccess = { view: true, add: true, edit: true, delete: true }
-const viewOnly = { view: true, add: false, edit: false, delete: false }
-const noAccess = { view: false, add: false, edit: false, delete: false }
+const staffRoles = ['Manager', 'Operator']
 
-const moduleRoleDefaults = {
-  Manager: {
-    units: viewOnly,
-    payments: fullAccess,
-    reports: fullAccess,
-    notifications: viewOnly,
-    map: viewOnly,
-    investor: viewOnly
-  },
-  Operator: {
-    farmers: fullAccess,
-    bookings: fullAccess,
-    units: viewOnly,
-    processing: fullAccess,
-    notifications: viewOnly
-  },
-  Viewer: {
-    farmers: viewOnly,
-    bookings: viewOnly,
-    services: viewOnly,
-    units: viewOnly,
-    processing: viewOnly,
-    payments: viewOnly,
-    reports: viewOnly,
-    notifications: viewOnly,
-    map: viewOnly,
-    investor: viewOnly
-  }
+const viewOnly = {
+  view: true,
+  add: false,
+  edit: false,
+  delete: false
 }
 
-const getModulePermissionLimit = (module, staffRole) => {
-  if (module === 'support') {
-    return { view: true, add: true, edit: true, delete: false }
-  }
-
-  return moduleRoleDefaults[staffRole]?.[module] || noAccess
+const standardStaffAccess = {
+  view: true,
+  add: true,
+  edit: true,
+  delete: false
 }
+
+// Both new staff designations share the same permission limits.
+// Viewer remains supported only for existing accounts.
+const getModulePermissionLimit = (_module, staffRole) =>
+  staffRole === 'Viewer'
+    ? viewOnly
+    : standardStaffAccess
 
 const emptyForm = {
   name: '',
   email: '',
   password: '',
-  staffRole: 'Viewer',
+  staffRole: 'Operator',
   assignedModules: [],
   permissions: {}
 }
@@ -76,17 +56,19 @@ const createDefaultPermissions = (modules, role, existing = {}) => {
 
     const roleLimit = getModulePermissionLimit(module, role)
 
-    actions.forEach(action => {
-      const requested = existing?.[module]?.[action]
-      const defaultEnabled = module === 'support'
-        ? false
-        : roleLimit[action] === true
+actions.forEach(action => {
+  const requested = existing?.[module]?.[action]
 
-      result[module][action] =
-        roleLimit[action] === true &&
-        (typeof requested === 'boolean' ? requested : defaultEnabled)
-    })
-  })
+  if (action === 'view') {
+    result[module][action] = true
+  } else if (action === 'delete') {
+    result[module][action] = false
+  } else {
+    result[module][action] =
+      roleLimit[action] === true &&
+      (typeof requested === 'boolean' ? requested : false)
+  }
+})  
 
   return result
 }
@@ -598,9 +580,9 @@ console.log('INVALID MODULES:', form.assignedModules.filter(
       <h3>Individual Module Permissions</h3>
 
       <p style={mutedText}>
-        Select exactly what this staff member can do in each assigned module.
-        Their designation sets the maximum permissions.
-      </p>
+  View access is automatically enabled for assigned modules.
+  Select Add or Edit when required. Delete access is reserved for Admin.
+</p>
 
       {assignedModules.length === 0 && (
         <p style={mutedText}>
@@ -615,33 +597,36 @@ console.log('INVALID MODULES:', form.assignedModules.filter(
           <div key={module} style={permissionCard}>
             <strong>{moduleLabel(module)}</strong>
 
-            <div style={permissionGrid}>
-              {actions.map(action => (
-                <label
-                  key={action}
-                  style={{
-                    ...permissionLabel,
-                    opacity: roleLimit[action] ? 1 : 0.5,
-                    cursor: roleLimit[action] ? 'pointer' : 'not-allowed'
-                  }}
-                >
-                  <input
-                    type="checkbox"
-                    checked={permissions[module]?.[action] === true}
-                    disabled={!roleLimit[action]}
-                    onChange={e =>
-                      onChange(module, action, e.target.checked)
-                    }
-                  />{' '}
-                  {capitalize(action)}
-                </label>
-              ))}
-            </div>
-          </div>
-        )
-      })}
-    </div>
-  )
+           <div style={permissionGrid}>
+  <span style={permissionLabel}>
+    View: Enabled automatically
+  </span>
+
+  {['add', 'edit'].map(action => (
+    <label
+      key={action}
+      style={{
+        ...permissionLabel,
+        opacity: roleLimit[action] ? 1 : 0.5,
+        cursor: roleLimit[action] ? 'pointer' : 'not-allowed'
+      }}
+    >
+      <input
+        type="checkbox"
+        checked={permissions[module]?.[action] === true}
+        disabled={!roleLimit[action]}
+        onChange={e =>
+          onChange(module, action, e.target.checked)
+        }
+      />{' '}
+      {capitalize(action)}
+    </label>
+  ))}
+
+  <span style={{ ...permissionLabel, opacity: 0.6 }}>
+    Delete: Admin only
+  </span>
+</div> 
 
   const renderModuleSelector = (assignedModules, onChange) => (
     <div style={moduleGrid}>
@@ -878,15 +863,23 @@ console.log('INVALID MODULES:', form.assignedModules.filter(
 
             <label style={fieldLabel}>Staff Designation</label>
 
-            <select
-              value={editingStaff.staffRole}
-              onChange={e => changeEditRole(e.target.value)}
-              style={inputStyle}
-            >
-              {staffRoles.map(role => (
-                <option key={role} value={role}>{role}</option>
-              ))}
-            </select>
+          <select
+  value={editingStaff.staffRole}
+  onChange={e => changeEditRole(e.target.value)}
+  style={inputStyle}
+>
+  {editingStaff.staffRole === 'Viewer' && (
+    <option value="Viewer">
+      Viewer (Legacy Account)
+    </option>
+  )}
+
+  {staffRoles.map(role => (
+    <option key={role} value={role}>
+      {role}
+    </option>
+  ))}
+</select>
 
             <h3>Assigned Modules</h3>
 
