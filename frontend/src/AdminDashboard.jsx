@@ -572,62 +572,68 @@ console.log('INVALID MODULES:', form.assignedModules.filter(
   // =====================================
 
   const renderPermissionEditor = (
-    assignedModules,
-    permissions,
-    onChange,
-    staffRole
-  ) => (
-    <div style={{ marginTop: 20 }}>
-      <h3>Individual Module Permissions</h3>
+  assignedModules,
+  permissions,
+  onChange,
+  staffRole
+) => (
+  <div style={{ marginTop: 20 }}>
+    <h3>Individual Module Permissions</h3>
 
+    <p style={mutedText}>
+      View access is automatically enabled for assigned modules.
+      Select Add or Edit when required. Delete access is reserved for Admin.
+    </p>
+
+    {assignedModules.length === 0 && (
       <p style={mutedText}>
-  View access is automatically enabled for assigned modules.
-  Select Add or Edit when required. Delete access is reserved for Admin.
-</p>
+        Assign at least one module to configure permissions.
+      </p>
+    )}
 
-      {assignedModules.length === 0 && (
-        <p style={mutedText}>
-          Assign at least one module to configure permissions.
-        </p>
-      )}
+    {assignedModules.map(module => {
+      const roleLimit = getModulePermissionLimit(module, staffRole)
 
-      {assignedModules.map(module => {
-        const roleLimit = getModulePermissionLimit(module, staffRole)
+      return (
+        <div key={module} style={permissionCard}>
+          <strong>{moduleLabel(module)}</strong>
 
-        return (
-          <div key={module} style={permissionCard}>
-            <strong>{moduleLabel(module)}</strong>
+          <div style={permissionGrid}>
+            <span style={permissionLabel}>
+              View: Enabled automatically
+            </span>
 
-           <div style={permissionGrid}>
-  <span style={permissionLabel}>
-    View: Enabled automatically
-  </span>
+            {['add', 'edit'].map(action => (
+              <label
+                key={action}
+                style={{
+                  ...permissionLabel,
+                  opacity: roleLimit[action] ? 1 : 0.5,
+                  cursor: roleLimit[action] ? 'pointer' : 'not-allowed'
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={permissions[module]?.[action] === true}
+                  disabled={!roleLimit[action]}
+                  onChange={e =>
+                    onChange(module, action, e.target.checked)
+                  }
+                />
+                {' '}
+                {capitalize(action)}
+              </label>
+            ))}
 
-  {['add', 'edit'].map(action => (
-    <label
-      key={action}
-      style={{
-        ...permissionLabel,
-        opacity: roleLimit[action] ? 1 : 0.5,
-        cursor: roleLimit[action] ? 'pointer' : 'not-allowed'
-      }}
-    >
-      <input
-        type="checkbox"
-        checked={permissions[module]?.[action] === true}
-        disabled={!roleLimit[action]}
-        onChange={e =>
-          onChange(module, action, e.target.checked)
-        }
-      />{' '}
-      {capitalize(action)}
-    </label>
-  ))}
-
-  <span style={{ ...permissionLabel, opacity: 0.6 }}>
-    Delete: Admin only
-  </span>
-</div> 
+            <span style={{ ...permissionLabel, opacity: 0.6 }}>
+              Delete: Admin only
+            </span>
+          </div>
+        </div>
+      )
+    })}
+  </div>
+)
 
   const renderModuleSelector = (assignedModules, onChange) => (
     <div style={moduleGrid}>
