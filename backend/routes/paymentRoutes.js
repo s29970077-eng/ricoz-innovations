@@ -6,6 +6,10 @@ const Payment = require("../models/Payment");
 const Booking = require("../models/Booking");
 
 const {
+  createCustomerNotification
+} = require("../notificationService");
+
+const {
   protect,
   moduleAccess,
   permissionForRequest
@@ -15,6 +19,49 @@ const router = express.Router();
 
 router.use(protect);
 router.use(moduleAccess("payments"));
+
+async function notifyPaymentCustomer(payment, booking = null) {
+  const customerId =
+    payment.customer || booking?.customerId;
+
+  if (!customerId) {
+    return;
+  }
+
+  const statusMessages = {
+    Pending: {
+      title: "Payment recorded",
+      message: `A payment of ₹${Number(payment.amount).toLocaleString("en-IN")} has been recorded and is awaiting confirmation.`
+    },
+    Completed: {
+      title: "Payment completed",
+      message: `Your payment of ₹${Number(payment.amount).toLocaleString("en-IN")} has been marked as completed.`
+    },
+    Failed: {
+      title: "Payment unsuccessful",
+      message: `Your payment of ₹${Number(payment.amount).toLocaleString("en-IN")} could not be completed. Please contact the team if you need assistance.`
+    },
+    Refunded: {
+      title: "Payment refunded",
+      message: `Your payment of ₹${Number(payment.amount).toLocaleString("en-IN")} has been marked as refunded.`
+    }
+  };
+
+  const notification = statusMessages[payment.status];
+
+  if (!notification) {
+    return;
+  }
+
+  await createCustomerNotification({
+    customerId,
+    type: "payment",
+    title: notification.title,
+    message: notification.message,
+    relatedBooking: payment.booking || booking?._id || null,
+    relatedPayment: payment._id
+  });
+}
 
 // =====================================
 // GET ALL PAYMENTS
@@ -27,16 +74,17 @@ router.get("/", permissionForRequest("payments"), async (req, res) => {
       .populate("customer", "name email")
       .sort({ createdAt: -1 });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       count: payments.length,
       payments
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Fetch payments error:", error);
+
+    return res.status(500).json({
       success: false,
-      message: "Failed to fetch payments",
-      error: error.message
+      message: "Failed to fetch payments"
     });
   }
 });
@@ -59,12 +107,18 @@ router.post("/", permissionForRequest("payments"), async (req, res) => {
       notes
     } = req.body;
 
-    if (amount === undefined || !Number.isFinite(Number(amount)) || Number(amount) < 0) {
+    if (
+      amount === undefined ||
+      !Number.isFinite(Number(amount)) ||
+      Number(amount) < 0
+    ) {
       return res.status(400).json({
         success: false,
         message: "Enter a valid non-negative payment amount"
       });
     }
+
+    let existingBooking = null;
 
     if (booking) {
       if (!mongoose.isValidObjectId(booking)) {
@@ -74,7 +128,7 @@ router.post("/", permissionForRequest("payments"), async (req, res) => {
         });
       }
 
-      const existingBooking = await Booking.findById(booking);
+      existingBooking = await Booking.findById(booking);
 
       if (!existingBooking) {
         return res.status(404).json({
@@ -99,13 +153,17 @@ router.post("/", permissionForRequest("payments"), async (req, res) => {
       notes: notes || ""
     });
 
-    res.status(201).json({
+    await notifyPaymentCustomer(payment, existingBooking);
+
+    return res.status(201).json({
       success: true,
       message: "Payment recorded successfully",
       payment
     });
   } catch (error) {
-    res.status(400).json({
+    console.error("Create payment error:", error);
+
+    return res.status(400).json({
       success: false,
       message: "Failed to record payment",
       error: error.message
@@ -137,12 +195,14 @@ router.get("/:id", permissionForRequest("payments"), async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       payment
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Fetch payment error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Failed to fetch payment",
       error: error.message
@@ -162,6 +222,17 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
         message: "Invalid payment ID"
       });
     }
+
+    const existingPayment = await Payment.findById(req.params.id);
+
+    if (!existingPayment) {
+      return res.status(404).json({
+        success: false,
+        message: "Payment not found"
+      });
+    }
+
+    const previousStatus = existingPayment.status;
 
     const allowedFields = [
       "booking",
@@ -185,7 +256,10 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
 
     if (
       updates.amount !== undefined &&
-      (!Number.isFinite(Number(updates.amount)) || Number(updates.amount) < 0)
+      (
+        !Number.isFinite(Number(updates.amount)) ||
+        Number(updates.amount) < 0
+      )
     ) {
       return res.status(400).json({
         success: false,
@@ -197,17 +271,24 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
       updates.amount = Number(updates.amount);
     }
 
-    if (updates.booking) {
-      if (!mongoose.isValidObjectId(updates.booking)) {
+    let linkedBooking = null;
+
+    const bookingId =
+      updates.booking !== undefined
+        ? updates.booking
+        : existingPayment.booking;
+
+    if (bookingId) {
+      if (!mongoose.isValidObjectId(bookingId)) {
         return res.status(400).json({
           success: false,
           message: "Invalid booking ID"
         });
       }
 
-      const existingBooking = await Booking.findById(updates.booking);
+      linkedBooking = await Booking.findById(bookingId);
 
-      if (!existingBooking) {
+      if (!linkedBooking) {
         return res.status(404).json({
           success: false,
           message: "Booking not found"
@@ -215,14 +296,20 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
       }
     }
 
-    if (updates.status === "Completed" && !updates.paymentDate) {
+    if (
+      updates.status === "Completed" &&
+      !updates.paymentDate
+    ) {
       updates.paymentDate = new Date();
     }
 
     const payment = await Payment.findByIdAndUpdate(
       req.params.id,
       { $set: updates },
-      { new: true, runValidators: true }
+      {
+        new: true,
+        runValidators: true
+      }
     );
 
     if (!payment) {
@@ -232,13 +319,22 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    if (
+      updates.status !== undefined &&
+      updates.status !== previousStatus
+    ) {
+      await notifyPaymentCustomer(payment, linkedBooking);
+    }
+
+    return res.status(200).json({
       success: true,
       message: "Payment updated successfully",
       payment
     });
   } catch (error) {
-    res.status(400).json({
+    console.error("Update payment error:", error);
+
+    return res.status(400).json({
       success: false,
       message: "Failed to update payment",
       error: error.message
@@ -275,6 +371,16 @@ router.patch("/:id/status", permissionForRequest("payments"), async (req, res) =
       });
     }
 
+    const existingPayment = await Payment.findById(req.params.id);
+
+    if (!existingPayment) {
+      return res.status(404).json({
+        success: false,
+        message: "Payment not found"
+      });
+    }
+
+    const previousStatus = existingPayment.status;
     const updates = { status };
 
     if (status === "Completed") {
@@ -284,7 +390,10 @@ router.patch("/:id/status", permissionForRequest("payments"), async (req, res) =
     const payment = await Payment.findByIdAndUpdate(
       req.params.id,
       { $set: updates },
-      { new: true, runValidators: true }
+      {
+        new: true,
+        runValidators: true
+      }
     );
 
     if (!payment) {
@@ -294,13 +403,23 @@ router.patch("/:id/status", permissionForRequest("payments"), async (req, res) =
       });
     }
 
-    res.status(200).json({
+    if (status !== previousStatus) {
+      const linkedBooking = payment.booking
+        ? await Booking.findById(payment.booking)
+        : null;
+
+      await notifyPaymentCustomer(payment, linkedBooking);
+    }
+
+    return res.status(200).json({
       success: true,
       message: "Payment status updated successfully",
       payment
     });
   } catch (error) {
-    res.status(400).json({
+    console.error("Update payment status error:", error);
+
+    return res.status(400).json({
       success: false,
       message: "Failed to update payment status",
       error: error.message
@@ -330,12 +449,14 @@ router.delete("/:id", permissionForRequest("payments"), async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Payment deleted successfully"
     });
   } catch (error) {
-    res.status(500).json({
+    console.error("Delete payment error:", error);
+
+    return res.status(500).json({
       success: false,
       message: "Failed to delete payment",
       error: error.message
