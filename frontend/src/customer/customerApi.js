@@ -76,6 +76,31 @@ export function getMyBookings() {
   return request("/bookings/customer/my-bookings");
 }
 
+export function requestBookingChange(bookingId, requestType, message) {
+  if (!bookingId) {
+    return Promise.reject(new Error("Booking ID is required."));
+  }
+
+  if (!["Change", "Cancellation"].includes(requestType)) {
+    return Promise.reject(new Error("Invalid booking request type."));
+  }
+
+  if (!message || !message.trim()) {
+    return Promise.reject(new Error("Please provide a message."));
+  }
+
+  return request(
+    `/bookings/customer/${encodeURIComponent(bookingId)}/request`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        requestType,
+        message: message.trim()
+      })
+    }
+  );
+}
+
 // Active services
 export function getServices() {
   return request("/services/active");
@@ -84,11 +109,4 @@ export function getServices() {
 // Customer payment history
 export function getMyPayments() {
   return request("/customer/payments");
-}
-
-// Booking changes are not supported yet.
-export function requestBookingChange() {
-  return Promise.reject(
-    new Error("Booking changes are not available yet.")
-  );
 }
