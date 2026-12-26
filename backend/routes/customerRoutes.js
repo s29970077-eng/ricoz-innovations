@@ -9,6 +9,7 @@ const {
 const Payment = require("../models/Payment");
 const User = require("../models/User");
 const Notification = require("../models/Notification");
+const NotificationPreference = require("../models/NotificationPreference");
 
 const router = express.Router();
 
@@ -24,6 +25,17 @@ const passwordChangeLimiter = rateLimit({
     message: "Too many password change attempts. Please try again later."
   }
 });
+
+const DEFAULT_NOTIFICATION_PREFERENCES = {
+  booking: true,
+  payment: true,
+  service: true,
+  account: true
+};
+
+const NOTIFICATION_PREFERENCE_KEYS = Object.keys(
+  DEFAULT_NOTIFICATION_PREFERENCES
+);
 
 // =====================================
 // GET CUSTOMER PROFILE
@@ -254,6 +266,108 @@ router.get("/notifications", async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to fetch notifications."
+    });
+  }
+});
+
+// =====================================
+// GET CUSTOMER NOTIFICATION PREFERENCES
+// =====================================
+
+router.get("/notifications/preferences", async (req, res) => {
+  try {
+    const savedPreferences = await NotificationPreference.findOne({
+      customerId: req.user._id
+    }).lean();
+
+    const preferences = {
+      ...DEFAULT_NOTIFICATION_PREFERENCES
+    };
+
+    if (savedPreferences) {
+      NOTIFICATION_PREFERENCE_KEYS.forEach((key) => {
+        if (typeof savedPreferences[key] === "boolean") {
+          preferences[key] = savedPreferences[key];
+        }
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      preferences
+    });
+  } catch (error) {
+    console.error("Fetch notification preferences error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to fetch notification preferences."
+    });
+  }
+});
+
+// =====================================
+// UPDATE CUSTOMER NOTIFICATION PREFERENCES
+// =====================================
+
+router.put("/notifications/preferences", async (req, res) => {
+  try {
+    const updates = {};
+
+    for (const key of NOTIFICATION_PREFERENCE_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(req.body, key)) {
+        if (typeof req.body[key] !== "boolean") {
+          return res.status(400).json({
+            success: false,
+            message: `The ${key} notification preference must be true or false.`
+          });
+        }
+
+        updates[key] = req.body[key];
+      }
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "At least one valid notification preference is required."
+      });
+    }
+
+    const preferences = await NotificationPreference.findOneAndUpdate(
+      {
+        customerId: req.user._id
+      },
+      {
+        $set: updates,
+        $setOnInsert: {
+          customerId: req.user._id
+        }
+      },
+      {
+        new: true,
+        upsert: true,
+        runValidators: true,
+        setDefaultsOnInsert: true
+      }
+    ).lean();
+
+    return res.status(200).json({
+      success: true,
+      message: "Notification preferences saved successfully.",
+      preferences: {
+        booking: preferences.booking,
+        payment: preferences.payment,
+        service: preferences.service,
+        account: preferences.account
+      }
+    });
+  } catch (error) {
+    console.error("Update notification preferences error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to save notification preferences."
     });
   }
 });
