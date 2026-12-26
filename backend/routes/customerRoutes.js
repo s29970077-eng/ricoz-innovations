@@ -1,4 +1,3 @@
-
 const express = require("express");
 const { rateLimit } = require("express-rate-limit");
 
@@ -9,6 +8,7 @@ const {
 
 const Payment = require("../models/Payment");
 const User = require("../models/User");
+const Notification = require("../models/Notification");
 
 const router = express.Router();
 
@@ -219,6 +219,122 @@ router.get("/payments", async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to fetch payment history"
+    });
+  }
+});
+
+// =====================================
+// GET CUSTOMER'S OWN NOTIFICATIONS
+// =====================================
+
+router.get("/notifications", async (req, res) => {
+  try {
+    const notifications = await Notification.find({
+      customerId: req.user._id
+    })
+      .select(
+        "type title message relatedBooking relatedPayment isRead readAt createdAt"
+      )
+      .sort({ createdAt: -1 })
+      .lean();
+
+    const unreadCount = notifications.filter(
+      (notification) => !notification.isRead
+    ).length;
+
+    return res.status(200).json({
+      success: true,
+      count: notifications.length,
+      unreadCount,
+      notifications
+    });
+  } catch (error) {
+    console.error("Customer notifications error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to fetch notifications."
+    });
+  }
+});
+
+// =====================================
+// MARK ONE CUSTOMER NOTIFICATION AS READ
+// =====================================
+
+router.patch("/notifications/:id/read", async (req, res) => {
+  try {
+    const notification = await Notification.findOneAndUpdate(
+      {
+        _id: req.params.id,
+        customerId: req.user._id
+      },
+      {
+        $set: {
+          isRead: true,
+          readAt: new Date()
+        }
+      },
+      {
+        new: true,
+        runValidators: true
+      }
+    ).select(
+      "type title message relatedBooking relatedPayment isRead readAt createdAt"
+    );
+
+    if (!notification) {
+      return res.status(404).json({
+        success: false,
+        message: "Notification not found."
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Notification marked as read.",
+      notification
+    });
+  } catch (error) {
+    console.error("Mark notification as read error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update notification."
+    });
+  }
+});
+
+// =====================================
+// MARK ALL CUSTOMER NOTIFICATIONS AS READ
+// =====================================
+
+router.patch("/notifications/read-all", async (req, res) => {
+  try {
+    const result = await Notification.updateMany(
+      {
+        customerId: req.user._id,
+        isRead: false
+      },
+      {
+        $set: {
+          isRead: true,
+          readAt: new Date()
+        }
+      }
+    );
+
+    return res.status(200).json({
+      success: true,
+      message: "All notifications marked as read.",
+      modifiedCount: result.modifiedCount
+    });
+  } catch (error) {
+    console.error("Mark all notifications as read error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to update notifications."
     });
   }
 });
