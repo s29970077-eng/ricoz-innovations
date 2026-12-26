@@ -550,3 +550,87 @@
     display: none !important;
   }
 }
+
+/* =========================================
+   EXPANDABLE PAYMENT TRANSACTION DETAILS
+========================================= */
+
+.cp-payment-details-btn {
+  padding: 7px 11px;
+  border: 1px solid var(--cp-border, #dfe3e8);
+  border-radius: 8px;
+  background: var(--cp-card, #fff);
+  color: #16834b;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.cp-payment-details-btn:hover {
+  background: #e8f6ed;
+}
+
+.cp-payment-detail-row td {
+  padding: 0 16px 17px;
+  background: var(--cp-table-head, #f8fafb);
+  white-space: normal;
+}
+
+.cp-payment-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 15px;
+  padding: 17px;
+  border: 1px solid var(--cp-border, #e5e7eb);
+  border-radius: 11px;
+  background: var(--cp-card, #fff);
+}
+
+.cp-payment-detail-grid > div {
+  min-width: 0;
+}
+
+.cp-payment-detail-grid span {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--cp-muted, #6b7280);
+  font-size: 11px;
+}
+
+.cp-payment-detail-grid strong {
+  display: block;
+  overflow-wrap: anywhere;
+  color: var(--cp-text, #1f2937);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.cp-payment-detail-note {
+  grid-column: 1 / -1;
+}
+
+.cp-dark .cp-payment-details-btn:hover {
+  background: #203b2b;
+}
+
+/* Mobile layout */
+
+@media (max-width: 650px) {
+  .cp-payment-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+    padding: 13px;
+  }
+}
+
+@media (max-width: 420px) {
+  .cp-payment-detail-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .cp-payment-detail-note {
+    grid-column: auto;
+  }
+}
