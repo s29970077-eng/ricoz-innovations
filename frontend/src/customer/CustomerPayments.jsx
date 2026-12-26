@@ -92,15 +92,54 @@ export default function CustomerPayments() {
 
     if (!Number.isFinite(amount)) return "—";
 
+    const normalizedCurrency = String(currency || "INR")
+      .trim()
+      .toUpperCase();
+
     try {
       return amount.toLocaleString("en-IN", {
         style: "currency",
-        currency: currency || "INR",
+        currency: normalizedCurrency,
         maximumFractionDigits: 2
       });
     } catch {
-      return `${currency || "INR"} ${amount.toLocaleString("en-IN")}`;
+      return `${normalizedCurrency} ${amount.toLocaleString("en-IN", {
+        maximumFractionDigits: 2
+      })}`;
     }
+  }
+
+  // Keep amounts in different currencies separate.
+  function formatTotalsByCurrency(items) {
+    const totals = new Map();
+
+    items.forEach((payment) => {
+      const amount = Number(payment.amount);
+
+      if (!Number.isFinite(amount)) return;
+
+      const currency = String(payment.currency || "INR")
+        .trim()
+        .toUpperCase();
+
+      totals.set(
+        currency,
+        (totals.get(currency) || 0) + amount
+      );
+    });
+
+    if (totals.size === 0) {
+      return formatAmount(0, "INR");
+    }
+
+    return Array.from(totals.entries())
+      .sort(([currencyA], [currencyB]) =>
+        currencyA.localeCompare(currencyB)
+      )
+      .map(([currency, amount]) =>
+        formatAmount(amount, currency)
+      )
+      .join(" · ");
   }
 
   function getStatusClass(status) {
@@ -121,13 +160,16 @@ export default function CustomerPayments() {
     return "cp-payment-status";
   }
 
-  const totalPaid = safePayments
-    .filter((item) => item.status === "Completed")
-    .reduce((total, item) => total + Number(item.amount || 0), 0);
+  const completedPayments = safePayments.filter(
+    (item) => item.status === "Completed"
+  );
 
-  const pendingAmount = safePayments
-    .filter((item) => item.status === "Pending")
-    .reduce((total, item) => total + Number(item.amount || 0), 0);
+  const pendingPayments = safePayments.filter(
+    (item) => item.status === "Pending"
+  );
+
+  const totalPaid = formatTotalsByCurrency(completedPayments);
+  const pendingAmount = formatTotalsByCurrency(pendingPayments);
 
   return (
     <section className="cp-payments-page">
@@ -167,7 +209,7 @@ export default function CustomerPayments() {
           <div>
             <span>Total paid</span>
             <strong>
-              {loading ? "Loading..." : formatAmount(totalPaid)}
+              {loading ? "Loading..." : totalPaid}
             </strong>
           </div>
         </article>
@@ -180,7 +222,7 @@ export default function CustomerPayments() {
           <div>
             <span>Pending amount</span>
             <strong>
-              {loading ? "Loading..." : formatAmount(pendingAmount)}
+              {loading ? "Loading..." : pendingAmount}
             </strong>
           </div>
         </article>
