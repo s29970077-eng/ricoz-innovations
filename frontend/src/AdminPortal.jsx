@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from 'react'
 import AdminLogin from './AdminLogin'
 import AdminDashboard from './AdminDashboard'
@@ -25,9 +26,8 @@ function AdminPortal() {
       setError('')
 
       const token = localStorage.getItem('harvestiq_admin_token')
-      const savedUser = localStorage.getItem('harvestiq_admin_user')
 
-      if (!token || !savedUser) {
+      if (!token) {
         clearAdminSession()
 
         if (active) {
@@ -39,19 +39,7 @@ function AdminPortal() {
       }
 
       try {
-        let user
-
-        try {
-          user = JSON.parse(savedUser)
-        } catch {
-          throw new Error('Your saved administrator session is invalid.')
-        }
-
-        if (!user || user.role !== 'admin') {
-          throw new Error('This account does not have administrator access.')
-        }
-
-        const response = await fetch(`${API_URL}/api/admin/staff`, {
+        const response = await fetch(`${API_URL}/api/auth/me`, {
           method: 'GET',
           headers: {
             Authorization: `Bearer ${token}`,
@@ -68,14 +56,25 @@ function AdminPortal() {
           )
         }
 
-        if (!response.ok || data.success !== true) {
+        if (!response.ok || data.success !== true || !data.user) {
           throw new Error(
             data.message || 'Unable to verify your administrator session.'
           )
         }
 
+        if (data.user.role !== 'admin') {
+          clearAdminSession()
+          throw new Error(
+            'This account does not have administrator access.'
+          )
+        }
+
         if (active) {
-          setProfile(user)
+          setProfile(data.user)
+          localStorage.setItem(
+            'harvestiq_admin_user',
+            JSON.stringify(data.user)
+          )
           setError('')
         }
       } catch (err) {
@@ -119,6 +118,7 @@ function AdminPortal() {
     }
 
     setProfile(user)
+
     localStorage.setItem(
       'harvestiq_admin_user',
       JSON.stringify(user)
