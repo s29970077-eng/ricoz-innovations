@@ -1,8 +1,8 @@
-
 const express = require("express");
 const mongoose = require("mongoose");
 
 const Payment = require("../models/Payment");
+const Invoice = require("../models/Invoice");
 const Booking = require("../models/Booking");
 
 const {
@@ -597,7 +597,7 @@ router.delete(
         });
       }
 
-      const payment = await Payment.findByIdAndDelete(req.params.id);
+      const payment = await Payment.findById(req.params.id);
 
       if (!payment) {
         return res.status(404).json({
@@ -605,6 +605,25 @@ router.delete(
           message: "Payment not found."
         });
       }
+
+      // Keep the payment record intact when an invoice references it.
+      const linkedInvoice = await Invoice.findOne({
+        payment: payment._id
+      }).select("_id invoiceNumber status");
+
+      if (linkedInvoice) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "This payment has an invoice and cannot be deleted. Update its status to Refunded when applicable, or retain the record for audit purposes.",
+          invoice: {
+            invoiceNumber: linkedInvoice.invoiceNumber,
+            status: linkedInvoice.status
+          }
+        });
+      }
+
+      await Payment.findByIdAndDelete(req.params.id);
 
       return res.status(200).json({
         success: true,
