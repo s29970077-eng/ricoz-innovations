@@ -19,9 +19,7 @@ function buildLegacyVillage(location = {}) {
     location.district,
     location.state,
     location.pinCode
-  ]
-    .filter(Boolean)
-    .join(", ");
+  ].filter(Boolean).join(", ");
 }
 
 function validateFarmLocation(location) {
@@ -412,7 +410,7 @@ router.post(
       }
 
       const pendingRequest = booking.customerRequests.find(
-        (request) => request.status === "Pending"
+        request => request.status === "Pending"
       );
 
       if (pendingRequest) {
@@ -442,6 +440,112 @@ router.post(
       return res.status(500).json({
         success: false,
         message: "Unable to submit your booking request."
+      });
+    }
+  }
+);
+
+// =====================================
+// STAFF / ADMIN - REVIEW CUSTOMER REQUEST
+// =====================================
+router.patch(
+  "/:id/customer-requests/:requestId/review",
+  protect,
+  moduleAccess("bookings"),
+  permissionForRequest("bookings"),
+  async (req, res) => {
+    try {
+      const { id, requestId } = req.params;
+      const { status, adminNote = "" } = req.body;
+
+      if (
+        !mongoose.isValidObjectId(id) ||
+        !mongoose.isValidObjectId(requestId)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid booking or request ID."
+        });
+      }
+
+      if (!["Approved", "Rejected"].includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Choose Approved or Rejected."
+        });
+      }
+
+      if (
+        typeof adminNote !== "string" ||
+        adminNote.trim().length > 1000
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "The team note must be 1000 characters or fewer."
+        });
+      }
+
+      const booking = await Booking.findById(id);
+
+      if (!booking) {
+        return res.status(404).json({
+          success: false,
+          message: "Booking not found."
+        });
+      }
+
+      const customerRequest = booking.customerRequests.id(requestId);
+
+      if (!customerRequest) {
+        return res.status(404).json({
+          success: false,
+          message: "Customer request not found."
+        });
+      }
+
+      if (customerRequest.status !== "Pending") {
+        return res.status(409).json({
+          success: false,
+          message: "This customer request has already been reviewed."
+        });
+      }
+
+      if (
+        booking.status === "Completed" ||
+        booking.status === "Cancelled"
+      ) {
+        return res.status(409).json({
+          success: false,
+          message: "Requests cannot be reviewed for completed or cancelled bookings."
+        });
+      }
+
+      customerRequest.status = status;
+      customerRequest.adminNote = adminNote.trim();
+      customerRequest.reviewedAt = new Date();
+
+      // An approved cancellation request cancels the booking.
+      if (
+        status === "Approved" &&
+        customerRequest.requestType === "Cancellation"
+      ) {
+        booking.status = "Cancelled";
+      }
+
+      await booking.save();
+
+      return res.json({
+        success: true,
+        message: `Customer ${customerRequest.requestType.toLowerCase()} request ${status.toLowerCase()}.`,
+        booking,
+        customerRequest
+      });
+    } catch (error) {
+      console.error("Review customer booking request error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to review the customer request."
       });
     }
   }
@@ -480,7 +584,7 @@ router.put(
 
       const updates = {};
 
-      allowedFields.forEach((field) => {
+      allowedFields.forEach(field => {
         if (req.body[field] !== undefined) {
           updates[field] = req.body[field];
         }
