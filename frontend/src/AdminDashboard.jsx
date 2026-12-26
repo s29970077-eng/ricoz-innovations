@@ -323,31 +323,27 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   }
 
   const createStaff = async e => {
-    e.preventDefault()
-    console.log('STAFF FORM:', JSON.stringify(form, null, 2))
-console.log('INVALID MODULES:', form.assignedModules.filter(
-  module => !availableModules.includes(module)
-))
+  e.preventDefault()
 
-    setCreating(true)
-    setError('')
-    setMessage('')
+  setCreating(true)
+  setError('')
+  setMessage('')
 
-    try {
-      await request('/api/admin/staff', {
-        method: 'POST',
-        body: JSON.stringify(form)
-      })
+  try {
+    await request('/api/admin/staff', {
+      method: 'POST',
+      body: JSON.stringify(form)
+    })
 
-      setMessage('Staff account created successfully.')
-      setForm({ ...emptyForm })
+    setMessage('Staff account created successfully.')
+    setForm({ ...emptyForm })
 
-      await fetchStaff()
-    } catch (err) {
-      setError(err.message)
-    } finally {
-      setCreating(false)
-    }
+    await fetchStaff()
+  } catch (err) {
+    setError(err.message)
+  } finally {
+    setCreating(false)
+  }
   }
 
   // =====================================
