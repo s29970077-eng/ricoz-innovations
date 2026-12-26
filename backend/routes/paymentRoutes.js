@@ -1,3 +1,4 @@
+
 const express = require("express");
 const mongoose = require("mongoose");
 
@@ -431,6 +432,42 @@ router.put(
         }
 
         updates.customer = linkedBooking.customerId;
+      }
+
+      // =====================================
+      // PROTECT EXISTING INVOICE OWNERSHIP
+      // =====================================
+
+      const existingInvoice = await Invoice.findOne({
+        payment: existingPayment._id
+      }).select("customer invoiceNumber");
+
+      if (existingInvoice) {
+        const effectiveCustomer =
+          linkedBooking?.customerId ||
+          (
+            updates.customer !== undefined
+              ? updates.customer
+              : existingPayment.customer
+          ) ||
+          null;
+
+        const currentInvoiceCustomer =
+          existingInvoice.customer || null;
+
+        if (
+          String(effectiveCustomer || "") !==
+          String(currentInvoiceCustomer || "")
+        ) {
+          return res.status(409).json({
+            success: false,
+            message:
+              "This payment already has an invoice. Its customer cannot be changed because the invoice must remain assigned to its original customer.",
+            invoice: {
+              invoiceNumber: existingInvoice.invoiceNumber
+            }
+          });
+        }
       }
 
       if (
