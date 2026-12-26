@@ -164,6 +164,24 @@ export function getMyPayments() {
 }
 
 // =====================================
+// CUSTOMER INVOICES
+// =====================================
+
+export function getMyInvoices() {
+  return request("/customer/invoices");
+}
+
+export function getMyInvoice(invoiceId) {
+  if (!invoiceId) {
+    return Promise.reject(new Error("Invoice ID is required."));
+  }
+
+  return request(
+    `/customer/invoices/${encodeURIComponent(invoiceId)}`
+  );
+}
+
+// =====================================
 // CUSTOMER FEEDBACK
 // =====================================
 
