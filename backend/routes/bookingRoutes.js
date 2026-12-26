@@ -1,8 +1,10 @@
 
 const express = require("express");
 const mongoose = require("mongoose");
+
 const Booking = require("../models/Booking");
 const Service = require("../models/Service");
+
 const {
   createCustomerNotification
 } = require("../notificationService");
@@ -22,11 +24,17 @@ function buildLegacyVillage(location = {}) {
     location.district,
     location.state,
     location.pinCode
-  ].filter(Boolean).join(", ");
+  ]
+    .filter(Boolean)
+    .join(", ");
 }
 
 function validateFarmLocation(location) {
-  if (!location || typeof location !== "object") {
+  if (
+    !location ||
+    typeof location !== "object" ||
+    Array.isArray(location)
+  ) {
     return "Farm location details are required.";
   }
 
@@ -92,9 +100,58 @@ function validateFarmLocation(location) {
   return null;
 }
 
+async function notifyBookingStatusChange(booking, previousStatus) {
+  if (
+    !booking ||
+    !booking.customerId ||
+    !booking.status ||
+    booking.status === previousStatus
+  ) {
+    return;
+  }
+
+  const statusMessages = {
+    Pending: {
+      title: "Booking status updated",
+      message: "Your booking is now pending review."
+    },
+    Confirmed: {
+      title: "Booking confirmed",
+      message: "Your booking has been confirmed by the HarvestIQ team."
+    },
+    "In Progress": {
+      title: "Booking in progress",
+      message: "Work on your booking is now in progress."
+    },
+    Completed: {
+      title: "Booking completed",
+      message: "Your booking has been marked as completed."
+    },
+    Cancelled: {
+      title: "Booking cancelled",
+      message: "Your booking has been marked as cancelled."
+    }
+  };
+
+  const notification = statusMessages[booking.status];
+
+  if (!notification) {
+    return;
+  }
+
+  await createCustomerNotification({
+    customerId: booking.customerId,
+    type: "booking",
+    title: notification.title,
+    message: `${notification.message} Booking ID: ${booking.bookingId || booking._id}.`,
+    relatedBooking: booking._id
+  });
+}
+
 // =====================================
 // STAFF / ADMIN - VIEW ALL BOOKINGS
 // =====================================
+
 router.get(
   "/",
   protect,
@@ -103,7 +160,10 @@ router.get(
   async (req, res) => {
     try {
       const bookings = await Booking.find()
-        .populate("vendorId", "name email vendorApprovalStatus isActive")
+        .populate(
+          "vendorId",
+          "name email vendorApprovalStatus isActive"
+        )
         .sort({ createdAt: -1 });
 
       return res.json({
@@ -125,6 +185,7 @@ router.get(
 // =====================================
 // STAFF / ADMIN - CREATE BOOKING
 // =====================================
+
 router.post(
   "/",
   protect,
@@ -204,6 +265,7 @@ router.post(
 // =====================================
 // CUSTOMER - CREATE OWN BOOKING
 // =====================================
+
 router.post(
   "/customer",
   protect,
@@ -214,7 +276,6 @@ router.post(
         service,
         quantity,
         crop,
-        village,
         farmLocation,
         date
       } = req.body;
@@ -234,21 +295,7 @@ router.post(
         });
       }
 
-      let location = farmLocation;
-
-      // Backward compatibility with older Customer Portal forms.
-      if (!location && typeof village === "string" && village.trim()) {
-        location = {
-          village: village.trim(),
-          district: "Not provided",
-          state: "Not provided",
-          pinCode: "000000",
-          address: village.trim(),
-          landmark: "Not provided"
-        };
-      }
-
-      const locationError = validateFarmLocation(location);
+      const locationError = validateFarmLocation(farmLocation);
 
       if (locationError) {
         return res.status(400).json({
@@ -268,12 +315,14 @@ router.post(
       if (!activeService) {
         return res.status(400).json({
           success: false,
-          message: "This service is unavailable. Please select an active service."
+          message:
+            "This service is unavailable. Please select an active service."
         });
       }
 
       const legacyVillage =
-        buildLegacyVillage(location) || location.address.trim();
+        buildLegacyVillage(farmLocation) ||
+        farmLocation.address.trim();
 
       const booking = await Booking.create({
         bookingId: `BK${Date.now()}${Math.floor(Math.random() * 1000)}`,
@@ -286,29 +335,30 @@ router.post(
         crop: typeof crop === "string" ? crop.trim() : "",
         village: legacyVillage,
         farmLocation: {
-          farmName: location.farmName || "",
-          state: location.state.trim(),
-          district: location.district.trim(),
-          village: location.village.trim(),
-          pinCode: location.pinCode.trim(),
-          address: location.address.trim(),
-          landmark: location.landmark.trim(),
-          directions: location.directions || "",
+          farmName: farmLocation.farmName || "",
+          state: farmLocation.state.trim(),
+          district: farmLocation.district.trim(),
+          village: farmLocation.village.trim(),
+          pinCode: farmLocation.pinCode.trim(),
+          address: farmLocation.address.trim(),
+          landmark: farmLocation.landmark.trim(),
+          directions: farmLocation.directions || "",
           latitude:
-            location.latitude === "" || location.latitude == null
+            farmLocation.latitude === "" ||
+            farmLocation.latitude == null
               ? null
-              : Number(location.latitude),
+              : Number(farmLocation.latitude),
           longitude:
-            location.longitude === "" || location.longitude == null
+            farmLocation.longitude === "" ||
+            farmLocation.longitude == null
               ? null
-              : Number(location.longitude),
-          mapsLink: location.mapsLink || ""
+              : Number(farmLocation.longitude),
+          mapsLink: farmLocation.mapsLink || ""
         },
         date: date.trim(),
         status: "Pending"
       });
 
-      // Notify the customer after the booking is saved.
       await createCustomerNotification({
         customerId: req.user._id,
         type: "booking",
@@ -336,6 +386,7 @@ router.post(
 // =====================================
 // CUSTOMER - VIEW OWN BOOKINGS
 // =====================================
+
 router.get(
   "/customer/my-bookings",
   protect,
@@ -366,6 +417,7 @@ router.get(
 // CUSTOMER - REQUEST BOOKING CHANGE
 // OR CANCELLATION
 // =====================================
+
 router.post(
   "/customer/:id/request",
   protect,
@@ -417,7 +469,8 @@ router.post(
       ) {
         return res.status(400).json({
           success: false,
-          message: "Requests are unavailable for completed or cancelled bookings."
+          message:
+            "Requests are unavailable for completed or cancelled bookings."
         });
       }
 
@@ -428,7 +481,8 @@ router.post(
       if (pendingRequest) {
         return res.status(409).json({
           success: false,
-          message: "You already have a pending request for this booking."
+          message:
+            "You already have a pending request for this booking."
         });
       }
 
@@ -460,6 +514,7 @@ router.post(
 // =====================================
 // STAFF / ADMIN - REVIEW CUSTOMER REQUEST
 // =====================================
+
 router.patch(
   "/:id/customer-requests/:requestId/review",
   protect,
@@ -518,7 +573,8 @@ router.patch(
       if (customerRequest.status !== "Pending") {
         return res.status(409).json({
           success: false,
-          message: "This customer request has already been reviewed."
+          message:
+            "This customer request has already been reviewed."
         });
       }
 
@@ -528,7 +584,8 @@ router.patch(
       ) {
         return res.status(409).json({
           success: false,
-          message: "Requests cannot be reviewed for completed or cancelled bookings."
+          message:
+            "Requests cannot be reviewed for completed or cancelled bookings."
         });
       }
 
@@ -536,7 +593,6 @@ router.patch(
       customerRequest.adminNote = adminNote.trim();
       customerRequest.reviewedAt = new Date();
 
-      // An approved cancellation request cancels the booking.
       if (
         status === "Approved" &&
         customerRequest.requestType === "Cancellation"
@@ -546,14 +602,50 @@ router.patch(
 
       await booking.save();
 
+      const requestDescription =
+        customerRequest.requestType.toLowerCase();
+
+      const noteText = adminNote.trim()
+        ? ` Team note: ${adminNote.trim()}`
+        : "";
+
+      await createCustomerNotification({
+        customerId: booking.customerId,
+        type: "booking",
+        title:
+          status === "Approved"
+            ? `${customerRequest.requestType} request approved`
+            : `${customerRequest.requestType} request rejected`,
+        message:
+          `Your ${requestDescription} request for booking ${booking.bookingId || booking._id} has been ${status.toLowerCase()}.${noteText}`,
+        relatedBooking: booking._id
+      });
+
+      if (
+        status === "Approved" &&
+        customerRequest.requestType === "Cancellation"
+      ) {
+        // The cancellation notification above also communicates
+        // the resulting booking cancellation. Avoid sending a
+        // duplicate status notification for the same action.
+      } else {
+        await notifyBookingStatusChange(
+          booking,
+          booking.status
+        );
+      }
+
       return res.json({
         success: true,
-        message: `Customer ${customerRequest.requestType.toLowerCase()} request ${status.toLowerCase()}.`,
+        message: `Customer ${requestDescription} request ${status.toLowerCase()}.`,
         booking,
         customerRequest
       });
     } catch (error) {
-      console.error("Review customer booking request error:", error);
+      console.error(
+        "Review customer booking request error:",
+        error
+      );
 
       return res.status(500).json({
         success: false,
@@ -566,6 +658,7 @@ router.patch(
 // =====================================
 // STAFF / ADMIN - UPDATE BOOKING
 // =====================================
+
 router.put(
   "/:id",
   protect,
@@ -627,6 +720,13 @@ router.put(
       }
 
       if (updates.farmer !== undefined) {
+        if (typeof updates.farmer !== "string") {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid farmer name."
+          });
+        }
+
         updates.farmer = updates.farmer.trim();
       }
 
@@ -635,12 +735,39 @@ router.put(
       }
 
       if (updates.service !== undefined) {
+        if (typeof updates.service !== "string") {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid service name."
+          });
+        }
+
         updates.service = updates.service.trim();
       }
 
       if (updates.village !== undefined) {
+        if (typeof updates.village !== "string") {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid village."
+          });
+        }
+
         updates.village = updates.village.trim();
       }
+
+      const existingBooking = await Booking.findById(
+        req.params.id
+      );
+
+      if (!existingBooking) {
+        return res.status(404).json({
+          success: false,
+          message: "Booking not found."
+        });
+      }
+
+      const previousStatus = existingBooking.status;
 
       const booking = await Booking.findByIdAndUpdate(
         req.params.id,
@@ -657,6 +784,11 @@ router.put(
           message: "Booking not found."
         });
       }
+
+      await notifyBookingStatusChange(
+        booking,
+        previousStatus
+      );
 
       return res.json({
         success: true,
@@ -677,6 +809,7 @@ router.put(
 // =====================================
 // STAFF / ADMIN - DELETE BOOKING
 // =====================================
+
 router.delete(
   "/:id",
   protect,
@@ -691,7 +824,9 @@ router.delete(
         });
       }
 
-      const booking = await Booking.findByIdAndDelete(req.params.id);
+      const booking = await Booking.findByIdAndDelete(
+        req.params.id
+      );
 
       if (!booking) {
         return res.status(404).json({
