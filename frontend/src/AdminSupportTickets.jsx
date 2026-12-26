@@ -1,4 +1,6 @@
+
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import CustomerBookingRequests from './components/CustomerBookingRequests'
 
 const API = `${(import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')}/api`
 
@@ -7,8 +9,10 @@ const PRIORITIES = ['Low', 'Medium', 'High', 'Urgent']
 
 export default function AdminSupportTickets({ staff = [] }) {
   const [tickets, setTickets] = useState([])
+  const [bookings, setBookings] = useState([])
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [bookingsLoading, setBookingsLoading] = useState(true)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState('')
@@ -58,9 +62,38 @@ export default function AdminSupportTickets({ staff = [] }) {
     }
   }, [request])
 
+  const loadBookings = useCallback(async () => {
+    if (!token) {
+      setBookingsLoading(false)
+      return
+    }
+
+    try {
+      setBookingsLoading(true)
+      const response = await fetch(`${API}/bookings`, {
+        headers: {
+          Authorization: `Bearer ${token}`
+        }
+      })
+
+      const data = await response.json().catch(() => ({}))
+
+      if (!response.ok || data.success === false) {
+        throw new Error(data.message || 'Unable to load customer bookings.')
+      }
+
+      setBookings(data.bookings || [])
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBookingsLoading(false)
+    }
+  }, [token])
+
   useEffect(() => {
     loadTickets()
-  }, [loadTickets])
+    loadBookings()
+  }, [loadTickets, loadBookings])
 
   const updateTicket = async (id, changes) => {
     try {
@@ -145,10 +178,11 @@ export default function AdminSupportTickets({ staff = [] }) {
         .join(' ')
         .toLowerCase()
 
-      const matchesSearch =
-        !term || searchableText.includes(term)
-
-      return matchesStatus && matchesPriority && matchesSearch
+      return (
+        matchesStatus &&
+        matchesPriority &&
+        (!term || searchableText.includes(term))
+      )
     })
   }, [tickets, search, statusFilter, priorityFilter])
 
@@ -176,31 +210,21 @@ export default function AdminSupportTickets({ staff = [] }) {
 
   const getStatusColor = status => {
     switch (status) {
-      case 'Open':
-        return '#a66a17'
-      case 'In Progress':
-        return '#2563a6'
-      case 'Resolved':
-        return '#18864b'
-      case 'Closed':
-        return '#64748b'
-      default:
-        return '#64748b'
+      case 'Open': return '#a66a17'
+      case 'In Progress': return '#2563a6'
+      case 'Resolved': return '#18864b'
+      case 'Closed': return '#64748b'
+      default: return '#64748b'
     }
   }
 
   const getPriorityColor = priority => {
     switch (priority) {
-      case 'Urgent':
-        return '#b73535'
-      case 'High':
-        return '#c45b25'
-      case 'Medium':
-        return '#a66a17'
-      case 'Low':
-        return '#18864b'
-      default:
-        return '#64748b'
+      case 'Urgent': return '#b73535'
+      case 'High': return '#c45b25'
+      case 'Medium': return '#a66a17'
+      case 'Low': return '#18864b'
+      default: return '#64748b'
     }
   }
 
@@ -219,356 +243,349 @@ export default function AdminSupportTickets({ staff = [] }) {
   }
 
   return (
-    <section style={sectionStyle}>
-      <div style={headerStyle}>
-        <div>
-          <h2 style={headingStyle}>Support Ticket Management</h2>
-          <p style={mutedText}>
-            Review customer issues, assign support staff and manage resolutions.
-          </p>
+    <>
+      {/* CUSTOMER BOOKING REQUEST REVIEW */}
+
+      <section style={sectionStyle}>
+        <div style={headerStyle}>
+          <div>
+            <h2 style={headingStyle}>Customer Booking Requests</h2>
+            <p style={mutedText}>
+              Review customer requests to change or cancel existing bookings.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={loadBookings}
+            disabled={bookingsLoading}
+            style={secondaryButton}
+          >
+            {bookingsLoading ? 'Refreshing...' : 'Refresh Bookings'}
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={loadTickets}
-          disabled={refreshing}
-          style={secondaryButton}
-        >
-          {refreshing ? 'Refreshing...' : 'Refresh Tickets'}
-        </button>
-      </div>
-
-      {error && (
-        <div role="alert" style={errorBox}>
-          {error}
-        </div>
-      )}
-
-      {notice && (
-        <div role="status" style={successBox}>
-          {notice}
-        </div>
-      )}
-
-      {/* SUMMARY */}
-
-      <div style={summaryGrid}>
-        {[
-          { label: 'Total Tickets', value: summary.total },
-          { label: 'Open', value: summary.open },
-          { label: 'In Progress', value: summary.inProgress },
-          { label: 'Resolved / Closed', value: summary.resolved },
-          { label: 'Urgent', value: summary.urgent }
-        ].map(item => (
-          <article key={item.label} style={summaryCard}>
-            <p style={mutedText}>{item.label}</p>
-            <h2 style={summaryValue}>{item.value}</h2>
-          </article>
-        ))}
-      </div>
-
-      {/* SEARCH AND FILTERS */}
-
-      <div style={filterPanel}>
-        <div style={{ flex: '2 1 260px' }}>
-          <label style={fieldLabel}>Search Tickets</label>
-          <input
-            type="search"
-            value={search}
-            onChange={event => setSearch(event.target.value)}
-            placeholder="Search ticket number, customer, subject or message..."
-            style={inputStyle}
+        {bookingsLoading ? (
+          <p style={mutedText}>Loading customer booking requests...</p>
+        ) : (
+          <CustomerBookingRequests
+            bookings={bookings}
+            canReview={true}
+            onReviewed={loadBookings}
           />
-        </div>
+        )}
+      </section>
 
-        <div style={{ flex: '1 1 160px' }}>
-          <label style={fieldLabel}>Filter by Status</label>
-          <select
-            value={statusFilter}
-            onChange={event => setStatusFilter(event.target.value)}
-            style={selectStyle}
+      {/* SUPPORT TICKET MANAGEMENT */}
+
+      <section style={sectionStyle}>
+        <div style={headerStyle}>
+          <div>
+            <h2 style={headingStyle}>Support Ticket Management</h2>
+            <p style={mutedText}>
+              Review customer issues, assign support staff and manage resolutions.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={loadTickets}
+            disabled={refreshing}
+            style={secondaryButton}
           >
-            <option value="all">All Statuses</option>
-            {STATUSES.map(status => (
-              <option key={status} value={status}>
-                {status}
-              </option>
-            ))}
-          </select>
+            {refreshing ? 'Refreshing...' : 'Refresh Tickets'}
+          </button>
         </div>
 
-        <div style={{ flex: '1 1 160px' }}>
-          <label style={fieldLabel}>Filter by Priority</label>
-          <select
-            value={priorityFilter}
-            onChange={event => setPriorityFilter(event.target.value)}
-            style={selectStyle}
+        {error && (
+          <div role="alert" style={errorBox}>
+            {error}
+          </div>
+        )}
+
+        {notice && (
+          <div role="status" style={successBox}>
+            {notice}
+          </div>
+        )}
+
+        <div style={summaryGrid}>
+          {[
+            { label: 'Total Tickets', value: summary.total },
+            { label: 'Open', value: summary.open },
+            { label: 'In Progress', value: summary.inProgress },
+            { label: 'Resolved / Closed', value: summary.resolved },
+            { label: 'Urgent', value: summary.urgent }
+          ].map(item => (
+            <article key={item.label} style={summaryCard}>
+              <p style={mutedText}>{item.label}</p>
+              <h2 style={summaryValue}>{item.value}</h2>
+            </article>
+          ))}
+        </div>
+
+        <div style={filterPanel}>
+          <div style={{ flex: '2 1 260px' }}>
+            <label style={fieldLabel}>Search Tickets</label>
+            <input
+              type="search"
+              value={search}
+              onChange={event => setSearch(event.target.value)}
+              placeholder="Search ticket number, customer, subject or message..."
+              style={inputStyle}
+            />
+          </div>
+
+          <div style={{ flex: '1 1 160px' }}>
+            <label style={fieldLabel}>Filter by Status</label>
+            <select
+              value={statusFilter}
+              onChange={event => setStatusFilter(event.target.value)}
+              style={selectStyle}
+            >
+              <option value="all">All Statuses</option>
+              {STATUSES.map(status => (
+                <option key={status} value={status}>{status}</option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ flex: '1 1 160px' }}>
+            <label style={fieldLabel}>Filter by Priority</label>
+            <select
+              value={priorityFilter}
+              onChange={event => setPriorityFilter(event.target.value)}
+              style={selectStyle}
+            >
+              <option value="all">All Priorities</option>
+              {PRIORITIES.map(priority => (
+                <option key={priority} value={priority}>{priority}</option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setSearch('')
+              setStatusFilter('all')
+              setPriorityFilter('all')
+            }}
+            style={clearButton}
           >
-            <option value="all">All Priorities</option>
-            {PRIORITIES.map(priority => (
-              <option key={priority} value={priority}>
-                {priority}
-              </option>
-            ))}
-          </select>
+            Clear Filters
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            setSearch('')
-            setStatusFilter('all')
-            setPriorityFilter('all')
-          }}
-          style={clearButton}
-        >
-          Clear Filters
-        </button>
-      </div>
-
-      <div style={resultsText}>
-        Showing {filteredTickets.length} of {tickets.length} tickets
-      </div>
-
-      {loading && (
-        <p style={mutedText}>Loading support tickets...</p>
-      )}
-
-      {!loading && tickets.length === 0 && (
-        <div style={emptyState}>
-          <h3>No Support Tickets</h3>
-          <p style={mutedText}>
-            Customer support requests will appear here.
-          </p>
+        <div style={resultsText}>
+          Showing {filteredTickets.length} of {tickets.length} tickets
         </div>
-      )}
 
-      {!loading && tickets.length > 0 && filteredTickets.length === 0 && (
-        <div style={emptyState}>
-          <h3>No Matching Tickets</h3>
-          <p style={mutedText}>
-            No tickets match the current search and filters.
-          </p>
-        </div>
-      )}
+        {loading && <p style={mutedText}>Loading support tickets...</p>}
 
-      {/* TICKET LIST */}
+        {!loading && tickets.length === 0 && (
+          <div style={emptyState}>
+            <h3>No Support Tickets</h3>
+            <p style={mutedText}>
+              Customer support requests will appear here.
+            </p>
+          </div>
+        )}
 
-      {!loading && filteredTickets.map(ticket => {
-        const isBusy = busy === ticket._id
-        const isClosed = ['Resolved', 'Closed'].includes(ticket.status)
-        const ticketMessages = ticket.messages || []
+        {!loading && tickets.length > 0 && filteredTickets.length === 0 && (
+          <div style={emptyState}>
+            <h3>No Matching Tickets</h3>
+            <p style={mutedText}>
+              No tickets match the current search and filters.
+            </p>
+          </div>
+        )}
 
-        return (
-          <article key={ticket._id} style={ticketCard}>
-            <div style={ticketHeader}>
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <h3 style={ticketTitle}>
-                  {ticket.subject || 'Untitled Ticket'}
-                </h3>
+        {!loading && filteredTickets.map(ticket => {
+          const isBusy = busy === ticket._id
+          const isClosed = ['Resolved', 'Closed'].includes(ticket.status)
+          const ticketMessages = ticket.messages || []
 
-                <p style={mutedText}>
-                  {ticket.ticketNumber || ticket._id}
-                </p>
+          return (
+            <article key={ticket._id} style={ticketCard}>
+              <div style={ticketHeader}>
+                <div style={{ flex: 1, minWidth: 220 }}>
+                  <h3 style={ticketTitle}>
+                    {ticket.subject || 'Untitled Ticket'}
+                  </h3>
 
-                <p style={mutedText}>
-                  Customer: {ticket.customer?.name || 'Customer'}
-                  {ticket.customer?.email
-                    ? ` (${ticket.customer.email})`
-                    : ''}
-                </p>
-              </div>
+                  <p style={mutedText}>
+                    {ticket.ticketNumber || ticket._id}
+                  </p>
 
-              <div style={ticketBadges}>
-                <span style={{
-                  ...statusBadge,
-                  color: getStatusColor(ticket.status),
-                  background: `${getStatusColor(ticket.status)}15`
-                }}>
-                  {ticket.status || 'Unknown'}
-                </span>
-
-                <span style={{
-                  ...statusBadge,
-                  color: getPriorityColor(ticket.priority),
-                  background: `${getPriorityColor(ticket.priority)}15`
-                }}>
-                  {ticket.priority || 'Medium'} Priority
-                </span>
-              </div>
-            </div>
-
-            <div style={ticketMeta}>
-              <span>
-                <strong>Category:</strong> {ticket.category || 'Other'}
-              </span>
-
-              <span>
-                <strong>Created:</strong> {formatDate(ticket.createdAt)}
-              </span>
-
-              <span>
-                <strong>Updated:</strong> {formatDate(ticket.updatedAt)}
-              </span>
-            </div>
-
-            <div style={descriptionBox}>
-              <strong>Issue Description</strong>
-              <p style={{ whiteSpace: 'pre-wrap', marginBottom: 0 }}>
-                {ticket.description}
-              </p>
-            </div>
-
-            {/* TICKET CONTROLS */}
-
-            <div style={controlGrid}>
-              <div>
-                <label style={fieldLabel}>Ticket Status</label>
-                <select
-                  value={ticket.status || 'Open'}
-                  disabled={isBusy}
-                  onChange={event =>
-                    updateTicket(ticket._id, {
-                      status: event.target.value
-                    })
-                  }
-                  style={inputStyle}
-                >
-                  {STATUSES.map(status => (
-                    <option key={status} value={status}>
-                      {status}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={fieldLabel}>Priority</label>
-                <select
-                  value={ticket.priority || 'Medium'}
-                  disabled={isBusy}
-                  onChange={event =>
-                    updateTicket(ticket._id, {
-                      priority: event.target.value
-                    })
-                  }
-                  style={inputStyle}
-                >
-                  {PRIORITIES.map(priority => (
-                    <option key={priority} value={priority}>
-                      {priority}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label style={fieldLabel}>Assign To</label>
-                <select
-                  value={ticket.assignedTo?._id || ''}
-                  disabled={isBusy}
-                  onChange={event =>
-                    updateTicket(ticket._id, {
-                      assignedTo: event.target.value || null
-                    })
-                  }
-                  style={inputStyle}
-                >
-                  <option value="">Unassigned</option>
-
-                  {activeStaff.map(member => (
-                    <option key={member._id} value={member._id}>
-                      {member.name} ({member.staffRole || 'Staff'})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {isBusy && (
-              <p style={mutedText}>Updating ticket...</p>
-            )}
-
-            {/* CONVERSATION */}
-
-            <div style={conversationBox}>
-              <h4 style={{ marginTop: 0, color: '#244c38' }}>
-                Customer Conversation
-              </h4>
-
-              {ticketMessages.length === 0 && (
-                <p style={mutedText}>No messages available.</p>
-              )}
-
-              {ticketMessages.map((item, index) => (
-                <div
-                  key={item._id || index}
-                  style={messageCard}
-                >
-                  <div style={messageHeader}>
-                    <strong>
-                      {item.sender?.name || item.senderRole || 'User'}
-                    </strong>
-
-                    <small style={mutedText}>
-                      {formatDate(item.createdAt)}
-                    </small>
-                  </div>
-
-                  <p style={{
-                    whiteSpace: 'pre-wrap',
-                    margin: '8px 0 0'
-                  }}>
-                    {item.message}
+                  <p style={mutedText}>
+                    Customer: {ticket.customer?.name || 'Customer'}
+                    {ticket.customer?.email
+                      ? ` (${ticket.customer.email})`
+                      : ''}
                   </p>
                 </div>
-              ))}
 
-              {isClosed ? (
-                <p style={closedNotice}>
-                  This ticket is {ticket.status?.toLowerCase()}.
-                  Reopen it to send another response.
+                <div style={ticketBadges}>
+                  <span style={{
+                    ...statusBadge,
+                    color: getStatusColor(ticket.status),
+                    background: `${getStatusColor(ticket.status)}15`
+                  }}>
+                    {ticket.status || 'Unknown'}
+                  </span>
+
+                  <span style={{
+                    ...statusBadge,
+                    color: getPriorityColor(ticket.priority),
+                    background: `${getPriorityColor(ticket.priority)}15`
+                  }}>
+                    {ticket.priority || 'Medium'} Priority
+                  </span>
+                </div>
+              </div>
+
+              <div style={ticketMeta}>
+                <span><strong>Category:</strong> {ticket.category || 'Other'}</span>
+                <span><strong>Created:</strong> {formatDate(ticket.createdAt)}</span>
+                <span><strong>Updated:</strong> {formatDate(ticket.updatedAt)}</span>
+              </div>
+
+              <div style={descriptionBox}>
+                <strong>Issue Description</strong>
+                <p style={{ whiteSpace: 'pre-wrap', marginBottom: 0 }}>
+                  {ticket.description}
                 </p>
-              ) : (
-                <>
-                  <label style={fieldLabel}>Reply to Customer</label>
+              </div>
 
-                  <textarea
-                    rows={3}
-                    maxLength={3000}
-                    value={replies[ticket._id] || ''}
+              <div style={controlGrid}>
+                <div>
+                  <label style={fieldLabel}>Ticket Status</label>
+                  <select
+                    value={ticket.status || 'Open'}
                     disabled={isBusy}
                     onChange={event =>
-                      setReplies(current => ({
-                        ...current,
-                        [ticket._id]: event.target.value
-                      }))
+                      updateTicket(ticket._id, { status: event.target.value })
                     }
-                    placeholder="Write a response to the customer..."
-                    style={textareaStyle}
-                  />
+                    style={inputStyle}
+                  >
+                    {STATUSES.map(status => (
+                      <option key={status} value={status}>{status}</option>
+                    ))}
+                  </select>
+                </div>
 
-                  <div style={replyFooter}>
-                    <small style={mutedText}>
-                      {(replies[ticket._id] || '').length}/3000 characters
-                    </small>
+                <div>
+                  <label style={fieldLabel}>Priority</label>
+                  <select
+                    value={ticket.priority || 'Medium'}
+                    disabled={isBusy}
+                    onChange={event =>
+                      updateTicket(ticket._id, { priority: event.target.value })
+                    }
+                    style={inputStyle}
+                  >
+                    {PRIORITIES.map(priority => (
+                      <option key={priority} value={priority}>{priority}</option>
+                    ))}
+                  </select>
+                </div>
 
-                    <button
-                      type="button"
-                      disabled={isBusy || !(replies[ticket._id] || '').trim()}
-                      onClick={() => sendReply(ticket._id)}
-                      style={primaryButton}
-                    >
-                      {isBusy ? 'Sending...' : 'Send Reply'}
-                    </button>
+                <div>
+                  <label style={fieldLabel}>Assign To</label>
+                  <select
+                    value={ticket.assignedTo?._id || ''}
+                    disabled={isBusy}
+                    onChange={event =>
+                      updateTicket(ticket._id, {
+                        assignedTo: event.target.value || null
+                      })
+                    }
+                    style={inputStyle}
+                  >
+                    <option value="">Unassigned</option>
+                    {activeStaff.map(member => (
+                      <option key={member._id} value={member._id}>
+                        {member.name} ({member.staffRole || 'Staff'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {isBusy && <p style={mutedText}>Updating ticket...</p>}
+
+              <div style={conversationBox}>
+                <h4 style={{ marginTop: 0, color: '#244c38' }}>
+                  Customer Conversation
+                </h4>
+
+                {ticketMessages.length === 0 && (
+                  <p style={mutedText}>No messages available.</p>
+                )}
+
+                {ticketMessages.map((item, index) => (
+                  <div key={item._id || index} style={messageCard}>
+                    <div style={messageHeader}>
+                      <strong>
+                        {item.sender?.name || item.senderRole || 'User'}
+                      </strong>
+                      <small style={mutedText}>
+                        {formatDate(item.createdAt)}
+                      </small>
+                    </div>
+
+                    <p style={{ whiteSpace: 'pre-wrap', margin: '8px 0 0' }}>
+                      {item.message}
+                    </p>
                   </div>
-                </>
-              )}
-            </div>
-          </article>
-        )
-      })}
-    </section>
+                ))}
+
+                {isClosed ? (
+                  <p style={closedNotice}>
+                    This ticket is {ticket.status?.toLowerCase()}.
+                    Reopen it to send another response.
+                  </p>
+                ) : (
+                  <>
+                    <label style={fieldLabel}>Reply to Customer</label>
+                    <textarea
+                      rows={3}
+                      maxLength={3000}
+                      value={replies[ticket._id] || ''}
+                      disabled={isBusy}
+                      onChange={event =>
+                        setReplies(current => ({
+                          ...current,
+                          [ticket._id]: event.target.value
+                        }))
+                      }
+                      placeholder="Write a response to the customer..."
+                      style={textareaStyle}
+                    />
+
+                    <div style={replyFooter}>
+                      <small style={mutedText}>
+                        {(replies[ticket._id] || '').length}/3000 characters
+                      </small>
+
+                      <button
+                        type="button"
+                        disabled={isBusy || !(replies[ticket._id] || '').trim()}
+                        onClick={() => sendReply(ticket._id)}
+                        style={primaryButton}
+                      >
+                        {isBusy ? 'Sending...' : 'Send Reply'}
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </article>
+          )
+        })}
+      </section>
+    </>
   )
 }
 
