@@ -1,7 +1,11 @@
-import { useState } from "react";
+
+import { useEffect, useState } from "react";
 import "./customerSettings.css";
 
-const NOTIFICATION_KEY = "cp_notification_preferences";
+import {
+  getCustomerNotificationPreferences,
+  updateCustomerNotificationPreferences
+} from "./customerApi";
 
 const DEFAULT_NOTIFICATIONS = {
   booking: true,
@@ -10,28 +14,19 @@ const DEFAULT_NOTIFICATIONS = {
   account: true
 };
 
-function readNotificationPreferences() {
-  try {
-    const saved = JSON.parse(
-      localStorage.getItem(NOTIFICATION_KEY)
-    );
-
-    return {
-      ...DEFAULT_NOTIFICATIONS,
-      ...(saved && typeof saved === "object" ? saved : {})
-    };
-  } catch {
-    return { ...DEFAULT_NOTIFICATIONS };
-  }
-}
-
-function SettingSwitch({ checked, onChange, label }) {
+function SettingSwitch({
+  checked,
+  onChange,
+  label,
+  disabled = false
+}) {
   return (
     <button
       type="button"
       role="switch"
       aria-label={label}
       aria-checked={checked}
+      disabled={disabled}
       className={`cp-settings-switch ${checked ? "on" : ""}`}
       onClick={() => onChange(!checked)}
     >
@@ -49,24 +44,97 @@ export default function CustomerSettings({
   onLogout
 }) {
   const [notifications, setNotifications] = useState(
-    readNotificationPreferences
+    DEFAULT_NOTIFICATIONS
   );
 
-  function updateNotification(key, value) {
-    const updated = {
+  const [notificationsLoading, setNotificationsLoading] =
+    useState(true);
+
+  const [notificationsError, setNotificationsError] =
+    useState("");
+
+  const [notificationsSaved, setNotificationsSaved] =
+    useState("");
+
+  const [savingPreference, setSavingPreference] =
+    useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    async function loadNotificationPreferences() {
+      try {
+        setNotificationsLoading(true);
+        setNotificationsError("");
+
+        const response =
+          await getCustomerNotificationPreferences();
+
+        if (!isMounted) return;
+
+        setNotifications({
+          ...DEFAULT_NOTIFICATIONS,
+          ...(response?.preferences || {})
+        });
+      } catch (error) {
+        if (!isMounted) return;
+
+        setNotificationsError(
+          error.message ||
+            "Unable to load notification preferences."
+        );
+      } finally {
+        if (isMounted) {
+          setNotificationsLoading(false);
+        }
+      }
+    }
+
+    loadNotificationPreferences();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
+
+  async function updateNotification(key, value) {
+    if (savingPreference || notificationsLoading) return;
+
+    const previousNotifications = { ...notifications };
+
+    const updatedNotifications = {
       ...notifications,
       [key]: value
     };
 
-    setNotifications(updated);
+    setNotifications(updatedNotifications);
+    setNotificationsError("");
+    setNotificationsSaved("");
+    setSavingPreference(true);
 
     try {
-      localStorage.setItem(
-        NOTIFICATION_KEY,
-        JSON.stringify(updated)
+      const response =
+        await updateCustomerNotificationPreferences({
+          [key]: value
+        });
+
+      setNotifications({
+        ...DEFAULT_NOTIFICATIONS,
+        ...(response?.preferences || updatedNotifications)
+      });
+
+      setNotificationsSaved(
+        "Notification preferences saved successfully."
       );
-    } catch {
-      // The current UI state remains usable if storage is unavailable.
+    } catch (error) {
+      setNotifications(previousNotifications);
+
+      setNotificationsError(
+        error.message ||
+          "Unable to save this notification preference."
+      );
+    } finally {
+      setSavingPreference(false);
     }
   }
 
@@ -195,11 +263,11 @@ export default function CustomerSettings({
 
         <div className="cp-settings-option">
           <div>
-            <strong>Profile privacy lock</strong>
+            <strong>Profile privacy controls</strong>
 
             <p>
-              Review your existing device verification and
-              profile editing controls.
+              Review your profile information and available
+              account controls.
             </p>
           </div>
 
@@ -208,7 +276,7 @@ export default function CustomerSettings({
             className="cp-settings-action"
             onClick={() => onNavigate("profile")}
           >
-            Open privacy controls →
+            Open My Profile →
           </button>
         </div>
       </div>
@@ -232,7 +300,7 @@ export default function CustomerSettings({
             <strong>Profile information</strong>
 
             <p>
-              View or edit your display name and profile photo.
+              View or edit your display name, email and profile photo.
             </p>
           </div>
 
@@ -250,14 +318,17 @@ export default function CustomerSettings({
             <strong>Password management</strong>
 
             <p>
-              Password changes require a supported backend
-              authentication flow.
+              Change your account password securely from My Profile.
             </p>
           </div>
 
-          <span className="cp-settings-status pending">
-            Not available
-          </span>
+          <button
+            type="button"
+            className="cp-settings-action"
+            onClick={() => onNavigate("profile")}
+          >
+            Manage Password →
+          </button>
         </div>
 
         <div className="cp-settings-option">
@@ -289,10 +360,17 @@ export default function CustomerSettings({
             <h2>Notification Preferences</h2>
 
             <p>
-              Save your preferred notification categories on this device.
+              Manage the notification categories associated
+              with your customer account.
             </p>
           </div>
         </div>
+
+        {notificationsLoading && (
+          <div className="cp-settings-local-note">
+            Loading your saved notification preferences...
+          </div>
+        )}
 
         {[
           {
@@ -331,6 +409,9 @@ export default function CustomerSettings({
 
             <SettingSwitch
               checked={notifications[item.key]}
+              disabled={
+                notificationsLoading || savingPreference
+              }
               onChange={(value) =>
                 updateNotification(item.key, value)
               }
@@ -339,17 +420,38 @@ export default function CustomerSettings({
           </div>
         ))}
 
+        {notificationsError && (
+          <div
+            className="cp-settings-local-note"
+            role="alert"
+          >
+            {notificationsError}
+          </div>
+        )}
+
+        {notificationsSaved && (
+          <div
+            className="cp-settings-saved"
+            role="status"
+          >
+            <span className="cp-settings-saved-dot" />
+            {notificationsSaved}
+          </div>
+        )}
+
         <div className="cp-settings-local-note">
-          These preferences are stored locally only. They do not
-          currently control actual notification delivery because
-          backend notification integration is pending.
+          Your notification preferences are saved to your
+          customer account and can be retrieved when you sign
+          in on another device. These preferences define your
+          notification settings; actual delivery still depends
+          on the notification services implemented by HarvestIQ.
         </div>
       </div>
 
       <p className="cp-settings-note">
-        Settings changed here apply to this device unless stated
-        otherwise. Password and server-side security changes are
-        not performed here.
+        Appearance and display preferences are managed separately
+        from your account notification preferences. Account
+        security changes are handled through your profile.
       </p>
 
     </section>
