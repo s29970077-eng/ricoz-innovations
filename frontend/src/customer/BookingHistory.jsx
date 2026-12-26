@@ -1,5 +1,9 @@
+
 import { useCallback, useEffect, useState } from "react";
-import { getMyBookings } from "./customerApi";
+import {
+  getMyBookings,
+  requestBookingChange
+} from "./customerApi";
 import StatusBadge from "./StatusBadge";
 import "./customerBookingHistory.css";
 
@@ -28,6 +32,34 @@ function formatDate(value) {
     : date.toLocaleDateString("en-IN");
 }
 
+function formatLocation(booking) {
+  const location = booking.farmLocation || {};
+
+  const parts = [
+    location.farmName,
+    location.address,
+    location.landmark,
+    location.village,
+    location.district,
+    location.state,
+    location.pinCode
+  ].filter(Boolean);
+
+  return parts.length
+    ? [...new Set(parts)].join(", ")
+    : booking.village || "Not specified";
+}
+
+function canRequest(booking) {
+  if (["Completed", "Cancelled"].includes(booking.status)) {
+    return false;
+  }
+
+  return !(booking.customerRequests || []).some(
+    (request) => request.status === "Pending"
+  );
+}
+
 export default function BookingHistory({
   onOpenBooking,
   onNewBooking
@@ -37,6 +69,13 @@ export default function BookingHistory({
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+
+  const [selectedBooking, setSelectedBooking] = useState(null);
+  const [requestType, setRequestType] = useState("Change");
+  const [requestMessage, setRequestMessage] = useState("");
+  const [requestLoading, setRequestLoading] = useState(false);
+  const [requestError, setRequestError] = useState("");
+  const [requestSuccess, setRequestSuccess] = useState("");
 
   const loadBookings = useCallback(async () => {
     setLoading(true);
@@ -67,10 +106,12 @@ export default function BookingHistory({
     const matchesStatus =
       filter === "All" || booking.status === filter;
 
+    const location = formatLocation(booking);
+
     const matchesSearch = [
       booking.bookingId,
       booking.service,
-      booking.village,
+      location,
       booking.crop
     ].some((value) =>
       String(value ?? "").toLowerCase().includes(query)
@@ -93,6 +134,76 @@ export default function BookingHistory({
     (booking) => booking.status === "Completed"
   ).length;
 
+  function openRequestForm(booking, type) {
+    setSelectedBooking(booking);
+    setRequestType(type);
+    setRequestMessage("");
+    setRequestError("");
+    setRequestSuccess("");
+  }
+
+  function closeRequestForm() {
+    if (requestLoading) return;
+
+    setSelectedBooking(null);
+    setRequestMessage("");
+    setRequestError("");
+    setRequestSuccess("");
+  }
+
+  async function submitRequest(event) {
+    event.preventDefault();
+
+    if (!selectedBooking?._id) {
+      setRequestError("The booking record could not be identified.");
+      return;
+    }
+
+    if (!requestMessage.trim()) {
+      setRequestError("Please explain what you are requesting.");
+      return;
+    }
+
+    if (requestMessage.trim().length > 1000) {
+      setRequestError("Your message must be 1000 characters or fewer.");
+      return;
+    }
+
+    setRequestLoading(true);
+    setRequestError("");
+    setRequestSuccess("");
+
+    try {
+      const result = await requestBookingChange(
+        selectedBooking._id,
+        requestType,
+        requestMessage
+      );
+
+      if (!result?.success) {
+        throw new Error(
+          result?.message || "Unable to submit your request."
+        );
+      }
+
+      setRequestSuccess(
+        result.message || "Your request has been submitted for review."
+      );
+
+      await loadBookings();
+
+      setSelectedBooking(null);
+      setRequestMessage("");
+      setRequestSuccess("");
+    } catch (err) {
+      setRequestError(
+        err.message || "Unable to submit your request."
+      );
+    } finally {
+      setRequestLoading(false);
+    }
+  }
+
   return (
     <section className="bh-page">
       <div className="bh-heading">
@@ -100,7 +211,8 @@ export default function BookingHistory({
           <span className="bh-eyebrow">BOOKING MANAGEMENT</span>
           <h2>My Bookings</h2>
           <p>
-            Review your service requests and monitor their status.
+            Review your service requests, track progress and request
+            booking changes.
           </p>
         </div>
 
@@ -221,64 +333,265 @@ export default function BookingHistory({
             </div>
           ) : (
             <div className="bh-list">
-              {visible.map((booking) => (
-                <article
-                  className="cp-card bh-booking"
-                  key={booking._id || booking.bookingId}
-                >
-                  <div className="bh-booking-header">
-                    <div>
-                      <span className="bh-id">
-                        {booking.bookingId || "Booking"}
-                      </span>
-                      <h3>{booking.service || "Service"}</h3>
+              {visible.map((booking) => {
+                const requests = booking.customerRequests || [];
+                const hasPendingRequest = requests.some(
+                  (request) => request.status === "Pending"
+                );
+
+                return (
+                  <article
+                    className="cp-card bh-booking"
+                    key={booking._id || booking.bookingId}
+                  >
+                    <div className="bh-booking-header">
+                      <div>
+                        <span className="bh-id">
+                          {booking.bookingId || "Booking"}
+                        </span>
+                        <h3>{booking.service || "Service"}</h3>
+                      </div>
+
+                      <StatusBadge status={booking.status} />
                     </div>
 
-                    <StatusBadge status={booking.status} />
-                  </div>
+                    <dl className="bh-details">
+                      <div>
+                        <dt>Quantity</dt>
+                        <dd>
+                          {booking.quantity ?? "Not specified"}{" "}
+                          {booking.quantityUnit || ""}
+                        </dd>
+                      </div>
 
-                  <dl className="bh-details">
-                    <div>
-                      <dt>Quantity</dt>
-                      <dd>
-                        {booking.quantity ?? "Not specified"}{" "}
-                        {booking.quantityUnit || ""}
-                      </dd>
+                      <div>
+                        <dt>Preferred date</dt>
+                        <dd>{formatDate(booking.date)}</dd>
+                      </div>
+
+                      <div>
+                        <dt>Crop</dt>
+                        <dd>{booking.crop || "Not specified"}</dd>
+                      </div>
+
+                      <div>
+                        <dt>Farm location</dt>
+                        <dd>{formatLocation(booking)}</dd>
+                      </div>
+                    </dl>
+
+                    {booking.farmLocation?.mapsLink && (
+                      <p>
+                        <a
+                          href={booking.farmLocation.mapsLink}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          View farm location on Google Maps
+                        </a>
+                      </p>
+                    )}
+
+                    {requests.length > 0 && (
+                      <div className="bh-request-history">
+                        <h4>Booking requests</h4>
+
+                        {requests.map((request) => (
+                          <div
+                            className="cp-card"
+                            key={request._id || request.requestedAt}
+                          >
+                            <p>
+                              <strong>{request.requestType} request</strong>
+                              {" · "}
+                              <span>{request.status}</span>
+                            </p>
+
+                            <p>{request.message}</p>
+
+                            <small>
+                              Submitted: {formatDate(request.requestedAt)}
+                            </small>
+
+                            {request.adminNote && (
+                              <p>
+                                <strong>Team response:</strong>{" "}
+                                {request.adminNote}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {hasPendingRequest && (
+                      <p role="status">
+                        Your request is awaiting review. You cannot submit
+                        another request for this booking until it is reviewed.
+                      </p>
+                    )}
+
+                    <div className="bh-booking-actions">
+                      <button
+                        type="button"
+                        className="cp-btn"
+                        onClick={() =>
+                          onOpenBooking?.(booking.bookingId)
+                        }
+                        disabled={!booking.bookingId || !onOpenBooking}
+                      >
+                        View Booking
+                      </button>
+
+                      {canRequest(booking) && (
+                        <>
+                          <button
+                            type="button"
+                            className="cp-btn"
+                            onClick={() =>
+                              openRequestForm(booking, "Change")
+                            }
+                          >
+                            Request Change
+                          </button>
+
+                          <button
+                            type="button"
+                            className="cp-btn cp-btn-ghost"
+                            onClick={() =>
+                              openRequestForm(booking, "Cancellation")
+                            }
+                          >
+                            Request Cancellation
+                          </button>
+                        </>
+                      )}
                     </div>
-
-                    <div>
-                      <dt>Preferred date</dt>
-                      <dd>{formatDate(booking.date)}</dd>
-                    </div>
-
-                    <div>
-                      <dt>Crop</dt>
-                      <dd>{booking.crop || "Not specified"}</dd>
-                    </div>
-
-                    <div>
-                      <dt>Farm location</dt>
-                      <dd>{booking.village || "Not specified"}</dd>
-                    </div>
-                  </dl>
-
-                  <div className="bh-booking-actions">
-                    <button
-                      type="button"
-                      className="cp-btn"
-                      onClick={() =>
-                        onOpenBooking?.(booking.bookingId)
-                      }
-                      disabled={!booking.bookingId || !onOpenBooking}
-                    >
-                      View Booking
-                    </button>
-                  </div>
-                </article>
-              ))}
+                  </article>
+                );
+              })}
             </div>
           )}
         </>
+      )}
+
+      {selectedBooking && (
+        <div
+          className="bh-request-overlay"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              closeRequestForm();
+            }
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1000,
+            background: "rgba(0, 0, 0, 0.55)",
+            display: "grid",
+            placeItems: "center",
+            padding: "20px",
+            overflowY: "auto"
+          }}
+        >
+          <section
+            className="cp-card bh-request-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="bh-request-title"
+            style={{
+              width: "min(100%, 520px)",
+              maxHeight: "90vh",
+              overflowY: "auto",
+              padding: "24px"
+            }}
+          >
+            <h3 id="bh-request-title">
+              {requestType === "Change"
+                ? "Request Booking Change"
+                : "Request Booking Cancellation"}
+            </h3>
+
+            <p>
+              Booking:{" "}
+              <strong>
+                {selectedBooking.bookingId || "Booking"}
+              </strong>
+            </p>
+
+            <p>
+              {requestType === "Change"
+                ? "Explain the changes you need. The HarvestIQ team will review your request."
+                : "Explain why you need to cancel this booking. The team will review your request; submitting it does not cancel the booking automatically."}
+            </p>
+
+            <form onSubmit={submitRequest}>
+              <label htmlFor="bh-request-message">
+                Your message
+              </label>
+
+              <textarea
+                id="bh-request-message"
+                value={requestMessage}
+                onChange={(event) =>
+                  setRequestMessage(event.target.value)
+                }
+                maxLength={1000}
+                rows={5}
+                required
+                placeholder={
+                  requestType === "Change"
+                    ? "Describe the changes you need..."
+                    : "Tell us why you need to cancel..."
+                }
+                style={{
+                  display: "block",
+                  width: "100%",
+                  marginTop: "8px",
+                  marginBottom: "8px",
+                  boxSizing: "border-box"
+                }}
+              />
+
+              <small>{requestMessage.length}/1000 characters</small>
+
+              {requestError && (
+                <p role="alert" className="bh-error">
+                  {requestError}
+                </p>
+              )}
+
+              {requestSuccess && (
+                <p role="status">{requestSuccess}</p>
+              )}
+
+              <div
+                className="bh-booking-actions"
+                style={{ marginTop: "18px" }}
+              >
+                <button
+                  type="submit"
+                  className="cp-btn"
+                  disabled={
+                    requestLoading || !requestMessage.trim()
+                  }
+                >
+                  {requestLoading ? "Submitting..." : "Submit Request"}
+                </button>
+
+                <button
+                  type="button"
+                  className="cp-btn cp-btn-ghost"
+                  onClick={closeRequestForm}
+                  disabled={requestLoading}
+                >
+                  Close
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
       )}
     </section>
   );
