@@ -1,3 +1,4 @@
+
 import { useEffect, useMemo, useState } from "react";
 import { getMyPayments } from "./customerApi";
 import "./customerPayments.css";
@@ -6,11 +7,10 @@ export default function CustomerPayments() {
   const [payments, setPayments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [expandedPaymentId, setExpandedPaymentId] = useState("");
 
-  // Load payment records from the backend.
   useEffect(() => {
     let active = true;
 
@@ -28,14 +28,10 @@ export default function CustomerPayments() {
         }
       } catch (err) {
         if (active) {
-          setError(
-            err.message || "Unable to load payment history."
-          );
+          setError(err.message || "Unable to load payment history.");
         }
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       }
     }
 
@@ -109,70 +105,58 @@ export default function CustomerPayments() {
     }
   }
 
-  // Keep amounts in different currencies separate.
   function formatTotalsByCurrency(items) {
     const totals = new Map();
 
     items.forEach((payment) => {
       const amount = Number(payment.amount);
-
       if (!Number.isFinite(amount)) return;
 
       const currency = String(payment.currency || "INR")
         .trim()
         .toUpperCase();
 
-      totals.set(
-        currency,
-        (totals.get(currency) || 0) + amount
-      );
+      totals.set(currency, (totals.get(currency) || 0) + amount);
     });
 
-    if (totals.size === 0) {
-      return formatAmount(0, "INR");
-    }
+    if (totals.size === 0) return formatAmount(0, "INR");
 
     return Array.from(totals.entries())
-      .sort(([currencyA], [currencyB]) =>
-        currencyA.localeCompare(currencyB)
-      )
-      .map(([currency, amount]) =>
-        formatAmount(amount, currency)
-      )
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([currency, amount]) => formatAmount(amount, currency))
       .join(" · ");
   }
 
   function getStatusClass(status) {
     const value = String(status || "").toLowerCase();
 
-    if (value === "completed") {
-      return "cp-payment-status paid";
-    }
-
-    if (value === "pending") {
-      return "cp-payment-status pending";
-    }
-
-    if (value === "failed") {
-      return "cp-payment-status failed";
-    }
+    if (value === "completed") return "cp-payment-status paid";
+    if (value === "pending") return "cp-payment-status pending";
+    if (value === "failed") return "cp-payment-status failed";
 
     return "cp-payment-status";
   }
 
   const completedPayments = safePayments.filter(
-    (item) => item.status === "Completed"
+    (item) => String(item.status).toLowerCase() === "completed"
   );
 
   const pendingPayments = safePayments.filter(
-    (item) => item.status === "Pending"
+    (item) => String(item.status).toLowerCase() === "pending"
   );
 
   const totalPaid = formatTotalsByCurrency(completedPayments);
   const pendingAmount = formatTotalsByCurrency(pendingPayments);
 
+  function toggleDetails(payment, index) {
+    const id = String(payment._id || payment.paymentId || index);
+
+    setExpandedPaymentId((current) => current === id ? "" : id);
+  }
+
   return (
     <section className="cp-payments-page">
+
       <div className="cp-payments-heading">
         <div>
           <span className="cp-payments-eyebrow">
@@ -203,14 +187,13 @@ export default function CustomerPayments() {
       )}
 
       <div className="cp-payment-summary">
+
         <article className="cp-payment-summary-card">
           <div className="cp-payment-summary-icon">₹</div>
 
           <div>
             <span>Total paid</span>
-            <strong>
-              {loading ? "Loading..." : totalPaid}
-            </strong>
+            <strong>{loading ? "Loading..." : totalPaid}</strong>
           </div>
         </article>
 
@@ -221,9 +204,7 @@ export default function CustomerPayments() {
 
           <div>
             <span>Pending amount</span>
-            <strong>
-              {loading ? "Loading..." : pendingAmount}
-            </strong>
+            <strong>{loading ? "Loading..." : pendingAmount}</strong>
           </div>
         </article>
 
@@ -234,25 +215,23 @@ export default function CustomerPayments() {
 
           <div>
             <span>Payment records</span>
-            <strong>
-              {loading ? "Loading..." : safePayments.length}
-            </strong>
+            <strong>{loading ? "Loading..." : safePayments.length}</strong>
           </div>
         </article>
+
       </div>
 
       <div className="cp-payment-history">
+
         <div className="cp-payment-history-header">
           <div>
             <h2>Payment history</h2>
-
-            <p>
-              Transaction details associated with your bookings.
-            </p>
+            <p>Transaction details associated with your bookings.</p>
           </div>
         </div>
 
         <div className="cp-payment-filters">
+
           <label className="cp-payment-search">
             <span aria-hidden="true">⌕</span>
 
@@ -276,6 +255,7 @@ export default function CustomerPayments() {
             <option value="failed">Failed</option>
             <option value="refunded">Refunded</option>
           </select>
+
         </div>
 
         {loading ? (
@@ -288,8 +268,10 @@ export default function CustomerPayments() {
             <p>Please try again later.</p>
           </div>
         ) : filteredPayments.length > 0 ? (
+
           <div className="cp-payment-table-wrap">
             <table className="cp-payment-table">
+
               <thead>
                 <tr>
                   <th>Booking ID</th>
@@ -299,43 +281,125 @@ export default function CustomerPayments() {
                   <th>Method</th>
                   <th>Status</th>
                   <th>Reference</th>
+                  <th>Details</th>
                 </tr>
               </thead>
 
               <tbody>
-                {filteredPayments.map((payment, index) => (
-                  <tr key={payment._id || payment.paymentId || index}>
-                    <td>{payment.booking?.bookingId || "—"}</td>
+                {filteredPayments.map((payment, index) => {
+                  const id = String(
+                    payment._id || payment.paymentId || index
+                  );
 
-                    <td>{payment.booking?.service || "—"}</td>
+                  const isExpanded = expandedPaymentId === id;
 
-                    <td className="cp-payment-amount">
-                      {formatAmount(payment.amount, payment.currency)}
-                    </td>
+                  return (
+                    <>
+                      <tr key={id}>
+                        <td>{payment.booking?.bookingId || "—"}</td>
 
-                    <td>
-                      {formatDate(
-                        payment.paymentDate || payment.createdAt
+                        <td>{payment.booking?.service || "—"}</td>
+
+                        <td className="cp-payment-amount">
+                          {formatAmount(payment.amount, payment.currency)}
+                        </td>
+
+                        <td>
+                          {formatDate(
+                            payment.paymentDate || payment.createdAt
+                          )}
+                        </td>
+
+                        <td>{payment.paymentMethod || "—"}</td>
+
+                        <td>
+                          <span className={getStatusClass(payment.status)}>
+                            {payment.status || "Unknown"}
+                          </span>
+                        </td>
+
+                        <td>
+                          {payment.transactionId || payment.paymentId || "—"}
+                        </td>
+
+                        <td>
+                          <button
+                            type="button"
+                            className="cp-payment-details-btn"
+                            aria-expanded={isExpanded}
+                            onClick={() => toggleDetails(payment, index)}
+                          >
+                            {isExpanded ? "Hide" : "Details"}
+                          </button>
+                        </td>
+                      </tr>
+
+                      {isExpanded && (
+                        <tr key={`${id}-details`} className="cp-payment-detail-row">
+                          <td colSpan={8}>
+                            <div className="cp-payment-detail-grid">
+
+                              <div>
+                                <span>Payment ID</span>
+                                <strong>
+                                  {payment.paymentId || "Not available"}
+                                </strong>
+                              </div>
+
+                              <div>
+                                <span>Transaction reference</span>
+                                <strong>
+                                  {payment.transactionId || "Not available"}
+                                </strong>
+                              </div>
+
+                              <div>
+                                <span>Booking reference</span>
+                                <strong>
+                                  {payment.booking?.bookingId || "Not linked"}
+                                </strong>
+                              </div>
+
+                              <div>
+                                <span>Recorded on</span>
+                                <strong>{formatDate(payment.createdAt)}</strong>
+                              </div>
+
+                              <div>
+                                <span>Payment date</span>
+                                <strong>{formatDate(payment.paymentDate)}</strong>
+                              </div>
+
+                              <div>
+                                <span>Refund status</span>
+                                <strong>
+                                  {String(payment.status).toLowerCase() === "refunded"
+                                    ? "Marked as refunded"
+                                    : "No refund recorded"}
+                                </strong>
+                              </div>
+
+                              {payment.notes && (
+                                <div className="cp-payment-detail-note">
+                                  <span>Additional information</span>
+                                  <strong>{payment.notes}</strong>
+                                </div>
+                              )}
+
+                            </div>
+                          </td>
+                        </tr>
                       )}
-                    </td>
-
-                    <td>{payment.paymentMethod || "—"}</td>
-
-                    <td>
-                      <span className={getStatusClass(payment.status)}>
-                        {payment.status || "Unknown"}
-                      </span>
-                    </td>
-
-                    <td>
-                      {payment.transactionId || payment.paymentId || "—"}
-                    </td>
-                  </tr>
-                ))}
+                    </>
+                  );
+                })}
               </tbody>
+
             </table>
           </div>
+
         ) : (
+
           <div className="cp-payment-empty">
             <div className="cp-payment-empty-icon" aria-hidden="true">
               ₹
@@ -366,7 +430,9 @@ export default function CustomerPayments() {
               </button>
             )}
           </div>
+
         )}
+
       </div>
 
       <div className="cp-payment-security-note">
@@ -379,6 +445,7 @@ export default function CustomerPayments() {
           It does not collect payment details or process transactions.
         </p>
       </div>
+
     </section>
   );
 }
