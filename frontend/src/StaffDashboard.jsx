@@ -1,5 +1,4 @@
-﻿
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useMemo, useState } from 'react'
 import './StaffDashboard.css'
 
 const StaffSupportTickets = lazy(() => import('./StaffSupportTickets'))
@@ -16,66 +15,103 @@ const MapView = lazy(() => import('./components/MapView'))
 
 const logo = '/harvestiq-logo.webp'
 
+const MODULES = {
+  farmers: {
+    name: 'Farmer Management',
+    icon: 'F'
+  },
+  bookings: {
+    name: 'Booking Management',
+    icon: 'B'
+  },
+  services: {
+    name: 'Services',
+    icon: 'S'
+  },
+  units: {
+    name: 'Mobile Units',
+    icon: 'U'
+  },
+  processing: {
+    name: 'Processing Management',
+    icon: 'P'
+  },
+  payments: {
+    name: 'Payments',
+    icon: '₹'
+  },
+  reports: {
+    name: 'Reports',
+    icon: 'R'
+  },
+  notifications: {
+    name: 'Notifications',
+    icon: 'N'
+  },
+  map: {
+    name: 'Village Map',
+    icon: 'M'
+  },
+  investor: {
+    name: 'Investor Overview',
+    icon: 'I'
+  },
+  support: {
+    name: 'Customer Support',
+    icon: 'H'
+  }
+}
+
+const readPermission = (permissions, moduleName, action) => {
+  if (!permissions) return false
+
+  const modulePermissions =
+    typeof permissions.get === 'function'
+      ? permissions.get(moduleName)
+      : permissions[moduleName]
+
+  if (!modulePermissions) return false
+
+  const value =
+    typeof modulePermissions.get === 'function'
+      ? modulePermissions.get(action)
+      : modulePermissions[action]
+
+  return value === true
+}
+
 function StaffDashboard({ profile, onLogout }) {
   const [activeModule, setActiveModule] = useState('')
 
-  const modules = profile?.assignedModules || []
+  const assignedModules = useMemo(() => {
+    if (!Array.isArray(profile?.assignedModules)) return []
 
-  const getModulePermissions = module => {
-    const allPermissions = profile?.permissions
+    return [...new Set(
+      profile.assignedModules.filter(
+        module => Object.prototype.hasOwnProperty.call(MODULES, module)
+      )
+    )]
+  }, [profile])
 
-    const modulePermissions = allPermissions instanceof Map
-      ? allPermissions.get(module)
-      : allPermissions?.[module]
-
-    return modulePermissions || {}
-  }
-
-  const hasPermission = (module, action) => {
+  const hasPermission = (moduleName, action) => {
     if (profile?.role === 'admin') return true
-    if (!modules.includes(module)) return false
 
-    const permissions = getModulePermissions(module)
+    if (profile?.role !== 'staff') return false
+    if (!assignedModules.includes(moduleName)) return false
 
-    return permissions instanceof Map
-      ? permissions.get(action) === true
-      : permissions?.[action] === true
+    return readPermission(
+      profile.permissions,
+      moduleName,
+      action
+    )
   }
+
+  const visibleModules = assignedModules.filter(module =>
+    hasPermission(module, 'view')
+  )
 
   const canEditSupport = hasPermission('support', 'edit')
   const canReplySupport = hasPermission('support', 'add')
-
-  const moduleNames = {
-    farmers: 'Farmer Management',
-    bookings: 'Booking Management',
-    services: 'Services',
-    units: 'Mobile Units',
-    processing: 'Processing Management',
-    payments: 'Payments',
-    reports: 'Reports',
-    notifications: 'Notifications',
-    map: 'Village Map',
-    investor: 'Investor Overview',
-    support: 'Customer Support'
-  }
-
-  const moduleIcons = {
-    farmers: 'F',
-    bookings: 'B',
-    services: 'S',
-    units: 'U',
-    processing: 'P',
-    payments: '₹',
-    reports: 'R',
-    notifications: 'N',
-    map: 'M',
-    investor: 'I',
-    support: 'H'
-  }
-
-  const visibleModules = modules.filter(module =>
-    hasPermission(module, 'view')
-  )
 
   const openModule = module => {
     if (hasPermission(module, 'view')) {
@@ -85,7 +121,20 @@ function StaffDashboard({ profile, onLogout }) {
 
   const renderModule = () => {
     if (!hasPermission(activeModule, 'view')) {
-      return <p>You do not have permission to view this module.</p>
+      return (
+        <div className="staff-access-message">
+          <h2>Access Restricted</h2>
+          <p>
+            Your account does not have permission to view this module.
+          </p>
+          <button
+            type="button"
+            onClick={() => setActiveModule('')}
+          >
+            Back to Dashboard
+          </button>
+        </div>
+      )
     }
 
     switch (activeModule) {
@@ -129,7 +178,12 @@ function StaffDashboard({ profile, onLogout }) {
         return <MapView />
 
       default:
-        return <p>Select an assigned module.</p>
+        return (
+          <div className="staff-access-message">
+            <h2>Select a Module</h2>
+            <p>Choose an assigned module from your dashboard.</p>
+          </div>
+        )
     }
   }
 
@@ -141,9 +195,18 @@ function StaffDashboard({ profile, onLogout }) {
           <p>Staff Portal</p>
         </div>
 
-        <button type="button" onClick={onLogout}>
-          Logout
-        </button>
+        <div className="staff-header-actions">
+          <span className="staff-header-user">
+            {profile?.name || 'Staff Member'}
+          </span>
+
+          <button
+            type="button"
+            onClick={onLogout}
+          >
+            Logout
+          </button>
+        </div>
       </header>
 
       <main className="staff-content">
@@ -152,16 +215,22 @@ function StaffDashboard({ profile, onLogout }) {
             {activeModule !== 'support' && (
               <button
                 type="button"
+                className="staff-back-button"
                 onClick={() => setActiveModule('')}
-                style={{ marginBottom: '20px' }}
               >
-                &larr; Back
+                &larr; Back to Dashboard
               </button>
             )}
 
-           <Suspense fallback={<p>Loading module...</p>}>
-  {renderModule()}
-</Suspense>
+            <Suspense
+              fallback={
+                <div className="staff-loading">
+                  Loading module...
+                </div>
+              }
+            >
+              {renderModule()}
+            </Suspense>
           </>
         ) : (
           <>
@@ -169,6 +238,7 @@ function StaffDashboard({ profile, onLogout }) {
               <h2>
                 Welcome, {profile?.name || 'Staff Member'}!
               </h2>
+
               <p>
                 Access the modules assigned to your account.
               </p>
@@ -193,6 +263,11 @@ function StaffDashboard({ profile, onLogout }) {
                   {profile?.staffRole || 'Staff'}
                 </strong>
               </div>
+
+              <div>
+                <span>Accessible Modules</span>
+                <strong>{visibleModules.length}</strong>
+              </div>
             </section>
 
             <section className="staff-modules">
@@ -200,41 +275,53 @@ function StaffDashboard({ profile, onLogout }) {
 
               {visibleModules.length > 0 ? (
                 <div className="staff-module-grid">
-                  {visibleModules.map(module => (
-                    <button
-                      type="button"
-                      className="staff-module-card"
-                      key={module}
-                      onClick={() => openModule(module)}
-                      style={{
-                        cursor: 'pointer',
-                        textAlign: 'left',
-                        width: '100%'
-                      }}
-                    >
-                      <div className="staff-module-icon">
-                        {moduleIcons[module] || ''}
-                      </div>
+                  {visibleModules.map(module => {
+                    const moduleInfo = MODULES[module]
+                    const canAdd = hasPermission(module, 'add')
+                    const canEdit = hasPermission(module, 'edit')
+                    const canDelete = hasPermission(module, 'delete')
 
-                      <h3>
-                        {moduleNames[module] || module}
-                      </h3>
+                    let accessLabel = 'View access'
 
-                      <span>
-                        {module === 'support'
-                          ? 'Open support workspace'
-                          : hasPermission(module, 'edit') ||
-                            hasPermission(module, 'add')
-                            ? 'Open assigned module'
-                            : 'View access'}
-                      </span>
-                    </button>
-                  ))}
+                    if (canAdd && canEdit) {
+                      accessLabel = 'Add and edit access'
+                    } else if (canAdd) {
+                      accessLabel = 'Add access'
+                    } else if (canEdit) {
+                      accessLabel = 'Edit access'
+                    }
+
+                    if (canDelete) {
+                      accessLabel += ' · Delete access'
+                    }
+
+                    return (
+                      <button
+                        type="button"
+                        className="staff-module-card"
+                        key={module}
+                        onClick={() => openModule(module)}
+                        aria-label={`Open ${moduleInfo.name}`}
+                      >
+                        <div className="staff-module-icon">
+                          {moduleInfo.icon}
+                        </div>
+
+                        <h3>{moduleInfo.name}</h3>
+
+                        <span>{accessLabel}</span>
+                      </button>
+                    )
+                  })}
                 </div>
               ) : (
-                <p>
-                  No modules have been assigned to your account.
-                </p>
+                <div className="staff-empty-modules">
+                  <h3>No modules assigned</h3>
+                  <p>
+                    Your administrator has not assigned any modules
+                    with viewing access to your account yet.
+                  </p>
+                </div>
               )}
             </section>
           </>
