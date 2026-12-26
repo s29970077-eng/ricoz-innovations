@@ -3,6 +3,9 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Booking = require("../models/Booking");
 const Service = require("../models/Service");
+const {
+  createCustomerNotification
+} = require("../notificationService");
 
 const {
   protect,
@@ -303,6 +306,15 @@ router.post(
         },
         date: date.trim(),
         status: "Pending"
+      });
+
+      // Notify the customer after the booking is saved.
+      await createCustomerNotification({
+        customerId: req.user._id,
+        type: "booking",
+        title: "Booking request received",
+        message: `Your booking for ${activeService.name} has been received successfully. Your booking ID is ${booking.bookingId}. The team will review it shortly.`,
+        relatedBooking: booking._id
       });
 
       return res.status(201).json({
