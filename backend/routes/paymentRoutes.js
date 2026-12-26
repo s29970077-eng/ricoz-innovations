@@ -10,6 +10,10 @@ const {
 } = require("../notificationService");
 
 const {
+  syncInvoiceForPayment
+} = require("../invoiceService");
+
+const {
   protect,
   moduleAccess,
   permissionForRequest
@@ -47,9 +51,7 @@ async function notifyPaymentCustomer(payment, booking = null) {
     booking?.customerId ||
     null;
 
-  if (!customerId) {
-    return;
-  }
+  if (!customerId) return;
 
   const amount = formatPaymentAmount(
     payment.amount,
@@ -77,9 +79,7 @@ async function notifyPaymentCustomer(payment, booking = null) {
 
   const notification = statusMessages[payment.status];
 
-  if (!notification) {
-    return;
-  }
+  if (!notification) return;
 
   await createCustomerNotification({
     customerId,
@@ -171,10 +171,7 @@ router.post(
         });
       }
 
-      if (
-        customer &&
-        !mongoose.isValidObjectId(customer)
-      ) {
+      if (customer && !mongoose.isValidObjectId(customer)) {
         return res.status(400).json({
           success: false,
           message: "Invalid customer ID."
@@ -239,10 +236,16 @@ router.post(
 
       await notifyPaymentCustomer(payment, existingBooking);
 
+      const invoiceSync = await syncInvoiceForPayment(
+        payment,
+        existingBooking
+      );
+
       return res.status(201).json({
         success: true,
         message: "Payment recorded successfully.",
-        payment
+        payment,
+        invoiceSync
       });
     } catch (error) {
       console.error("Create payment error:", error);
@@ -460,10 +463,16 @@ router.put(
         await notifyPaymentCustomer(payment, linkedBooking);
       }
 
+      const invoiceSync = await syncInvoiceForPayment(
+        payment,
+        linkedBooking
+      );
+
       return res.status(200).json({
         success: true,
         message: "Payment updated successfully.",
-        payment
+        payment,
+        invoiceSync
       });
     } catch (error) {
       console.error("Update payment error:", error);
@@ -541,18 +550,24 @@ router.patch(
         });
       }
 
-      if (status !== previousStatus) {
-        const linkedBooking = payment.booking
-          ? await Booking.findById(payment.booking)
-          : null;
+      const linkedBooking = payment.booking
+        ? await Booking.findById(payment.booking)
+        : null;
 
+      if (status !== previousStatus) {
         await notifyPaymentCustomer(payment, linkedBooking);
       }
+
+      const invoiceSync = await syncInvoiceForPayment(
+        payment,
+        linkedBooking
+      );
 
       return res.status(200).json({
         success: true,
         message: "Payment status updated successfully.",
-        payment
+        payment,
+        invoiceSync
       });
     } catch (error) {
       console.error("Update payment status error:", error);
@@ -600,8 +615,7 @@ router.delete(
 
       return res.status(500).json({
         success: false,
-        message: "Failed to delete payment.",
-        error: error.message
+        message: "Failed to delete payment."
       });
     }
   }
