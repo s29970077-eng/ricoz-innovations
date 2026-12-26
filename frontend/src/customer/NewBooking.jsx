@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import {
   createCustomerBooking,
@@ -81,7 +82,11 @@ export default function NewBooking({ onBooked }) {
         }
 
         if (!cancelled) {
-          setServices(data.services);
+          setServices(
+            data.services.filter(
+              (service) => service.status !== "Inactive"
+            )
+          );
         }
       } catch (err) {
         if (!cancelled) {
@@ -141,6 +146,7 @@ export default function NewBooking({ onBooked }) {
             position.coords.accuracy
           )} metres. Verify the pin on Google Maps.`
         );
+
         setGpsLoading(false);
       },
       () => {
@@ -148,6 +154,7 @@ export default function NewBooking({ onBooked }) {
           "Location could not be captured. Check location permission " +
           "or select the farm manually in Google Maps."
         );
+
         setGpsLoading(false);
       },
       {
@@ -215,34 +222,35 @@ export default function NewBooking({ onBooked }) {
       return;
     }
 
-    // The current backend stores location in the village field.
-    const locationDetails = [
-      form.farmName.trim() && `Farm: ${form.farmName.trim()}`,
-      `Village: ${form.village.trim()}`,
-      `District: ${form.district.trim()}`,
-      `State: ${form.state.trim()}`,
-      `PIN: ${form.pinCode.trim()}`,
-      `Farm address: ${form.address.trim()}`,
-      `Landmark: ${form.landmark.trim()}`,
-      form.directions.trim() &&
-        `Directions: ${form.directions.trim()}`,
-      hasCoordinates &&
-        `GPS: ${form.latitude}, ${form.longitude}`,
-      hasCoordinates && `Map: ${mapUrl}`,
-      form.mapsLink.trim() &&
-        `Shared map: ${form.mapsLink.trim()}`
-    ].filter(Boolean).join(" | ");
+    const bookingData = {
+      service: form.service,
+      quantity,
+      date: form.date,
+      crop: form.crop.trim(),
+
+      farmLocation: {
+        farmName: form.farmName.trim(),
+        state: form.state.trim(),
+        district: form.district.trim(),
+        village: form.village.trim(),
+        pinCode: form.pinCode.trim(),
+        address: form.address.trim(),
+        landmark: form.landmark.trim(),
+        directions: form.directions.trim(),
+        latitude: hasCoordinates
+          ? Number(form.latitude)
+          : null,
+        longitude: hasCoordinates
+          ? Number(form.longitude)
+          : null,
+        mapsLink: form.mapsLink.trim()
+      }
+    };
 
     setSubmitting(true);
 
     try {
-      const data = await createCustomerBooking({
-        service: form.service,
-        quantity,
-        date: form.date,
-        crop: form.crop.trim(),
-        village: locationDetails
-      });
+      const data = await createCustomerBooking(bookingData);
 
       if (!data?.success || !data?.booking?.bookingId) {
         throw new Error(
@@ -254,8 +262,14 @@ export default function NewBooking({ onBooked }) {
       setSuccess(
         `Booking ${data.booking.bookingId} submitted successfully.`
       );
+
       setForm(emptyForm);
       setGpsMessage("");
+
+      if (onBooked) {
+        // Allow the success message to appear before navigation.
+        window.setTimeout(() => onBooked(), 700);
+      }
     } catch (err) {
       setError(
         err.message ||
@@ -362,9 +376,11 @@ export default function NewBooking({ onBooked }) {
             {selectedService && (
               <div className="booking-service-info">
                 <strong>{selectedService.name}</strong>
+
                 {selectedService.description && (
                   <span>{selectedService.description}</span>
                 )}
+
                 {selectedService.rate != null && (
                   <span>
                     Listed rate: {selectedService.rate} per {unit}
@@ -637,6 +653,7 @@ export default function NewBooking({ onBooked }) {
 
         <aside className="cp-card booking-summary">
           <h3>Booking summary</h3>
+
           <p className="booking-hint">
             Review your request before submitting.
           </p>
@@ -646,40 +663,49 @@ export default function NewBooking({ onBooked }) {
               <dt>Service</dt>
               <dd>{form.service || "Not selected"}</dd>
             </div>
+
             <div>
               <dt>Quantity</dt>
               <dd>
                 {quantity > 0 ? `${quantity} ${unit}` : "Not entered"}
               </dd>
             </div>
+
             <div>
               <dt>Preferred date</dt>
               <dd>{form.date || "Not selected"}</dd>
             </div>
+
             <div>
               <dt>Farm</dt>
               <dd>{form.farmName || "Not provided"}</dd>
             </div>
+
             <div>
               <dt>Village</dt>
               <dd>{form.village || "Not entered"}</dd>
             </div>
+
             <div>
               <dt>District</dt>
               <dd>{form.district || "Not entered"}</dd>
             </div>
+
             <div>
               <dt>State</dt>
               <dd>{form.state || "Not entered"}</dd>
             </div>
+
             <div>
               <dt>PIN code</dt>
               <dd>{form.pinCode || "Not entered"}</dd>
             </div>
+
             <div>
               <dt>Landmark</dt>
               <dd>{form.landmark || "Not entered"}</dd>
             </div>
+
             <div>
               <dt>GPS</dt>
               <dd>
@@ -688,10 +714,12 @@ export default function NewBooking({ onBooked }) {
                   : "Not marked"}
               </dd>
             </div>
+
             <div>
               <dt>Maps link</dt>
               <dd>{form.mapsLink ? "Provided" : "Not provided"}</dd>
             </div>
+
             <div>
               <dt>Crop</dt>
               <dd>{form.crop || "Not provided"}</dd>
