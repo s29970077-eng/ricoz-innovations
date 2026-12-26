@@ -10,6 +10,7 @@ const Payment = require("../models/Payment");
 const User = require("../models/User");
 const Notification = require("../models/Notification");
 const NotificationPreference = require("../models/NotificationPreference");
+const CustomerFeedback = require("../models/CustomerFeedback");
 
 const router = express.Router();
 
@@ -26,6 +27,17 @@ const passwordChangeLimiter = rateLimit({
   }
 });
 
+const feedbackSubmissionLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 5,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many feedback submissions. Please try again later."
+  }
+});
+
 const DEFAULT_NOTIFICATION_PREFERENCES = {
   booking: true,
   payment: true,
@@ -36,6 +48,15 @@ const DEFAULT_NOTIFICATION_PREFERENCES = {
 const NOTIFICATION_PREFERENCE_KEYS = Object.keys(
   DEFAULT_NOTIFICATION_PREFERENCES
 );
+
+const FEEDBACK_CATEGORIES = [
+  "Overall Experience",
+  "Booking Experience",
+  "Service Quality",
+  "Payment Experience",
+  "Website Experience",
+  "Other"
+];
 
 // =====================================
 // GET CUSTOMER PROFILE
@@ -234,6 +255,79 @@ router.get("/payments", async (req, res) => {
     });
   }
 });
+
+// =====================================
+// SUBMIT CUSTOMER FEEDBACK
+// =====================================
+
+router.post(
+  "/feedback",
+  feedbackSubmissionLimiter,
+  async (req, res) => {
+    try {
+      const { rating, category, message } = req.body;
+
+      if (
+        typeof rating !== "number" ||
+        !Number.isInteger(rating) ||
+        rating < 1 ||
+        rating > 5
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Please select a valid rating from 1 to 5."
+        });
+      }
+
+      if (
+        typeof category !== "string" ||
+        !FEEDBACK_CATEGORIES.includes(category)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Please select a valid feedback category."
+        });
+      }
+
+      if (
+        typeof message !== "string" ||
+        message.trim().length < 10 ||
+        message.trim().length > 2000
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Feedback must contain between 10 and 2000 characters."
+        });
+      }
+
+      const feedback = await CustomerFeedback.create({
+        customer: req.user._id,
+        rating,
+        category,
+        message: message.trim()
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: "Thank you. Your feedback has been submitted successfully.",
+        feedback: {
+          id: feedback._id,
+          rating: feedback.rating,
+          category: feedback.category,
+          message: feedback.message,
+          createdAt: feedback.createdAt
+        }
+      });
+    } catch (error) {
+      console.error("Customer feedback submission error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to submit feedback. Please try again."
+      });
+    }
+  }
+);
 
 // =====================================
 // GET CUSTOMER'S OWN NOTIFICATIONS
