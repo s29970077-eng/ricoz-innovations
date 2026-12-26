@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from "react";
 import { getMyBookings } from "./customerApi";
 import StatusBadge from "./StatusBadge";
@@ -24,6 +25,24 @@ function formatBookingDate(value) {
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleDateString("en-IN");
+}
+
+function formatLocation(booking) {
+  const location = booking.farmLocation || {};
+
+  const parts = [
+    location.farmName,
+    location.address,
+    location.landmark,
+    location.village,
+    location.district,
+    location.state,
+    location.pinCode
+  ].filter(Boolean);
+
+  return parts.length
+    ? [...new Set(parts)].join(", ")
+    : booking.village || "Not specified";
 }
 
 export default function BookingStatus({ bookingId, onBack }) {
@@ -99,6 +118,8 @@ export default function BookingStatus({ bookingId, onBack }) {
 
   const cancelled = booking.status === "Cancelled";
   const currentIndex = STEPS.indexOf(booking.status);
+  const requests = booking.customerRequests || [];
+  const location = booking.farmLocation || {};
 
   const noteByStatus = {
     Pending:
@@ -228,11 +249,85 @@ export default function BookingStatus({ bookingId, onBack }) {
             <dd>{booking.crop || "Not specified"}</dd>
           </div>
 
+          <div>
+            <dt>Farm name</dt>
+            <dd>{location.farmName || "Not specified"}</dd>
+          </div>
+
           <div className="cbs-location">
             <dt>Farm location</dt>
-            <dd>{booking.village || "Not specified"}</dd>
+            <dd>{formatLocation(booking)}</dd>
+          </div>
+
+          <div>
+            <dt>Additional directions</dt>
+            <dd>{location.directions || "Not specified"}</dd>
           </div>
         </dl>
+
+        {location.mapsLink && (
+          <p>
+            <a
+              href={location.mapsLink}
+              target="_blank"
+              rel="noreferrer"
+            >
+              View farm location on Google Maps
+            </a>
+          </p>
+        )}
+      </div>
+
+      <div className="cp-card cbs-details-card">
+        <h3>Change and cancellation requests</h3>
+
+        {requests.length === 0 ? (
+          <p>
+            You have not submitted any change or cancellation
+            requests for this booking.
+          </p>
+        ) : (
+          <div className="cbs-request-list">
+            {requests.map((request) => (
+              <article
+                className="cbs-request-item"
+                key={request._id || request.requestedAt}
+              >
+                <div className="cbs-request-heading">
+                  <strong>{request.requestType} request</strong>
+                  <span className="cbs-request-status">
+                    {request.status}
+                  </span>
+                </div>
+
+                <p>{request.message}</p>
+
+                <small>
+                  Submitted: {formatBookingDate(request.requestedAt)}
+                </small>
+
+                {request.reviewedAt && (
+                  <p>
+                    <strong>Reviewed:</strong>{" "}
+                    {formatBookingDate(request.reviewedAt)}
+                  </p>
+                )}
+
+                {request.adminNote && (
+                  <p className="cbs-admin-note">
+                    <strong>Team response:</strong>{" "}
+                    {request.adminNote}
+                  </p>
+                )}
+              </article>
+            ))}
+          </div>
+        )}
+
+        <p className="cbs-request-help">
+          To submit a new request, open My Bookings and select
+          Request Change or Request Cancellation.
+        </p>
       </div>
 
       <div className="cbs-footer">
@@ -245,9 +340,9 @@ export default function BookingStatus({ bookingId, onBack }) {
         </button>
 
         <p>
-          Booking changes and cancellation requests are not
-          currently available through this page. Contact the
-          HarvestIQ team for assistance.
+          Booking requests are reviewed by the HarvestIQ team.
+          Submitting a cancellation request does not automatically
+          cancel the booking.
         </p>
       </div>
     </section>
