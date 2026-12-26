@@ -1,11 +1,17 @@
 
 const Notification = require("./models/Notification");
+const NotificationPreference = require("./models/NotificationPreference");
 
 /**
- * Creates a persistent notification for a customer.
+ * Creates a persistent customer notification.
  *
- * Notification failures are logged but do not interrupt
- * the main booking or payment operation.
+ * A notification is skipped when the customer has disabled
+ * its category in their saved notification preferences.
+ *
+ * Missing preference records use the default enabled settings.
+ *
+ * Notification failures never interrupt the main booking
+ * or payment operation.
  */
 async function createCustomerNotification({
   customerId,
@@ -40,6 +46,21 @@ async function createCustomerNotification({
       throw new Error(
         "Notification title and message are required."
       );
+    }
+
+    const preferences =
+      await NotificationPreference.findOne({
+        customerId
+      }).lean();
+
+    // If a preference record exists and this category
+    // is disabled, do not create the notification.
+    // Missing records retain the default enabled behaviour.
+    if (
+      preferences &&
+      preferences[type] === false
+    ) {
+      return null;
     }
 
     return await Notification.create({
