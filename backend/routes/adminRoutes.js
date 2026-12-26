@@ -28,48 +28,30 @@ const allowedModules = [
   "support"
 ];
 
-const allowedStaffRoles = ["Manager", "Operator", "Viewer"];
+const allowedStaffRoles = ["Manager", "Operator"];
 
 const fullAccess = { view: true, add: true, edit: true, delete: true };
-const viewOnly = { view: true, add: false, edit: false, delete: false };
-const noAccess = { view: false, add: false, edit: false, delete: false };
-
-const moduleRoleDefaults = {
-  Manager: {
-    units: viewOnly,
-    payments: fullAccess,
-    reports: fullAccess,
-    notifications: viewOnly,
-    map: viewOnly,
-    investor: viewOnly
-  },
-  Operator: {
-    farmers: fullAccess,
-    bookings: fullAccess,
-    units: viewOnly,
-    processing: fullAccess,
-    notifications: viewOnly
-  },
-  Viewer: {
-    farmers: viewOnly,
-    bookings: viewOnly,
-    services: viewOnly,
-    units: viewOnly,
-    processing: viewOnly,
-    payments: viewOnly,
-    reports: viewOnly,
-    notifications: viewOnly,
-    map: viewOnly,
-    investor: viewOnly
-  }
+const viewOnly = {
+  view: true,
+  add: false,
+  edit: false,
+  delete: false
 };
 
-const getModulePermissionLimit = (module, staffRole) => {
-  if (module === "support") {
-    return { view: true, add: true, edit: true, delete: false };
-  }
+const standardStaffAccess = {
+  view: true,
+  add: true,
+  edit: true,
+  delete: false
+};
 
-  return moduleRoleDefaults[staffRole]?.[module] || noAccess;
+// Operator and Manager have the same permission limits.
+// Admin decides which modules and actions each person receives.
+// Existing Viewer accounts remain read-only.
+const getModulePermissionLimit = (_module, staffRole) => {
+  return staffRole === "Viewer"
+    ? viewOnly
+    : standardStaffAccess;
 };
 
 const actions = ["view", "add", "edit", "delete"];
@@ -108,16 +90,18 @@ const buildPermissions = (modules, staffRole, supplied = {}) => {
     const roleLimit = getModulePermissionLimit(module, staffRole);
 
     actions.forEach(action => {
-      const requested = supplied?.[module]?.[action];
-      const defaultEnabled = module === "support"
-        ? false
-        : roleLimit[action] === true;
+  const requested = supplied?.[module]?.[action];
 
-      permissions[module][action] =
-        roleLimit[action] === true &&
-        (typeof requested === "boolean" ? requested : defaultEnabled);
-    });
-  });
+  if (action === "view") {
+    permissions[module][action] = true;
+  } else if (action === "delete") {
+    permissions[module][action] = false;
+  } else {
+    permissions[module][action] =
+      roleLimit[action] === true &&
+      (typeof requested === "boolean" ? requested : false);
+  }
+});
 
   return permissions;
 };
@@ -327,12 +311,19 @@ router.patch("/staff/:id", async (req, res) => {
     }
 
     if (staffRole !== undefined) {
-      if (!allowedStaffRoles.includes(staffRole)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid staff designation"
-        });
-      }
+  const isUnchangedLegacyViewer =
+    staffRole === "Viewer" &&
+    staff.staffRole === "Viewer";
+
+  if (
+    !allowedStaffRoles.includes(staffRole) &&
+    !isUnchangedLegacyViewer
+  ) {
+    return res.status(400).json({
+      success: false,
+      message: "Invalid staff designation"
+    });
+  }
 
       const existingPermissions = getPermissionsObject(staff.permissions);
 
