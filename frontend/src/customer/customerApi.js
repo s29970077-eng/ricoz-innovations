@@ -1,4 +1,3 @@
-
 const API_BASE_URL = `${(
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/$/, "")}/api`;
@@ -189,5 +188,57 @@ export function markCustomerNotificationRead(notificationId) {
 export function markAllCustomerNotificationsRead() {
   return request("/customer/notifications/read-all", {
     method: "PATCH"
+  });
+}
+
+// =====================================
+// CUSTOMER NOTIFICATION PREFERENCES
+// =====================================
+
+export function getCustomerNotificationPreferences() {
+  return request("/customer/notifications/preferences");
+}
+
+export function updateCustomerNotificationPreferences(preferences) {
+  if (
+    !preferences ||
+    typeof preferences !== "object" ||
+    Array.isArray(preferences)
+  ) {
+    return Promise.reject(
+      new Error("Valid notification preferences are required.")
+    );
+  }
+
+  const allowedKeys = [
+    "booking",
+    "payment",
+    "service",
+    "account"
+  ];
+
+  const updates = {};
+
+  for (const key of allowedKeys) {
+    if (Object.prototype.hasOwnProperty.call(preferences, key)) {
+      if (typeof preferences[key] !== "boolean") {
+        return Promise.reject(
+          new Error(`The ${key} preference must be true or false.`)
+        );
+      }
+
+      updates[key] = preferences[key];
+    }
+  }
+
+  if (Object.keys(updates).length === 0) {
+    return Promise.reject(
+      new Error("At least one notification preference is required.")
+    );
+  }
+
+  return request("/customer/notifications/preferences", {
+    method: "PUT",
+    body: JSON.stringify(updates)
   });
 }
