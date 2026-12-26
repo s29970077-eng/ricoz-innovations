@@ -1,4 +1,3 @@
-
 const express = require("express");
 const mongoose = require("mongoose");
 
@@ -609,6 +608,15 @@ router.patch(
         ? ` Team note: ${adminNote.trim()}`
         : "";
 
+      const bookingReference =
+        booking.bookingId || booking._id;
+
+      const decisionMessage =
+        status === "Approved" &&
+        customerRequest.requestType === "Cancellation"
+          ? `Your cancellation request for booking ${bookingReference} has been approved, and your booking is now cancelled.${noteText}`
+          : `Your ${requestDescription} request for booking ${bookingReference} has been ${status.toLowerCase()}.${noteText}`;
+
       await createCustomerNotification({
         customerId: booking.customerId,
         type: "booking",
@@ -616,24 +624,9 @@ router.patch(
           status === "Approved"
             ? `${customerRequest.requestType} request approved`
             : `${customerRequest.requestType} request rejected`,
-        message:
-          `Your ${requestDescription} request for booking ${booking.bookingId || booking._id} has been ${status.toLowerCase()}.${noteText}`,
+        message: decisionMessage,
         relatedBooking: booking._id
       });
-
-      if (
-        status === "Approved" &&
-        customerRequest.requestType === "Cancellation"
-      ) {
-        // The cancellation notification above also communicates
-        // the resulting booking cancellation. Avoid sending a
-        // duplicate status notification for the same action.
-      } else {
-        await notifyBookingStatusChange(
-          booking,
-          booking.status
-        );
-      }
 
       return res.json({
         success: true,
