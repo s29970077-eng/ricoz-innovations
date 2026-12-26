@@ -1,5 +1,5 @@
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import {
   getCustomerToken,
@@ -19,15 +19,13 @@ import {
 
 export default function CustomerProfile() {
   const user = getCustomerUser() || {};
+  const photoInputRef = useRef(null);
 
   const [photo, setPhoto] = useState(
     () => readCustomerPreference(user, "photo")
   );
 
-  const [displayName, setDisplayName] = useState(
-    user.name || ""
-  );
-
+  const [displayName, setDisplayName] = useState(user.name || "");
   const [editingName, setEditingName] = useState(false);
   const [draftName, setDraftName] = useState(user.name || "");
 
@@ -46,9 +44,7 @@ export default function CustomerProfile() {
   function updateSession(updatedUser) {
     const token = getCustomerToken();
 
-    if (token) {
-      saveCustomerSession(token, updatedUser);
-    }
+    if (token) saveCustomerSession(token, updatedUser);
 
     window.dispatchEvent(
       new CustomEvent("customer-profile-updated", {
@@ -59,7 +55,6 @@ export default function CustomerProfile() {
 
   async function saveName() {
     const cleanName = draftName.trim();
-
     setError("");
     setMessage("");
 
@@ -86,9 +81,7 @@ export default function CustomerProfile() {
       setDisplayName(result.user.name || cleanName);
       setDraftName(result.user.name || cleanName);
       setEditingName(false);
-
       removeCustomerPreference(user, "name");
-
       setMessage("Your profile name has been updated.");
     } catch (err) {
       setError(err.message || "Unable to update your name.");
@@ -112,7 +105,6 @@ export default function CustomerProfile() {
 
     try {
       const result = await requestCustomerEmailChange(cleanEmail);
-
       setEmailOtpSent(true);
       setMessage(
         result.message || "Verification code sent. Check your new email."
@@ -143,11 +135,9 @@ export default function CustomerProfile() {
       }
 
       updateSession(result.user);
-
       setNewEmail("");
       setOtp("");
       setEmailOtpSent(false);
-
       setMessage("Your email address has been updated successfully.");
     } catch (err) {
       setError(err.message || "Unable to verify the email address.");
@@ -199,7 +189,7 @@ export default function CustomerProfile() {
 
       setMessage(
         result.message ||
-          "Password changed successfully. Please sign in again."
+        "Password changed successfully. Please sign in again."
       );
     } catch (err) {
       setError(err.message || "Unable to change your password.");
@@ -233,11 +223,15 @@ export default function CustomerProfile() {
     reader.onload = () => {
       const image = reader.result;
 
-      writeCustomerPreference(user, "photo", image);
-      setPhoto(image);
-      setMessage(
-        "Profile photo updated on this device. It is not uploaded to the server."
-      );
+      try {
+        writeCustomerPreference(user, "photo", image);
+        setPhoto(image);
+        setMessage(
+          "Profile photo updated on this device. It is not uploaded to the server."
+        );
+      } catch {
+        setError("Unable to save this image on your device.");
+      }
     };
 
     reader.onerror = () => {
@@ -255,9 +249,7 @@ export default function CustomerProfile() {
     setError("");
   }
 
-  const initial = (displayName || "C")
-    .charAt(0)
-    .toUpperCase();
+  const initial = (displayName || "C").charAt(0).toUpperCase();
 
   return (
     <div className="cp-card">
@@ -278,7 +270,6 @@ export default function CustomerProfile() {
       )}
 
       {/* PROFILE PHOTO */}
-
       <div className="cp-profile">
         <div className="cp-avatar">
           {photo ? (
@@ -289,16 +280,24 @@ export default function CustomerProfile() {
         </div>
 
         <div className="cp-profile-actions">
-          <label className="cp-btn cp-btn-ghost">
+          <button
+            type="button"
+            className="cp-btn cp-btn-ghost"
+            onClick={() => photoInputRef.current?.click()}
+            disabled={busy}
+          >
             Change photo
-            <input
-              type="file"
-              accept="image/*"
-              onChange={handlePhoto}
-              hidden
-              disabled={busy}
-            />
-          </label>
+          </button>
+
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePhoto}
+            hidden
+            disabled={busy}
+            aria-label="Choose profile photo"
+          />
 
           {photo && (
             <button
@@ -318,17 +317,14 @@ export default function CustomerProfile() {
       </p>
 
       {/* ACCOUNT DETAILS */}
-
       <div style={{ marginTop: 24 }}>
         <h3>Account Details</h3>
 
         <dl className="cp-profile-list">
           <dt>Name</dt>
           <dd>{displayName || "-"}</dd>
-
           <dt>Email</dt>
           <dd>{user.email || "-"}</dd>
-
           <dt>Role</dt>
           <dd>Customer</dd>
         </dl>
@@ -397,7 +393,6 @@ export default function CustomerProfile() {
       </div>
 
       {/* EMAIL CHANGE */}
-
       <div style={{ marginTop: 30 }}>
         <h3>Change Email Address</h3>
 
@@ -497,7 +492,6 @@ export default function CustomerProfile() {
       </div>
 
       {/* PASSWORD CHANGE */}
-
       <div style={{ marginTop: 30 }}>
         <h3>Change Password</h3>
 
@@ -520,11 +514,7 @@ export default function CustomerProfile() {
             autoComplete="current-password"
             value={currentPassword}
             onChange={(event) => setCurrentPassword(event.target.value)}
-            style={{
-              width: "100%",
-              padding: 11,
-              marginBottom: 12
-            }}
+            style={{ width: "100%", padding: 11, marginBottom: 12 }}
           />
 
           <label
@@ -540,11 +530,7 @@ export default function CustomerProfile() {
             autoComplete="new-password"
             value={newPassword}
             onChange={(event) => setNewPassword(event.target.value)}
-            style={{
-              width: "100%",
-              padding: 11,
-              marginBottom: 12
-            }}
+            style={{ width: "100%", padding: 11, marginBottom: 12 }}
           />
 
           <label
@@ -560,11 +546,7 @@ export default function CustomerProfile() {
             autoComplete="new-password"
             value={confirmPassword}
             onChange={(event) => setConfirmPassword(event.target.value)}
-            style={{
-              width: "100%",
-              padding: 11,
-              marginBottom: 12
-            }}
+            style={{ width: "100%", padding: 11, marginBottom: 12 }}
           />
 
           <button
