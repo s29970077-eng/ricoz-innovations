@@ -1,3 +1,4 @@
+
 import { useEffect, useState } from "react";
 import "./CustomerPortal.css";
 
@@ -66,7 +67,6 @@ const TITLES = {
   status: "Booking Status"
 };
 
-// Read the last page when the portal starts.
 function getSavedPage() {
   try {
     const savedPage = localStorage.getItem(PAGE_KEY);
@@ -145,6 +145,31 @@ export default function CustomerPortal() {
     };
   }, [dark]);
 
+  // Listen for profile updates from CustomerProfile.
+  useEffect(() => {
+    function handleProfileUpdated(event) {
+      const updatedUser = event.detail;
+
+      if (!updatedUser || updatedUser.role !== "customer") {
+        return;
+      }
+
+      setUser(updatedUser);
+    }
+
+    window.addEventListener(
+      "customer-profile-updated",
+      handleProfileUpdated
+    );
+
+    return () => {
+      window.removeEventListener(
+        "customer-profile-updated",
+        handleProfileUpdated
+      );
+    };
+  }, []);
+
   // Close the menu or dialog with the Escape key.
   useEffect(() => {
     if (!menuOpen && !logoutPromptOpen) return;
@@ -180,7 +205,6 @@ export default function CustomerPortal() {
     setHideName(next);
   }
 
-  // Navigate to a page and remember it for the next refresh.
   function navigateToPage(nextPage) {
     if (!TITLES[nextPage]) return;
 
@@ -195,7 +219,6 @@ export default function CustomerPortal() {
     setMenuOpen(false);
   }
 
-  // Open the detailed status page for a selected booking.
   function openBooking(bookingId) {
     if (!bookingId) return;
 
@@ -253,12 +276,10 @@ export default function CustomerPortal() {
     setMenuOpen(false);
   }
 
-  // The first logout click only opens the confirmation dialog.
   function handleLogout() {
     setLogoutPromptOpen(true);
   }
 
-  // Logout happens only after the customer confirms.
   function confirmLogout() {
     clearCustomerSession();
 
@@ -411,7 +432,6 @@ export default function CustomerPortal() {
           {/* TOP HEADER */}
 
           <header className="cp-topbar">
-
             <div className="cp-topbar-title">
               <div className="cp-crumb">
                 HarvestIQ · Customer Portal
@@ -446,7 +466,6 @@ export default function CustomerPortal() {
           {/* PAGE CONTENT */}
 
           <div className="cp-content">
-
             {page === "dashboard" && (
               <CustomerDashboard
                 onNavigate={navigateToPage}
@@ -525,7 +544,6 @@ export default function CustomerPortal() {
                 onLogout={handleLogout}
               />
             )}
-
           </div>
         </div>
       </div>
