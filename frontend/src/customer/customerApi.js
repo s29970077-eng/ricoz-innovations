@@ -1,3 +1,4 @@
+
 const API_BASE_URL = `${(
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/$/, "")}/api`;
@@ -160,6 +161,57 @@ export function getServices() {
 
 export function getMyPayments() {
   return request("/customer/payments");
+}
+
+// =====================================
+// CUSTOMER FEEDBACK
+// =====================================
+
+export function submitCustomerFeedback({ rating, category, message }) {
+  if (
+    typeof rating !== "number" ||
+    !Number.isInteger(rating) ||
+    rating < 1 ||
+    rating > 5
+  ) {
+    return Promise.reject(
+      new Error("Please select a valid rating from 1 to 5.")
+    );
+  }
+
+  const allowedCategories = [
+    "Overall Experience",
+    "Booking Experience",
+    "Service Quality",
+    "Payment Experience",
+    "Website Experience",
+    "Other"
+  ];
+
+  if (!allowedCategories.includes(category)) {
+    return Promise.reject(
+      new Error("Please select a valid feedback category.")
+    );
+  }
+
+  if (
+    typeof message !== "string" ||
+    message.trim().length < 10 ||
+    message.trim().length > 2000
+  ) {
+    return Promise.reject(
+      new Error("Feedback must contain between 10 and 2000 characters.")
+    );
+  }
+
+  return request("/customer/feedback", {
+    method: "POST",
+    body: JSON.stringify({
+      rating,
+      category,
+      message: message.trim()
+    })
+  });
 }
 
 // =====================================
