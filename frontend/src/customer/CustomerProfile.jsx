@@ -199,47 +199,104 @@ export default function CustomerProfile() {
   }
 
   function handlePhoto(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+
     setError("");
     setMessage("");
 
-    const file = event.target.files?.[0];
-
     if (!file) return;
 
-    if (!file.type.startsWith("image/")) {
+    if (file.size > 10 * 1024 * 1024) {
+      setError("Please choose an image that is 10 MB or smaller.");
+      input.value = "";
+      return;
+    }
+
+    if (file.type && !file.type.startsWith("image/")) {
       setError("Please select a valid image file.");
-      event.target.value = "";
+      input.value = "";
       return;
     }
 
-    if (file.size > 2 * 1024 * 1024) {
-      setError("Please choose an image smaller than 2 MB.");
-      event.target.value = "";
-      return;
-    }
+    setMessage("Processing your profile photo...");
 
-    const reader = new FileReader();
+    const objectUrl = URL.createObjectURL(file);
+    const image = new Image();
 
-    reader.onload = () => {
-      const image = reader.result;
+    image.onload = () => {
+      URL.revokeObjectURL(objectUrl);
 
-      try {
-        writeCustomerPreference(user, "photo", image);
-        setPhoto(image);
-        setMessage(
-          "Profile photo updated on this device. It is not uploaded to the server."
-        );
-      } catch {
-        setError("Unable to save this image on your device.");
+      const maxDimension = 1200;
+      const scale = Math.min(
+        1,
+        maxDimension / Math.max(image.naturalWidth, image.naturalHeight)
+      );
+
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+
+      const context = canvas.getContext("2d");
+
+      if (!context) {
+        setError("This image could not be processed. Please try another image.");
+        setMessage("");
+        return;
       }
+
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, canvas.width, canvas.height);
+      context.drawImage(image, 0, 0, canvas.width, canvas.height);
+
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            setError("Unable to process this image. Please try another image.");
+            setMessage("");
+            return;
+          }
+
+          const reader = new FileReader();
+
+          reader.onload = () => {
+            try {
+              const compressedImage = reader.result;
+
+              writeCustomerPreference(user, "photo", compressedImage);
+              setPhoto(compressedImage);
+              setMessage("Profile photo updated on this device.");
+              setError("");
+            } catch {
+              setError(
+                "The image was processed, but this browser could not save it. Please try a smaller image."
+              );
+              setMessage("");
+            }
+          };
+
+          reader.onerror = () => {
+            setError("Unable to read the processed image. Please try again.");
+            setMessage("");
+          };
+
+          reader.readAsDataURL(blob);
+        },
+        "image/jpeg",
+        0.75
+      );
     };
 
-    reader.onerror = () => {
-      setError("Unable to read this image.");
+    image.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      setError(
+        "This image format could not be opened by your browser. Please choose a JPG or PNG image."
+      );
+      setMessage("");
     };
 
-    reader.readAsDataURL(file);
-    event.target.value = "";
+    image.src = objectUrl;
+    input.value = "";
   }
 
   function removePhoto() {
@@ -313,7 +370,8 @@ export default function CustomerProfile() {
       </div>
 
       <p className="cp-note">
-        Profile photos are currently stored only on this device.
+        Select an image up to 10 MB. The image is compressed before being
+        stored on this device.
       </p>
 
       {/* ACCOUNT DETAILS */}
