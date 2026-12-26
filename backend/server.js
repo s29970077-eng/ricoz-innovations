@@ -1,4 +1,4 @@
-﻿
+
 require("dotenv").config();
 
 // Local development DNS fix
@@ -32,7 +32,10 @@ app.use(
     origin: [
       "http://localhost:5173",
       "http://127.0.0.1:5173",
-      "https://ricoz-innovations-git-feature-customer-portal-ui-harvestiq1.vercel.app",
+      "https://ricoz-innovations.vercel.app",
+      "https://ricoz-innovations-git-main-harvestiq1.vercel.app",
+      "https://ricoz-innovations-2vkn5862x-harvestiq1.vercel.app",
+      "https://ricoz-innovations-git-feature-customer-portal-ui-harvestiq1.vercel.app"
     ],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
@@ -70,6 +73,7 @@ const loginLimiter = rateLimit({
     message: "Too many login attempts. Please try again after 15 minutes."
   }
 });
+
 const emailOtpRequestLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 3,
@@ -84,6 +88,7 @@ const emailOtpRequestLimiter = rateLimit({
 app.use("/api/auth", authLimiter);
 app.use("/api/auth/login", loginLimiter);
 app.use("/api/auth/email/change/request", emailOtpRequestLimiter);
+
 // =====================================
 // API ROUTES
 // =====================================
