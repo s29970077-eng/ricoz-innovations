@@ -101,6 +101,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   const [assigningId, setAssigningId] = useState('')
 
   const [vendorFilter, setVendorFilter] = useState('all')
+  const [staffSearch, setStaffSearch] = useState('')
   const [form, setForm] = useState(emptyForm)
   const [editingStaff, setEditingStaff] = useState(null)
 
