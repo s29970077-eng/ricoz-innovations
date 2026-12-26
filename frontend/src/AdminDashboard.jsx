@@ -56,19 +56,20 @@ const createDefaultPermissions = (modules, role, existing = {}) => {
 
     const roleLimit = getModulePermissionLimit(module, role)
 
-actions.forEach(action => {
-  const requested = existing?.[module]?.[action]
+    actions.forEach(action => {
+      const requested = existing?.[module]?.[action]
 
-  if (action === 'view') {
-    result[module][action] = true
-  } else if (action === 'delete') {
-    result[module][action] = false
-  } else {
-    result[module][action] =
-      roleLimit[action] === true &&
-      (typeof requested === 'boolean' ? requested : false)
-  }
-})  
+      if (action === 'view') {
+        result[module][action] = true
+      } else if (action === 'delete') {
+        result[module][action] = false
+      } else {
+        result[module][action] =
+          roleLimit[action] === true &&
+          (typeof requested === 'boolean' ? requested : false)
+      }
+    })
+  })
 
   return result
 }
