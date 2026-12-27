@@ -1,3 +1,4 @@
+
 .booking-page {
   display: flex;
   flex-direction: column;
@@ -243,7 +244,7 @@
   text-decoration: none;
 }
 
-/* Distinct light background for the summary */
+/* Booking summary */
 .cp-card.booking-summary {
   background: #fff3df;
   border: 1px solid #ead6b6;
@@ -288,4 +289,104 @@
 
 .cp-dark .booking-summary-list > div {
   border-color: #66543c;
+}
+
+/* Payment method selector */
+.booking-payment-options {
+  display: grid;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.booking-payment-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid var(--cp-border, #cbd5ce);
+  border-radius: 12px;
+  cursor: pointer;
+  background: transparent;
+  transition: border-color 0.18s ease, background 0.18s ease;
+}
+
+.booking-payment-option:hover {
+  border-color: var(--cp-forest, #246b45);
+}
+
+.booking-payment-option.is-selected {
+  border: 2px solid var(--cp-forest, #246b45);
+  background: var(--cp-mint, #edf7f0);
+  padding: 13px;
+}
+
+.booking-payment-option input {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 auto;
+  accent-color: var(--cp-forest, #246b45);
+}
+
+.booking-payment-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  border-radius: 10px;
+  background: rgba(120, 150, 125, 0.14);
+  font-size: 21px;
+}
+
+.booking-payment-copy {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.booking-payment-copy strong {
+  font-size: 14px;
+}
+
+.booking-payment-copy small {
+  color: var(--cp-muted);
+  line-height: 1.45;
+}
+
+.booking-payment-check {
+  color: var(--cp-forest, #246b45);
+  font-weight: 800;
+}
+
+.booking-payment-notice {
+  padding: 12px 14px;
+  border-radius: 9px;
+  background: rgba(120, 150, 125, 0.13);
+  color: var(--cp-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.cp-dark .booking-payment-option.is-selected {
+  background: rgba(80, 140, 100, 0.18);
+}
+
+@media (max-width: 540px) {
+  .booking-payment-option {
+    align-items: flex-start;
+    padding: 12px;
+  }
+
+  .booking-payment-option.is-selected {
+    padding: 11px;
+  }
+
+  .booking-payment-icon {
+    width: 36px;
+    height: 36px;
+    font-size: 18px;
+  }
 }
