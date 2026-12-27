@@ -109,20 +109,32 @@ const bookingSchema = new mongoose.Schema(
       default: ""
     },
 
-    // Legacy location field retained for existing Admin and Staff screens.
     village: {
       type: String,
       required: true,
       trim: true
     },
 
-    // Structured location for the Customer Portal.
     farmLocation: {
       type: farmLocationSchema,
       default: () => ({})
     },
 
-    // Customer requests are reviewed by the HarvestIQ team.
+    // Customer-selected payment preference.
+    paymentMethod: {
+      type: String,
+      enum: ["UPI", "Card", "Cash on Delivery"],
+      default: null
+    },
+
+    // A customer cannot mark a booking as paid.
+    // Payment must be confirmed by an authorized process.
+    paymentStatus: {
+      type: String,
+      enum: ["Pending", "Paid", "Failed"],
+      default: "Pending"
+    },
+
     customerRequests: {
       type: [customerRequestSchema],
       default: []
