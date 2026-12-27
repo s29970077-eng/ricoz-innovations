@@ -4,7 +4,7 @@ const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const User = require("../models/User");
 const { protect } = require("../middleware/authMiddleware");
-const { sendEmailChangeOtp } = require("../utils/emailService");
+const { sendEmailChangeOtp } = require("../emailService");
 
 const router = express.Router();
 
