@@ -11,7 +11,6 @@ function getLocalDate() {
   const year = now.getFullYear();
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
-
   return `${year}-${month}-${day}`;
 }
 
@@ -30,8 +29,30 @@ const emptyForm = {
   directions: "",
   latitude: "",
   longitude: "",
-  mapsLink: ""
+  mapsLink: "",
+  paymentMethod: ""
 };
+
+const paymentOptions = [
+  {
+    value: "UPI",
+    title: "UPI",
+    description: "Google Pay, PhonePe, Paytm and other UPI apps",
+    icon: "📱"
+  },
+  {
+    value: "Card",
+    title: "Debit / Credit Card",
+    description: "Visa, Mastercard and RuPay",
+    icon: "💳"
+  },
+  {
+    value: "Cash on Delivery",
+    title: "Cash on Delivery",
+    description: "Pay the team in cash when the service is delivered",
+    icon: "💵"
+  }
+];
 
 export default function NewBooking({ onBooked }) {
   const [form, setForm] = useState(emptyForm);
@@ -222,11 +243,21 @@ export default function NewBooking({ onBooked }) {
       return;
     }
 
+    if (
+      !["UPI", "Card", "Cash on Delivery"].includes(
+        form.paymentMethod
+      )
+    ) {
+      setError("Please select a payment method.");
+      return;
+    }
+
     const bookingData = {
       service: form.service,
       quantity,
       date: form.date,
       crop: form.crop.trim(),
+      paymentMethod: form.paymentMethod,
 
       farmLocation: {
         farmName: form.farmName.trim(),
@@ -267,7 +298,6 @@ export default function NewBooking({ onBooked }) {
       setGpsMessage("");
 
       if (onBooked) {
-        // Allow the success message to appear before navigation.
         window.setTimeout(() => onBooked(), 700);
       }
     } catch (err) {
@@ -632,6 +662,83 @@ export default function NewBooking({ onBooked }) {
               select the farm entrance, copy its shared link and
               paste it above. Verify the location before submitting.
             </p>
+
+            <h3 className="booking-section-divider">
+              4. Payment method
+            </h3>
+
+            <p className="booking-hint">
+              Select your preferred payment method. Online payment
+              processing will be enabled after a payment gateway is chosen.
+            </p>
+
+            <div
+              className="booking-payment-options"
+              role="radiogroup"
+              aria-label="Payment method"
+            >
+              {paymentOptions.map((option) => (
+                <label
+                  key={option.value}
+                  className={`booking-payment-option ${
+                    form.paymentMethod === option.value
+                      ? "is-selected"
+                      : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value={option.value}
+                    checked={form.paymentMethod === option.value}
+                    onChange={updateField}
+                    required
+                  />
+
+                  <span
+                    className="booking-payment-icon"
+                    aria-hidden="true"
+                  >
+                    {option.icon}
+                  </span>
+
+                  <span className="booking-payment-copy">
+                    <strong>{option.title}</strong>
+                    <small>{option.description}</small>
+                  </span>
+
+                  <span
+                    className="booking-payment-check"
+                    aria-hidden="true"
+                  >
+                    {form.paymentMethod === option.value ? "✓" : ""}
+                  </span>
+                </label>
+              ))}
+            </div>
+
+            {form.paymentMethod === "UPI" && (
+              <p className="booking-payment-notice">
+                UPI gateway has not been configured. This selection
+                will be saved with your booking, but no payment will
+                be collected now.
+              </p>
+            )}
+
+            {form.paymentMethod === "Card" && (
+              <p className="booking-payment-notice">
+                Card payment has not been configured. No card details
+                will be requested or stored.
+              </p>
+            )}
+
+            {form.paymentMethod === "Cash on Delivery" && (
+              <p className="booking-payment-notice">
+                Cash collection will be recorded by the HarvestIQ
+                team after service delivery. Payment remains pending
+                until the team confirms collection.
+              </p>
+            )}
           </fieldset>
 
           <div className="booking-actions">
@@ -723,6 +830,11 @@ export default function NewBooking({ onBooked }) {
             <div>
               <dt>Crop</dt>
               <dd>{form.crop || "Not provided"}</dd>
+            </div>
+
+            <div>
+              <dt>Payment method</dt>
+              <dd>{form.paymentMethod || "Not selected"}</dd>
             </div>
           </dl>
 
