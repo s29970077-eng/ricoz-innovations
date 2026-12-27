@@ -81,6 +81,31 @@ const userSchema = new mongoose.Schema(
       ref: "User",
       default: null
     },
+    pendingEmail: {
+  type: String,
+  default: null,
+  lowercase: true,
+  trim: true,
+  select: false,
+},
+
+emailChangeOtpHash: {
+  type: String,
+  default: null,
+  select: false,
+},
+
+emailChangeOtpExpires: {
+  type: Date,
+  default: null,
+  select: false,
+},
+
+emailChangeOtpAttempts: {
+  type: Number,
+  default: 0,
+  select: false,
+},
 
     isActive: {
       type: Boolean,
