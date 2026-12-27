@@ -1,15 +1,15 @@
-
 require("dotenv").config();
 
 const express = require("express");
 const mongoose = require("mongoose");
 const cors = require("cors");
+const helmet = require("helmet");
+const { rateLimit } = require("express-rate-limit");
 
 const app = express();
 
-// =====================================
-// MIDDLEWARE
-// =====================================
+app.set("trust proxy", 1);
+app.use(helmet());
 
 const allowedOrigins = [
   "http://localhost:5173",
@@ -19,15 +19,68 @@ const allowedOrigins = [
   "https://ricoz-innovations-2vkn5862x-harvestiq1.vercel.app"
 ];
 
+const vercelPreviewOriginPattern =
+  /^https:\/\/ricoz-innovations(?:-[a-z0-9-]+)?-harvestiq1\.vercel\.app$/i;
+
 app.use(
   cors({
-    origin: allowedOrigins,
+    origin(origin, callback) {
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      if (
+        allowedOrigins.includes(origin) ||
+        vercelPreviewOriginPattern.test(origin)
+      ) {
+        return callback(null, true);
+      }
+
+      return callback(new Error("Origin not allowed by CORS"));
+    },
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allowedHeaders: ["Content-Type", "Authorization"]
   })
 );
 
-app.use(express.json());
+app.use(express.json({ limit: "1mb" }));
+
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 100,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many authentication requests. Please try again later."
+  }
+});
+
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many login attempts. Please try again after 15 minutes."
+  }
+});
+
+const emailOtpRequestLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 3,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many email OTP requests. Please try again after 15 minutes."
+  }
+});
+
+app.use("/api/auth", authLimiter);
+app.use("/api/auth/login", loginLimiter);
+app.use("/api/auth/email/change/request", emailOtpRequestLimiter);
 
 // =====================================
 // API ROUTES
@@ -40,9 +93,11 @@ const bookingRoutes = require("./routes/bookingRoutes");
 const serviceRoutes = require("./routes/serviceRoutes");
 const vendorRoutes = require("./routes/vendorRoutes");
 const customerRoutes = require("./routes/customerRoutes");
+const invoiceRoutes = require("./routes/invoiceRoutes");
 const unitRoutes = require("./routes/unitRoutes");
 const processingRoutes = require("./routes/processingRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
+const supportRoutes = require("./routes/supportRoutes");
 
 // =====================================
 // REGISTER API ROUTES
@@ -55,9 +110,11 @@ app.use("/api/bookings", bookingRoutes);
 app.use("/api/services", serviceRoutes);
 app.use("/api/vendor", vendorRoutes);
 app.use("/api/customer", customerRoutes);
+app.use("/api/customer/invoices", invoiceRoutes);
 app.use("/api/units", unitRoutes);
 app.use("/api/processing", processingRoutes);
 app.use("/api/payments", paymentRoutes);
+app.use("/api/support", supportRoutes);
 
 // =====================================
 // HOME ROUTE
