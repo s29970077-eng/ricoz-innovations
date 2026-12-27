@@ -272,12 +272,13 @@ router.post(
   async (req, res) => {
     try {
       const {
-        service,
-        quantity,
-        crop,
-        farmLocation,
-        date
-      } = req.body;
+  service,
+  quantity,
+  crop,
+  farmLocation,
+  date,
+  paymentMethod
+} = req.body;
 
       if (
         typeof service !== "string" ||
@@ -294,6 +295,12 @@ router.post(
         });
       }
 
+      if (!["UPI", "Card", "Cash on Delivery"].includes(paymentMethod)) {
+  return res.status(400).json({
+    success: false,
+    message: "Please select a valid payment method."
+  });
+      }
       const locationError = validateFarmLocation(farmLocation);
 
       if (locationError) {
@@ -355,7 +362,9 @@ router.post(
           mapsLink: farmLocation.mapsLink || ""
         },
         date: date.trim(),
-        status: "Pending"
+paymentMethod,
+paymentStatus: "Pending",
+status: "Pending"
       });
 
       await createCustomerNotification({
