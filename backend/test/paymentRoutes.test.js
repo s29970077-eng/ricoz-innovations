@@ -1,3 +1,4 @@
+
 process.env.JWT_SECRET = "harvestiq-payment-test-secret";
 
 const { test } = require("node:test");
@@ -8,6 +9,8 @@ const mongoose = require("mongoose");
 
 const User = require("../models/User");
 const Payment = require("../models/Payment");
+const Invoice = require("../models/Invoice");
+const invoiceService = require("../invoiceService");
 const router = require("../routes/paymentRoutes");
 
 function makeAdmin() {
@@ -82,6 +85,18 @@ function makePayment(overrides = {}) {
   };
 }
 
+function mockInvoiceSync(t) {
+  t.mock.method(
+    invoiceService,
+    "syncInvoiceForPayment",
+    async () => ({
+      success: true,
+      skipped: true,
+      message: "Invoice synchronization mocked for route test."
+    })
+  );
+}
+
 // =====================================
 // AMOUNT VALIDATION
 // =====================================
@@ -138,6 +153,8 @@ test("Pending payment can transition to Completed", async t => {
   const payment = makePayment();
   let savedUpdate;
 
+  mockInvoiceSync(t);
+
   t.mock.method(Payment, "findById", async id => {
     assert.equal(String(id), String(payment._id));
     return payment;
@@ -164,6 +181,8 @@ test("Pending payment can transition to Completed", async t => {
 
 test("Pending payment can transition to Failed", async t => {
   const payment = makePayment();
+
+  mockInvoiceSync(t);
 
   t.mock.method(Payment, "findById", async () => payment);
 
@@ -212,6 +231,8 @@ test("Completed payment can transition to Refunded", async t => {
 
   let savedUpdate;
 
+  mockInvoiceSync(t);
+
   t.mock.method(Payment, "findById", async () => payment);
 
   t.mock.method(Payment, "findByIdAndUpdate", async (id, update) => {
@@ -239,7 +260,8 @@ test("repeating the current status does not overwrite payment date", async t => 
     status: "Completed",
     paymentDate: originalDate
   });
-    t.mock.method(Payment, "findById", async id => {
+
+  t.mock.method(Payment, "findById", async id => {
     assert.equal(String(id), String(payment._id));
     return payment;
   });
@@ -265,6 +287,10 @@ test("payment records cannot be physically deleted", async t => {
   const payment = makePayment();
 
   t.mock.method(Payment, "findById", async () => payment);
+
+  t.mock.method(Invoice, "findOne", () => ({
+    select: async () => null
+  }));
 
   const { response, body } = await makeRequest(
     t,

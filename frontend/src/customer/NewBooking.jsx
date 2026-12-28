@@ -4,33 +4,14 @@ import {
   createCustomerBooking,
   getServices
 } from "./customerApi";
+import "./customerBooking.css";
 
 const BOOKING_REQUEST_KEY = "harvestiq_pending_booking_request";
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-// In-memory fallback when browser storage is unavailable.
 let memoryPendingRequest = null;
-
-export function clearPendingBookingRequest() {
-  memoryPendingRequest = null;
-
-  try {
-    sessionStorage.removeItem(BOOKING_REQUEST_KEY);
-  } catch {
-    // Ignore unavailable browser storage.
-  }
-}
-
-function getLocalDate() {
-  const now = new Date();
-  const year = now.getFullYear();
-  const month = String(now.getMonth() + 1).padStart(2, "0");
-  const day = String(now.getDate()).padStart(2, "0");
-
-  return `${year}-${month}-${day}`;
-}
 
 function createRequestKey() {
   const cryptoObject = globalThis.crypto;
@@ -46,7 +27,6 @@ function createRequestKey() {
   const bytes = new Uint8Array(16);
   cryptoObject.getRandomValues(bytes);
 
-  // Set UUID version 4 and variant bits.
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
 
@@ -78,12 +58,21 @@ function persistPendingRequest(request) {
       BOOKING_REQUEST_KEY,
       JSON.stringify(request)
     );
-    return true;
   } catch {
-    // Keep the request in memory if browser storage is unavailable.
-    return false;
+    // Keep the request in memory if session storage is unavailable.
   }
 }
+
+export function clearPendingBookingRequest() {
+  memoryPendingRequest = null;
+
+  try {
+    sessionStorage.removeItem(BOOKING_REQUEST_KEY);
+  } catch {
+    // Storage may be unavailable.
+  }
+}
+
 function getStoredPendingRequest() {
   try {
     const stored = sessionStorage.getItem(BOOKING_REQUEST_KEY);
@@ -109,12 +98,12 @@ function getStoredPendingRequest() {
       }
     }
   } catch {
-    // Continue with the in-memory or fresh request.
+    // Fall back to memory or a fresh request.
   }
 
   if (
     memoryPendingRequest &&
-    UUID_PATTERN.test(memoryPendingRequest.key)
+    UUID_PATTERN.test(memoryPendingRequest.key || "")
   ) {
     return memoryPendingRequest;
   }
@@ -128,60 +117,91 @@ function getStoredPendingRequest() {
   return freshRequest;
 }
 
+function getLocalDate() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+const emptyForm = {
+  service: "",
+  quantity: "",
+  date: "",
+  crop: "",
+  farmName: "",
+  state: "",
+  district: "",
+  village: "",
+  pinCode: "",
+  address: "",
+  landmark: "",
+  directions: "",
+  latitude: "",
+  longitude: "",
+  mapsLink: "",
+  paymentMethod: ""
+};
+
+const paymentOptions = [
+  {
+    value: "UPI",
+    title: "UPI",
+    description: "Google Pay, PhonePe, Paytm and other UPI apps",
+    icon: "📱"
+  },
+  {
+    value: "Card",
+    title: "Debit / Credit Card",
+    description: "Visa, Mastercard and RuPay",
+    icon: "💳"
+  },
+  {
+    value: "Cash on Delivery",
+    title: "Cash on Delivery",
+    description: "Pay the team in cash when the service is delivered",
+    icon: "💵"
+  }
+];
+
 export default function NewBooking({ onBooked }) {
-  const today = getLocalDate();
-
-  const [services, setServices] = useState([]);
-  const [servicesLoading, setServicesLoading] = useState(true);
-  const [servicesError, setServicesError] = useState("");
-
+  const [form, setForm] = useState(emptyForm);
   const [pendingRequest, setPendingRequest] = useState(
     getStoredPendingRequest
   );
 
-  const savedPayload = pendingRequest.payload;
-
-  const [service, setService] = useState(
-    savedPayload?.service || ""
-  );
-
-  const [quantity, setQuantity] = useState(
-    savedPayload?.quantity != null
-      ? String(savedPayload.quantity)
-      : ""
-  );
-
-  const [village, setVillage] = useState(
-    savedPayload?.village || ""
-  );
-
-  const [date, setDate] = useState(
-    savedPayload?.date || ""
-  );
-
-  const [crop, setCrop] = useState(
-    savedPayload?.crop || ""
-  );
+  const [services, setServices] = useState([]);
+  const [servicesLoading, setServicesLoading] = useState(true);
+  const [servicesError, setServicesError] = useState("");
+  const [reloadCount, setReloadCount] = useState(0);
 
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [gpsMessage, setGpsMessage] = useState("");
+  const [gpsLoading, setGpsLoading] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  // Only Active services can be selected for booking.
-  const activeServices = services.filter(
-    (item) => item.status === "Active"
+  const selectedService = services.find(
+    (item) => item.name === form.service
   );
 
-  // Upcoming services are visible but cannot be booked.
-  const upcomingServices = services.filter(
-    (item) => item.status === "Upcoming"
-  );
+  const unit = selectedService?.unit || "kg";
+  const quantity = Number(form.quantity);
 
-  const selectedService = activeServices.find(
-    (item) => item.name === service
-  );
+  const hasCoordinates =
+    form.latitude.trim() !== "" &&
+    form.longitude.trim() !== "" &&
+    Number.isFinite(Number(form.latitude)) &&
+    Number.isFinite(Number(form.longitude)) &&
+    Math.abs(Number(form.latitude)) <= 90 &&
+    Math.abs(Number(form.longitude)) <= 180;
 
-  const quantityUnit = selectedService?.unit || "kg";
+  const mapUrl = hasCoordinates
+    ? `https://www.google.com/maps?q=${encodeURIComponent(
+        `${form.latitude},${form.longitude}`
+      )}`
+    : "https://www.google.com/maps";
 
   useEffect(() => {
     let cancelled = false;
@@ -194,20 +214,19 @@ export default function NewBooking({ onBooked }) {
         const data = await getServices();
 
         if (!data?.success || !Array.isArray(data.services)) {
-          throw new Error("Unable to load available services.");
+          throw new Error("Unexpected service response.");
         }
 
         if (!cancelled) {
-          const visibleServices = data.services.filter(
-            (item) =>
-              item.status === "Active" ||
-              item.status === "Upcoming"
+          setServices(
+            data.services.filter(
+              (service) => service.status !== "Inactive"
+            )
           );
-
-          setServices(visibleServices);
         }
       } catch (err) {
         if (!cancelled) {
+          setServices([]);
           setServicesError(
             err.message || "Unable to load available services."
           );
@@ -224,395 +243,777 @@ export default function NewBooking({ onBooked }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [reloadCount]);
 
-  async function handleSubmit(e) {
-    e.preventDefault();
+  function updateField(event) {
+    const { name, value } = event.target;
 
-    if (loading) return;
+    setForm((previous) => ({
+      ...previous,
+      [name]: value
+    }));
+
+    setError("");
+    setSuccess("");
+  }
+
+  function markCurrentLocation() {
+    setGpsMessage("");
+
+    if (!navigator.geolocation) {
+      setGpsMessage(
+        "GPS is unavailable on this device. Use Google Maps instead."
+      );
+      return;
+    }
+
+    setGpsLoading(true);
+
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setForm((previous) => ({
+          ...previous,
+          latitude: position.coords.latitude.toFixed(6),
+          longitude: position.coords.longitude.toFixed(6)
+        }));
+
+        setGpsMessage(
+          `Location captured. Estimated accuracy: ${Math.round(
+            position.coords.accuracy
+          )} metres. Verify the pin on Google Maps.`
+        );
+
+        setGpsLoading(false);
+      },
+      () => {
+        setGpsMessage(
+          "Location could not be captured. Check location permission " +
+          "or select the farm manually in Google Maps."
+        );
+
+        setGpsLoading(false);
+      },
+      {
+        enableHighAccuracy: true,
+        timeout: 15000,
+        maximumAge: 0
+      }
+    );
+  }
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+
+    if (submitting) return;
 
     setError("");
     setSuccess("");
 
-    if (servicesLoading) {
-      return setError("Please wait while services are loading.");
+    if (!selectedService || servicesLoading || servicesError) {
+      setError("Please select an available service.");
+      return;
     }
 
-    if (servicesError) {
-      return setError(
-        "Available services could not be loaded. Please try again later."
-      );
+    if (!Number.isFinite(quantity) || quantity < 0.01) {
+      setError("Enter a valid quantity of at least 0.01.");
+      return;
+    }
+
+    if (!form.date || form.date < getLocalDate()) {
+      setError("Choose today or a later date.");
+      return;
     }
 
     if (
-      !selectedService ||
-      selectedService.status !== "Active"
+      !form.state.trim() ||
+      !form.district.trim() ||
+      !form.village.trim() ||
+      !form.address.trim() ||
+      !form.landmark.trim()
     ) {
-      return setError("Please select a valid active service.");
+      setError("Complete the required farm location details.");
+      return;
     }
 
-    const numericQuantity = Number(quantity);
+    if (!/^\d{6}$/.test(form.pinCode.trim())) {
+      setError("Enter a valid six-digit PIN code.");
+      return;
+    }
 
     if (
-      !Number.isFinite(numericQuantity) ||
-      numericQuantity <= 0
+      (form.latitude.trim() || form.longitude.trim()) &&
+      !hasCoordinates
     ) {
-      return setError("Quantity must be greater than zero.");
+      setError("Enter valid latitude and longitude together.");
+      return;
     }
 
-    if (!village.trim()) {
-      return setError("Village / location is required.");
+    if (
+      form.mapsLink.trim() &&
+      !/^https:\/\/(www\.google\.com\/maps|maps\.google\.com\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)/i.test(
+        form.mapsLink.trim()
+      )
+    ) {
+      setError("Enter a valid Google Maps link.");
+      return;
     }
 
-    if (!date || date < getLocalDate()) {
-      return setError("Please choose today or a later date.");
+    if (
+      !["UPI", "Card", "Cash on Delivery"].includes(
+        form.paymentMethod
+      )
+    ) {
+      setError("Please select a payment method.");
+      return;
     }
 
-    const payload = {
-      service,
-      quantity: numericQuantity,
-      village: village.trim(),
-      date,
-      crop: crop.trim()
+    const bookingData = {
+      service: form.service,
+      quantity,
+      date: form.date,
+      crop: form.crop.trim(),
+      paymentMethod: form.paymentMethod,
+
+      farmLocation: {
+        farmName: form.farmName.trim(),
+        state: form.state.trim(),
+        district: form.district.trim(),
+        village: form.village.trim(),
+        pinCode: form.pinCode.trim(),
+        address: form.address.trim(),
+        landmark: form.landmark.trim(),
+        directions: form.directions.trim(),
+        latitude: hasCoordinates
+          ? Number(form.latitude)
+          : null,
+        longitude: hasCoordinates
+          ? Number(form.longitude)
+          : null,
+        mapsLink: form.mapsLink.trim()
+      }
     };
 
     let request = pendingRequest;
 
     const payloadChanged =
-      request.payload &&
-      JSON.stringify(request.payload) !== JSON.stringify(payload);
+      request?.payload !== null &&
+      request?.payload !== undefined &&
+      JSON.stringify(request.payload) !== JSON.stringify(bookingData);
 
-    if (payloadChanged) {
+    if (
+      payloadChanged ||
+      !UUID_PATTERN.test(request?.key || "")
+    ) {
       const newKey = createRequestKey();
 
       if (!newKey) {
-        return setError(
+        setError(
           "Secure booking requests are unavailable in this browser. Please use an updated browser."
         );
+        return;
       }
 
       request = {
         key: newKey,
-        payload
+        payload: bookingData
       };
     } else {
-      if (!UUID_PATTERN.test(request.key || "")) {
-        const newKey = createRequestKey();
-
-        if (!newKey) {
-          return setError(
-            "Secure booking requests are unavailable in this browser. Please use an updated browser."
-          );
-        }
-
-        request = {
-          key: newKey,
-          payload
-        };
-      } else {
-        request = {
-          ...request,
-          payload
-        };
-      }
+      request = {
+        ...request,
+        payload: bookingData
+      };
     }
 
-    // Save before sending so retries reuse the same key.
+    // Save the request key before sending the API request.
     persistPendingRequest(request);
     setPendingRequest(request);
-    setLoading(true);
+
+    setSubmitting(true);
 
     try {
       const data = await createCustomerBooking(
-        payload,
+        bookingData,
         request.key
       );
 
       if (!data?.success || !data?.booking?.bookingId) {
         throw new Error(
           data?.message ||
-            "Booking could not be confirmed. Please try again."
+          "Check My Bookings before retrying."
         );
       }
 
-      // The server has confirmed the booking.
       setSuccess(
-        `Booking ${data.booking.bookingId} submitted successfully. Status: ${data.booking.status || "Pending"}.`
+        `Booking ${data.booking.bookingId} submitted successfully.`
       );
 
-      setService("");
-      setQuantity("");
-      setVillage("");
-      setDate("");
-      setCrop("");
+      setForm(emptyForm);
+      setGpsMessage("");
 
-      // Prepare a fresh key for the next booking.
-      // A missing key will be generated securely on the next submission.
+      // A successful booking gets a fresh key for the next booking.
       const nextRequest = createFreshRequest();
 
-      persistPendingRequest(nextRequest);
+      clearPendingBookingRequest();
+
+      if (nextRequest.key) {
+        persistPendingRequest(nextRequest);
+      }
+
       setPendingRequest(nextRequest);
 
-      if (typeof onBooked === "function") {
+      if (onBooked) {
         try {
           onBooked();
         } catch {
-          // Booking is already confirmed; ignore refresh callback errors.
+          // Booking creation has already succeeded.
         }
       }
     } catch (err) {
       setError(
-        err.message || "Unable to submit booking. Please try again."
+        err.message ||
+        "Unable to confirm the booking. Check My Bookings before retrying."
       );
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   }
 
   return (
-    <div className="cp-grid-2" style={{ marginTop: 0 }}>
-      <form className="cp-card" onSubmit={handleSubmit}>
-        <div className="cp-section-title">
-          <h3>Booking details</h3>
+    <div className="booking-page">
+      <div className="booking-intro">
+        <span className="booking-eyebrow">SERVICE REQUEST</span>
+        <h2>Book a processing service</h2>
+        <p>Enter your service requirements and farm location.</p>
+      </div>
+
+      {error && (
+        <div className="booking-alert booking-alert-error" role="alert">
+          {error}
         </div>
+      )}
 
-        {error && (
-          <div
-            role="alert"
-            style={{
-              background: "#f7e0dd",
-              color: "var(--cp-danger)",
-              padding: 10,
-              borderRadius: 8,
-              marginBottom: 14
-            }}
-          >
-            {error}
-          </div>
-        )}
-
-        {success && (
-          <div
-            role="status"
-            style={{
-              background: "var(--cp-mint)",
-              color: "var(--cp-forest)",
-              padding: 10,
-              borderRadius: 8,
-              marginBottom: 14
-            }}
-          >
-            {success}
-          </div>
-        )}
-
-        {servicesError && (
-          <div
-            role="alert"
-            style={{
-              background: "#f7e0dd",
-              color: "var(--cp-danger)",
-              padding: 10,
-              borderRadius: 8,
-              marginBottom: 14
-            }}
-          >
-            {servicesError}
-          </div>
-        )}
-
-        <label htmlFor="customer-service">Service</label>
-        <select
-          id="customer-service"
-          value={service}
-          onChange={(e) => setService(e.target.value)}
-          disabled={
-            servicesLoading ||
-            !!servicesError ||
-            activeServices.length === 0
-          }
-          required
-          style={{
-            width: "100%",
-            padding: 11,
-            marginBottom: 14
-          }}
-        >
-          <option value="">
-            {servicesLoading
-              ? "Loading services..."
-              : servicesError
-                ? "Services unavailable"
-                : activeServices.length === 0
-                  ? "No active services available"
-                  : "Select a service"}
-          </option>
-
-          {activeServices.map((item) => (
-            <option
-              key={item.id || item._id || item.name}
-              value={item.name}
+      {success && (
+        <div className="booking-alert booking-alert-success" role="status">
+          <strong>{success}</strong>
+          {onBooked && (
+            <button
+              type="button"
+              className="cp-btn"
+              onClick={onBooked}
             >
-              {item.name}
-              {item.rate !== undefined
-                ? ` — ${item.rate} / ${item.unit || "kg"}`
-                : ""}
-            </option>
-          ))}
-        </select>
+              View My Bookings
+            </button>
+          )}
+        </div>
+      )}
 
-        {!servicesLoading &&
-          !servicesError &&
-          upcomingServices.length > 0 && (
-            <div
-              aria-label="Upcoming services"
-              style={{
-                marginTop: 0,
-                marginBottom: 16
-              }}
-            >
-              {upcomingServices.map((item) => (
-                <p
-                  key={item.id || item._id || item.name}
-                  style={{
-                    color: "#777777",
-                    opacity: 0.5,
-                    fontSize: 13,
-                    margin: "5px 0"
-                  }}
+      <div className="booking-layout">
+        <form className="cp-card booking-form" onSubmit={handleSubmit}>
+          <fieldset disabled={submitting}>
+            <h3>1. Service details</h3>
+
+            <div className="booking-field">
+              <label htmlFor="booking-service">Service *</label>
+              <select
+                id="booking-service"
+                name="service"
+                value={form.service}
+                onChange={updateField}
+                disabled={servicesLoading || !!servicesError}
+                required
+              >
+                <option value="">
+                  {servicesLoading
+                    ? "Loading services..."
+                    : servicesError
+                      ? "Services unavailable"
+                      : services.length === 0
+                        ? "No active services"
+                        : "Select a service"}
+                </option>
+
+                {services.map((item) => (
+                  <option
+                    key={item.id || item._id || item.name}
+                    value={item.name}
+                  >
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {servicesError && (
+              <div className="booking-alert booking-alert-error">
+                <p>{servicesError}</p>
+                <button
+                  type="button"
+                  className="cp-btn"
+                  onClick={() => setReloadCount((n) => n + 1)}
                 >
-                  {item.name} (upcoming)
-                </p>
+                  Retry services
+                </button>
+              </div>
+            )}
+
+            {!servicesLoading &&
+              !servicesError &&
+              services.length === 0 && (
+                <div className="booking-alert booking-alert-error">
+                  <p>No active services were returned by HarvestIQ.</p>
+                  <button
+                    type="button"
+                    className="cp-btn"
+                    onClick={() => setReloadCount((n) => n + 1)}
+                  >
+                    Refresh services
+                  </button>
+                </div>
+              )}
+
+            {selectedService && (
+              <div className="booking-service-info">
+                <strong>{selectedService.name}</strong>
+
+                {selectedService.description && (
+                  <span>{selectedService.description}</span>
+                )}
+
+                {selectedService.rate != null && (
+                  <span>
+                    Listed rate: {selectedService.rate} per {unit}
+                  </span>
+                )}
+              </div>
+            )}
+
+            <div className="booking-field-grid">
+              <div className="booking-field">
+                <label htmlFor="booking-quantity">
+                  Quantity ({unit}) *
+                </label>
+                <input
+                  id="booking-quantity"
+                  name="quantity"
+                  type="number"
+                  min="0.01"
+                  step="any"
+                  value={form.quantity}
+                  onChange={updateField}
+                  required
+                />
+              </div>
+
+              <div className="booking-field">
+                <label htmlFor="booking-date">Preferred date *</label>
+                <input
+                  id="booking-date"
+                  name="date"
+                  type="date"
+                  min={getLocalDate()}
+                  value={form.date}
+                  onChange={updateField}
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="booking-field">
+              <label htmlFor="booking-crop">Crop (optional)</label>
+              <input
+                id="booking-crop"
+                name="crop"
+                value={form.crop}
+                onChange={updateField}
+                placeholder="e.g. Mustard, mint or turmeric"
+              />
+            </div>
+
+            <h3 className="booking-section-divider">
+              2. Farm location
+            </h3>
+
+            <p className="booking-hint">
+              Enter the location of the agricultural land where
+              the processing service is required.
+            </p>
+
+            <div className="booking-field">
+              <label htmlFor="booking-farm-name">
+                Farm / field name (optional)
+              </label>
+              <input
+                id="booking-farm-name"
+                name="farmName"
+                value={form.farmName}
+                onChange={updateField}
+                placeholder="Name or identification of the farm"
+              />
+            </div>
+
+            <div className="booking-field-grid">
+              <div className="booking-field">
+                <label htmlFor="booking-state">State *</label>
+                <input
+                  id="booking-state"
+                  name="state"
+                  value={form.state}
+                  onChange={updateField}
+                  required
+                />
+              </div>
+
+              <div className="booking-field">
+                <label htmlFor="booking-district">District *</label>
+                <input
+                  id="booking-district"
+                  name="district"
+                  value={form.district}
+                  onChange={updateField}
+                  required
+                />
+              </div>
+
+              <div className="booking-field">
+                <label htmlFor="booking-village">Village *</label>
+                <input
+                  id="booking-village"
+                  name="village"
+                  value={form.village}
+                  onChange={updateField}
+                  required
+                />
+              </div>
+
+              <div className="booking-field">
+                <label htmlFor="booking-pin">PIN code *</label>
+                <input
+                  id="booking-pin"
+                  name="pinCode"
+                  inputMode="numeric"
+                  pattern="[0-9]{6}"
+                  maxLength={6}
+                  value={form.pinCode}
+                  onChange={updateField}
+                  placeholder="Six-digit PIN code"
+                  required
+                />
+              </div>
+            </div>
+
+            <div className="booking-field">
+              <label htmlFor="booking-address">
+                Farm address / approach road *
+              </label>
+              <textarea
+                id="booking-address"
+                name="address"
+                value={form.address}
+                onChange={updateField}
+                placeholder="Mouza, block, road or field entrance"
+                rows={3}
+                required
+              />
+            </div>
+
+            <div className="booking-field">
+              <label htmlFor="booking-landmark">
+                Nearest landmark *
+              </label>
+              <input
+                id="booking-landmark"
+                name="landmark"
+                value={form.landmark}
+                onChange={updateField}
+                placeholder="e.g. village school or irrigation pump"
+                required
+              />
+            </div>
+
+            <div className="booking-field">
+              <label htmlFor="booking-directions">
+                Additional directions (optional)
+              </label>
+              <textarea
+                id="booking-directions"
+                name="directions"
+                value={form.directions}
+                onChange={updateField}
+                placeholder="Describe how to reach the field"
+                rows={3}
+              />
+            </div>
+
+            <h3 className="booking-section-divider">
+              3. GPS and Google Maps
+            </h3>
+
+            <p className="booking-hint">
+              Capture your current location if you are at the farm,
+              or manually select the farm on Google Maps.
+            </p>
+
+            <div className="booking-map-actions">
+              <button
+                type="button"
+                className="cp-btn"
+                onClick={markCurrentLocation}
+                disabled={gpsLoading}
+              >
+                {gpsLoading ? "Locating..." : "Use current GPS location"}
+              </button>
+
+              <a
+                className="cp-btn booking-map-link"
+                href={mapUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Open Google Maps
+              </a>
+            </div>
+
+            {gpsMessage && (
+              <p className="booking-hint" role="status">
+                {gpsMessage}
+              </p>
+            )}
+
+            <div className="booking-field-grid">
+              <div className="booking-field">
+                <label htmlFor="booking-latitude">Latitude</label>
+                <input
+                  id="booking-latitude"
+                  name="latitude"
+                  type="number"
+                  step="any"
+                  min="-90"
+                  max="90"
+                  value={form.latitude}
+                  onChange={updateField}
+                  placeholder="e.g. 23.123456"
+                />
+              </div>
+
+              <div className="booking-field">
+                <label htmlFor="booking-longitude">Longitude</label>
+                <input
+                  id="booking-longitude"
+                  name="longitude"
+                  type="number"
+                  step="any"
+                  min="-180"
+                  max="180"
+                  value={form.longitude}
+                  onChange={updateField}
+                  placeholder="e.g. 87.123456"
+                />
+              </div>
+            </div>
+
+            <div className="booking-field">
+              <label htmlFor="booking-maps-link">
+                Google Maps shared link (optional)
+              </label>
+              <input
+                id="booking-maps-link"
+                name="mapsLink"
+                type="url"
+                value={form.mapsLink}
+                onChange={updateField}
+                placeholder="Paste the shared farm location link"
+              />
+            </div>
+
+            <p className="booking-hint">
+              To mark a different location, open Google Maps,
+              select the farm entrance, copy its shared link and
+              paste it above. Verify the location before submitting.
+            </p>
+
+            <h3 className="booking-section-divider">
+              4. Payment method
+            </h3>
+
+            <p className="booking-hint">
+              Select your preferred payment method. Online payment
+              processing will be enabled after a payment gateway is chosen.
+            </p>
+
+            <div
+              className="booking-payment-options"
+              role="radiogroup"
+              aria-label="Payment method"
+            >
+              {paymentOptions.map((option) => (
+                <label
+                  key={option.value}
+                  className={`booking-payment-option ${
+                    form.paymentMethod === option.value
+                      ? "is-selected"
+                      : ""
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="paymentMethod"
+                    value={option.value}
+                    checked={form.paymentMethod === option.value}
+                    onChange={updateField}
+                    required
+                  />
+
+                  <span
+                    className="booking-payment-icon"
+                    aria-hidden="true"
+                  >
+                    {option.icon}
+                  </span>
+
+                  <span className="booking-payment-copy">
+                    <strong>{option.title}</strong>
+                    <small>{option.description}</small>
+                  </span>
+
+                  <span
+                    className="booking-payment-check"
+                    aria-hidden="true"
+                  >
+                    {form.paymentMethod === option.value ? "✓" : ""}
+                  </span>
+                </label>
               ))}
             </div>
-          )}
 
-        {!servicesLoading &&
-          !servicesError &&
-          activeServices.length === 0 &&
-          upcomingServices.length === 0 && (
-            <p
-              style={{
-                color: "var(--cp-muted)",
-                marginTop: -8,
-                fontSize: 13
-              }}
+            {form.paymentMethod === "UPI" && (
+              <p className="booking-payment-notice">
+                UPI gateway has not been configured. This selection
+                will be saved with your booking, but no payment will
+                be collected now.
+              </p>
+            )}
+
+            {form.paymentMethod === "Card" && (
+              <p className="booking-payment-notice">
+                Card payment has not been configured. No card details
+                will be requested or stored.
+              </p>
+            )}
+
+            {form.paymentMethod === "Cash on Delivery" && (
+              <p className="booking-payment-notice">
+                Cash collection will be recorded by the HarvestIQ
+                team after service delivery. Payment remains pending
+                until the team confirms collection.
+              </p>
+            )}
+          </fieldset>
+
+          <div className="booking-actions">
+            <button
+              type="submit"
+              className="cp-btn"
+              disabled={
+                submitting ||
+                gpsLoading ||
+                servicesLoading ||
+                !!servicesError ||
+                services.length === 0
+              }
             >
-              Please contact our team for available services.
+              {submitting ? "Submitting..." : "Submit booking"}
+            </button>
+          </div>
+        </form>
+
+        <aside className="cp-card booking-summary">
+          <h3>Booking summary</h3>
+
+          <p className="booking-hint">
+            Review your request before submitting.
+          </p>
+
+          <dl className="booking-summary-list">
+            <div>
+              <dt>Service</dt>
+              <dd>{form.service || "Not selected"}</dd>
+            </div>
+
+            <div>
+              <dt>Quantity</dt>
+              <dd>
+                {quantity > 0 ? `${quantity} ${unit}` : "Not entered"}
+              </dd>
+            </div>
+
+            <div>
+              <dt>Preferred date</dt>
+              <dd>{form.date || "Not selected"}</dd>
+            </div>
+
+            <div>
+              <dt>Farm</dt>
+              <dd>{form.farmName || "Not provided"}</dd>
+            </div>
+
+            <div>
+              <dt>Village</dt>
+              <dd>{form.village || "Not entered"}</dd>
+            </div>
+
+            <div>
+              <dt>District</dt>
+              <dd>{form.district || "Not entered"}</dd>
+            </div>
+
+            <div>
+              <dt>State</dt>
+              <dd>{form.state || "Not entered"}</dd>
+            </div>
+
+            <div>
+              <dt>PIN code</dt>
+              <dd>{form.pinCode || "Not entered"}</dd>
+            </div>
+
+            <div>
+              <dt>Landmark</dt>
+              <dd>{form.landmark || "Not entered"}</dd>
+            </div>
+
+            <div>
+              <dt>GPS</dt>
+              <dd>
+                {hasCoordinates
+                  ? `${form.latitude}, ${form.longitude}`
+                  : "Not marked"}
+              </dd>
+            </div>
+
+            <div>
+              <dt>Maps link</dt>
+              <dd>{form.mapsLink ? "Provided" : "Not provided"}</dd>
+            </div>
+
+            <div>
+              <dt>Crop</dt>
+              <dd>{form.crop || "Not provided"}</dd>
+            </div>
+
+            <div>
+              <dt>Payment method</dt>
+              <dd>{form.paymentMethod || "Not selected"}</dd>
+            </div>
+          </dl>
+
+          <div className="booking-note">
+            <strong>What happens next?</strong>
+            <p>
+              The team will review your request and confirm
+              the service date. Check My Bookings for updates.
             </p>
-          )}
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: 14
-          }}
-        >
-          <div>
-            <label htmlFor="customer-quantity">
-              Quantity ({quantityUnit})
-            </label>
-            <input
-              id="customer-quantity"
-              type="number"
-              min="0.01"
-              step="any"
-              value={quantity}
-              onChange={(e) => setQuantity(e.target.value)}
-              placeholder="e.g. 500"
-              required
-              style={{
-                width: "100%",
-                padding: 11,
-                marginBottom: 14
-              }}
-            />
           </div>
-
-          <div>
-            <label htmlFor="customer-date">Preferred date</label>
-            <input
-              id="customer-date"
-              type="date"
-              min={today}
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              required
-              style={{
-                width: "100%",
-                padding: 11,
-                marginBottom: 14
-              }}
-            />
-          </div>
-        </div>
-
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "1fr 1fr",
-            gap: 14
-          }}
-        >
-          <div>
-            <label htmlFor="customer-village">
-              Village / location
-            </label>
-            <input
-              id="customer-village"
-              value={village}
-              onChange={(e) => setVillage(e.target.value)}
-              placeholder="Village or farm location"
-              required
-              style={{
-                width: "100%",
-                padding: 11,
-                marginBottom: 14
-              }}
-            />
-          </div>
-
-          <div>
-            <label htmlFor="customer-crop">Crop (optional)</label>
-            <input
-              id="customer-crop"
-              value={crop}
-              onChange={(e) => setCrop(e.target.value)}
-              placeholder="e.g. Mint, Turmeric"
-              style={{
-                width: "100%",
-                padding: 11,
-                marginBottom: 14
-              }}
-            />
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          className="cp-btn"
-          disabled={
-            loading ||
-            servicesLoading ||
-            !!servicesError ||
-            activeServices.length === 0
-          }
-        >
-          {loading ? "Submitting..." : "Submit booking"}
-        </button>
-      </form>
-
-      <div className="cp-card">
-        <div className="cp-section-title">
-          <h3>Good to know</h3>
-        </div>
-
-        <p style={{ color: "var(--cp-muted)", lineHeight: 1.6 }}>
-          Your booking is saved as <b>Pending</b>. Our team reviews it and
-          updates its status as processing progresses. You can track your
-          booking from the My Bookings section.
-        </p>
+        </aside>
       </div>
     </div>
   );

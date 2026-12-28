@@ -6,6 +6,10 @@ const Booking = require("../models/Booking");
 const ProcessingJob = require("../models/ProcessingJob");
 
 const {
+  createCustomerNotification
+} = require("../notificationService");
+
+const {
   protect,
   moduleAccess,
   allowRoles,
@@ -23,6 +27,7 @@ const escapeRegex = (value) =>
 const validateRate = (value) => {
   if (
     value === null ||
+    value === undefined ||
     value === "" ||
     typeof value === "boolean" ||
     !Number.isFinite(Number(value)) ||
@@ -38,7 +43,102 @@ const isCoreService = (name) =>
   typeof name === "string" &&
   /cold[\s-]*press|oil\s+extraction/i.test(name);
 
+// =====================================
+// NOTIFY CUSTOMERS AFFECTED BY A SERVICE CHANGE
+// =====================================
+
+async function notifyAffectedCustomers(previousService, updatedService) {
+  try {
+    if (!previousService || !updatedService) {
+      return;
+    }
+
+    const oldName = previousService.name;
+    const newName = updatedService.name;
+
+    const changedFields = [];
+
+    if (oldName !== newName) {
+      changedFields.push("name");
+    }
+
+    if (previousService.description !== updatedService.description) {
+      changedFields.push("description");
+    }
+
+    if (Number(previousService.rate) !== Number(updatedService.rate)) {
+      changedFields.push("rate");
+    }
+
+    if (previousService.unit !== updatedService.unit) {
+      changedFields.push("unit");
+    }
+
+    if (previousService.status !== updatedService.status) {
+      changedFields.push("status");
+    }
+
+    if (changedFields.length === 0) {
+      return;
+    }
+
+    const linkedCustomers = await Booking.distinct("customerId", {
+      service: {
+        $regex: `^${escapeRegex(oldName)}$`,
+        $options: "i"
+      },
+      customerId: { $ne: null }
+    });
+
+    if (!linkedCustomers.length) {
+      return;
+    }
+
+    let title = "Service information updated";
+    let message = `The ${oldName} service has been updated. Please review the latest service information.`;
+
+    if (
+      previousService.status === "Active" &&
+      updatedService.status === "Inactive"
+    ) {
+      title = "Service temporarily unavailable";
+      message = `The ${oldName} service is now marked as inactive. Please contact the team if you need assistance with an existing booking.`;
+    } else if (
+      previousService.status === "Inactive" &&
+      updatedService.status === "Active"
+    ) {
+      title = "Service available again";
+      message = `The ${newName} service is active again and available for new bookings.`;
+    } else if (oldName !== newName) {
+      title = "Service name updated";
+      message = `The service previously called ${oldName} is now listed as ${newName}. Your existing booking records remain associated with the original service name.`;
+    } else if (
+      Number(previousService.rate) !== Number(updatedService.rate) ||
+      previousService.unit !== updatedService.unit
+    ) {
+      title = "Service rate or unit updated";
+      message = `The ${newName} service rate or unit has changed. Please review the latest service information before making another booking.`;
+    }
+
+    await Promise.allSettled(
+      linkedCustomers.map((customerId) =>
+        createCustomerNotification({
+          customerId,
+          type: "service",
+          title,
+          message
+        })
+      )
+    );
+  } catch (error) {
+    console.error("Service customer notification error:", error);
+  }
+}
+
+// =====================================
 // CUSTOMER - ACTIVE AND UPCOMING SERVICES
+// =====================================
+
 router.get(
   "/active",
   protect,
@@ -67,11 +167,17 @@ router.get(
   }
 );
 
+// =====================================
 // ADMIN / STAFF SERVICE MANAGEMENT
+// =====================================
+
 router.use(protect);
 router.use(moduleAccess("services"));
 
+// =====================================
 // GET ALL SERVICES
+// =====================================
+
 router.get("/", permissionForRequest("services"), async (req, res) => {
   try {
     const services = await Service.find().sort({ createdAt: -1 });
@@ -91,7 +197,10 @@ router.get("/", permissionForRequest("services"), async (req, res) => {
   }
 });
 
+// =====================================
 // CREATE SERVICE
+// =====================================
+
 router.post("/", permissionForRequest("services"), async (req, res) => {
   try {
     const {
@@ -200,7 +309,11 @@ router.post("/", permissionForRequest("services"), async (req, res) => {
   }
 });
 
+// =====================================
 // UPDATE SERVICE
+// =====================================
+
+
 router.put("/:id", permissionForRequest("services"), async (req, res) => {
   try {
     const serviceId = req.params.id;
@@ -238,6 +351,7 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       });
     }
 
+    // Validate request fields before database access.
     if (updates.name !== undefined) {
       if (
         typeof updates.name !== "string" ||
@@ -250,21 +364,6 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       }
 
       updates.name = updates.name.trim();
-
-      const duplicate = await Service.findOne({
-        id: { $ne: serviceId },
-        name: {
-          $regex: `^${escapeRegex(updates.name)}$`,
-          $options: "i"
-        }
-      });
-
-      if (duplicate) {
-        return res.status(409).json({
-          success: false,
-          message: "A service with this name already exists"
-        });
-      }
     }
 
     if (updates.description !== undefined) {
@@ -309,6 +408,34 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       });
     }
 
+    const existingService = await Service.findOne({
+      id: serviceId
+    });
+
+    if (!existingService) {
+      return res.status(404).json({
+        success: false,
+        message: "Service not found"
+      });
+    }
+
+    if (updates.name !== undefined) {
+      const duplicate = await Service.findOne({
+        id: { $ne: serviceId },
+        name: {
+          $regex: `^${escapeRegex(updates.name)}$`,
+          $options: "i"
+        }
+      });
+
+      if (duplicate) {
+        return res.status(409).json({
+          success: false,
+          message: "A service with this name already exists"
+        });
+      }
+    }
+
     const service = await Service.findOneAndUpdate(
       { id: serviceId },
       { $set: updates },
@@ -325,30 +452,13 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       });
     }
 
-    return res.status(200).json({
+    return res.json({
       success: true,
       message: "Service updated successfully",
       service
     });
   } catch (error) {
     console.error("Update service error:", error);
-
-    if (error.code === 11000) {
-      return res.status(409).json({
-        success: false,
-        message: "A service with this name already exists"
-      });
-    }
-
-    if (
-      error.name === "ValidationError" ||
-      error.name === "CastError"
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Please provide valid service details"
-      });
-    }
 
     return res.status(500).json({
       success: false,
@@ -357,7 +467,10 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
   }
 });
 
+// =====================================
 // DELETE SERVICE
+// =====================================
+
 router.delete("/:id", permissionForRequest("services"), async (req, res) => {
   try {
     const serviceId = req.params.id;

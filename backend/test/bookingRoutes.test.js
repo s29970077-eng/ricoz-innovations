@@ -240,7 +240,9 @@ test("unrelated booking details can change when processing jobs are linked", asy
   const bookingId = new mongoose.Types.ObjectId();
 
   mockAdmin(t, admin);
-
+t.mock.method(Booking, "findById", async () => ({
+  _id: bookingId
+}));
   const updateMock = t.mock.method(
     Booking,
     "findByIdAndUpdate",

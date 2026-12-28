@@ -43,12 +43,23 @@ const booking = {
   status: "Pending"
 };
 
+const farmLocation = {
+  farmName: "Test Farm",
+  state: "Karnataka",
+  district: "Bengaluru Urban",
+  village: "Test Village",
+  pinCode: "560001",
+  address: "Test Farm Address",
+  landmark: "Near Test Market"
+};
+
 async function startServer(t) {
   const app = express();
   app.use(express.json());
   app.use("/api/bookings", router);
 
   const server = app.listen(0);
+
   await new Promise(resolve => server.once("listening", resolve));
 
   t.after(() => new Promise(resolve => server.close(resolve)));
@@ -109,7 +120,11 @@ async function submitBooking(baseUrl) {
       quantity: booking.quantity,
       crop: booking.crop,
       village: booking.village,
-      date: booking.date
+      date: booking.date,
+      paymentMethod: "Cash on Delivery",
+      farmLocation: {
+        ...farmLocation
+      }
     })
   });
 }

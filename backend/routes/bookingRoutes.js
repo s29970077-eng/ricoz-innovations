@@ -1,10 +1,15 @@
 ﻿
 const express = require("express");
 const mongoose = require("mongoose");
+
 const Booking = require("../models/Booking");
 const Service = require("../models/Service");
 const Farmer = require("../models/Farmer");
 const ProcessingJob = require("../models/ProcessingJob");
+
+const {
+  createCustomerNotification
+} = require("../notificationService");
 
 const {
   protect,
@@ -46,9 +51,144 @@ function isValidQuantity(value) {
   return Number.isFinite(quantity) && quantity > 0;
 }
 
+function buildLegacyVillage(location = {}) {
+  return [
+    location.village,
+    location.district,
+    location.state,
+    location.pinCode
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+function validateFarmLocation(location) {
+  if (
+    !location ||
+    typeof location !== "object" ||
+    Array.isArray(location)
+  ) {
+    return "Farm location details are required.";
+  }
+
+  const requiredFields = [
+    "state",
+    "district",
+    "village",
+    "pinCode",
+    "address",
+    "landmark"
+  ];
+
+  for (const field of requiredFields) {
+    if (
+      typeof location[field] !== "string" ||
+      !location[field].trim()
+    ) {
+      return `Please provide the farm ${field}.`;
+    }
+  }
+
+  if (!/^\d{6}$/.test(location.pinCode.trim())) {
+    return "Enter a valid six-digit PIN code.";
+  }
+
+  const latitudeProvided =
+    location.latitude !== undefined &&
+    location.latitude !== null &&
+    location.latitude !== "";
+
+  const longitudeProvided =
+    location.longitude !== undefined &&
+    location.longitude !== null &&
+    location.longitude !== "";
+
+  if (latitudeProvided !== longitudeProvided) {
+    return "Latitude and longitude must be provided together.";
+  }
+
+  if (latitudeProvided) {
+    const latitude = Number(location.latitude);
+    const longitude = Number(location.longitude);
+
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      Math.abs(latitude) > 90 ||
+      Math.abs(longitude) > 180
+    ) {
+      return "The GPS coordinates are invalid.";
+    }
+  }
+
+  if (
+    location.mapsLink &&
+    !/^https:\/\/(www\.google\.com\/maps|maps\.google\.com\/|maps\.app\.goo\.gl\/|goo\.gl\/maps\/)/i.test(
+      location.mapsLink.trim()
+    )
+  ) {
+    return "Please provide a valid Google Maps link.";
+  }
+
+  return null;
+}
+
+async function notifyBookingStatusChange(
+  booking,
+  previousStatus
+) {
+  if (
+    !booking ||
+    !booking.customerId ||
+    !booking.status ||
+    booking.status === previousStatus
+  ) {
+    return;
+  }
+
+  const statusMessages = {
+    Pending: {
+      title: "Booking status updated",
+      message: "Your booking is now pending review."
+    },
+    Confirmed: {
+      title: "Booking confirmed",
+      message:
+        "Your booking has been confirmed by the HarvestIQ team."
+    },
+    "In Progress": {
+      title: "Booking in progress",
+      message: "Work on your booking is now in progress."
+    },
+    Completed: {
+      title: "Booking completed",
+      message: "Your booking has been marked as completed."
+    },
+    Cancelled: {
+      title: "Booking cancelled",
+      message: "Your booking has been marked as cancelled."
+    }
+  };
+
+  const notification = statusMessages[booking.status];
+
+  if (!notification) {
+    return;
+  }
+
+  await createCustomerNotification({
+    customerId: booking.customerId,
+    type: "booking",
+    title: notification.title,
+    message: `${notification.message} Booking ID: ${booking.bookingId || booking._id}.`,
+    relatedBooking: booking._id
+  });
+}
+
 // =====================================
 // STAFF / ADMIN - VIEW ALL BOOKINGS
 // =====================================
+
 router.get(
   "/",
   protect,
@@ -57,7 +197,10 @@ router.get(
   async (req, res) => {
     try {
       const bookings = await Booking.find()
-        .populate("vendorId", "name email vendorApprovalStatus isActive")
+        .populate(
+          "vendorId",
+          "name email vendorApprovalStatus isActive"
+        )
         .sort({ createdAt: -1 });
 
       return res.json({
@@ -70,7 +213,7 @@ router.get(
 
       return res.status(500).json({
         success: false,
-        message: "Unable to fetch bookings"
+        message: "Unable to fetch bookings."
       });
     }
   }
@@ -79,6 +222,7 @@ router.get(
 // =====================================
 // STAFF / ADMIN - CREATE BOOKING
 // =====================================
+
 router.post(
   "/",
   protect,
@@ -91,8 +235,10 @@ router.post(
         farmerId,
         service,
         quantity,
+        quantityUnit,
         crop,
         village,
+        farmLocation,
         date,
         assignedUnit,
         status
@@ -113,14 +259,17 @@ router.post(
       ) {
         return res.status(400).json({
           success: false,
-          message: "Please provide valid required booking details"
+          message: "Please provide valid required booking details."
         });
       }
 
-      if (crop !== undefined && typeof crop !== "string") {
+      if (
+        crop !== undefined &&
+        typeof crop !== "string"
+      ) {
         return res.status(400).json({
           success: false,
-          message: "Crop must be a string"
+          message: "Crop must be a string."
         });
       }
 
@@ -130,7 +279,17 @@ router.post(
       ) {
         return res.status(400).json({
           success: false,
-          message: "Assigned unit must be a string"
+          message: "Assigned unit must be a string."
+        });
+      }
+
+      if (
+        quantityUnit !== undefined &&
+        !ALLOWED_QUANTITY_UNITS.includes(quantityUnit)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid quantity unit."
         });
       }
 
@@ -139,11 +298,10 @@ router.post(
       if (!ALLOWED_BOOKING_STATUSES.includes(bookingStatus)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid booking status"
+          message: "Invalid booking status."
         });
       }
 
-      // Resolve the service from the approved catalogue.
       const selectedService = await Service.findOne({
         name: service.trim()
       }).collation({
@@ -161,16 +319,19 @@ router.post(
       if (selectedService.status !== "Active") {
         return res.status(409).json({
           success: false,
-          message: "This service is not currently available for booking."
+          message:
+            "This service is not currently available for booking."
         });
       }
 
-      const farmerRecord = await Farmer.findById(farmerId).select("_id");
+      const farmerRecord = await Farmer.findById(
+        farmerId
+      ).select("_id");
 
       if (!farmerRecord) {
         return res.status(404).json({
           success: false,
-          message: "Farmer profile not found"
+          message: "Farmer profile not found."
         });
       }
 
@@ -180,9 +341,10 @@ router.post(
         farmerId: String(farmerId),
         service: selectedService.name,
         quantity: Number(quantity),
-        quantityUnit: selectedService.unit || "kg",
+quantityUnit: selectedService.unit || "kg",
         crop: crop?.trim() || "",
         village: village.trim(),
+        farmLocation: farmLocation || {},
         date: date.trim(),
         assignedUnit: assignedUnit || "",
         status: bookingStatus
@@ -190,7 +352,7 @@ router.post(
 
       return res.status(201).json({
         success: true,
-        message: "Booking created successfully",
+        message: "Booking created successfully.",
         booking
       });
     } catch (error) {
@@ -209,13 +371,13 @@ router.post(
       if (error.code === 11000) {
         return res.status(409).json({
           success: false,
-          message: "A booking with this identifier already exists"
+          message: "A booking with this identifier already exists."
         });
       }
 
       return res.status(500).json({
         success: false,
-        message: "Unable to create booking"
+        message: "Unable to create booking."
       });
     }
   }
@@ -224,6 +386,7 @@ router.post(
 // =====================================
 // CUSTOMER - CREATE OWN BOOKING
 // =====================================
+
 router.post(
   "/customer",
   protect,
@@ -264,47 +427,64 @@ router.post(
         service,
         quantity,
         crop,
-        village,
-        date
+        farmLocation,
+        date,
+        paymentMethod
       } = req.body;
 
       if (
         typeof service !== "string" ||
         !service.trim() ||
         !isValidQuantity(quantity) ||
-        typeof village !== "string" ||
-        !village.trim() ||
         typeof date !== "string" ||
         !date.trim() ||
         (crop !== undefined && typeof crop !== "string")
       ) {
         return res.status(400).json({
           success: false,
-          message: "Please provide valid service, quantity, village and date."
+          message: "Please provide a valid service, quantity and date."
         });
       }
 
-      // Customers can book only fully Active services.
-      const selectedService = await Service.findOne({
-        name: service.trim()
+      if (
+        !["UPI", "Card", "Cash on Delivery"].includes(
+          paymentMethod
+        )
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Please select a valid payment method."
+        });
+      }
+
+      const locationError = validateFarmLocation(farmLocation);
+
+      if (locationError) {
+        return res.status(400).json({
+          success: false,
+          message: locationError
+        });
+      }
+
+      const activeService = await Service.findOne({
+        name: service.trim(),
+        status: "Active"
       }).collation({
         locale: "en",
         strength: 2
       });
 
-      if (!selectedService) {
+      if (!activeService) {
         return res.status(400).json({
           success: false,
-          message: "The selected service could not be found."
+          message:
+            "This service is unavailable. Please select an active service."
         });
       }
 
-      if (selectedService.status !== "Active") {
-        return res.status(409).json({
-          success: false,
-          message: "This service is not currently available for booking."
-        });
-      }
+      const legacyVillage =
+        buildLegacyVillage(farmLocation) ||
+        farmLocation.address.trim();
 
       const booking = await Booking.create({
         bookingId: `BK${Date.now()}${Math.floor(Math.random() * 1000)}`,
@@ -312,16 +492,46 @@ router.post(
         idempotencyKey,
         farmer: req.user.name,
         farmerId: req.user._id.toString(),
-        service: selectedService.name,
+        service: activeService.name,
         quantity: Number(quantity),
-        quantityUnit: selectedService.unit || "kg",
-        crop: crop?.trim() || "",
-        village: village.trim(),
+        quantityUnit: activeService.unit || "kg",
+        crop: typeof crop === "string" ? crop.trim() : "",
+        village: legacyVillage,
+        farmLocation: {
+          farmName: farmLocation.farmName || "",
+          state: farmLocation.state.trim(),
+          district: farmLocation.district.trim(),
+          village: farmLocation.village.trim(),
+          pinCode: farmLocation.pinCode.trim(),
+          address: farmLocation.address.trim(),
+          landmark: farmLocation.landmark.trim(),
+          directions: farmLocation.directions || "",
+          latitude:
+            farmLocation.latitude === "" ||
+            farmLocation.latitude == null
+              ? null
+              : Number(farmLocation.latitude),
+          longitude:
+            farmLocation.longitude === "" ||
+            farmLocation.longitude == null
+              ? null
+              : Number(farmLocation.longitude),
+          mapsLink: farmLocation.mapsLink || ""
+        },
         date: date.trim(),
+        paymentMethod,
+        paymentStatus: "Pending",
         status: "Pending"
       });
 
-      // Diagnostic logging for automatic confirmation email.
+      await createCustomerNotification({
+        customerId: req.user._id,
+        type: "booking",
+        title: "Booking request received",
+        message: `Your booking for ${activeService.name} has been received successfully. Your booking ID is ${booking.bookingId}. The team will review it shortly.`,
+        relatedBooking: booking._id
+      });
+
       console.log(
         "[BOOKING EMAIL] Attempting:",
         booking.bookingId
@@ -332,14 +542,13 @@ router.post(
         Boolean(req.user.email)
       );
 
-      // Send confirmation only after successful booking creation.
-      // Email failure must not invalidate the booking.
       try {
-        const emailResult = await sendBookingConfirmationEmail(
-          req.user.email,
-          req.user.name,
-          booking
-        );
+        const emailResult =
+          await sendBookingConfirmationEmail(
+            req.user.email,
+            req.user.name,
+            booking
+          );
 
         console.log("[BOOKING EMAIL] SMTP result:", {
           messageId: emailResult?.messageId,
@@ -411,6 +620,7 @@ router.post(
 // =====================================
 // CUSTOMER - VIEW OWN BOOKINGS
 // =====================================
+
 router.get(
   "/customer/my-bookings",
   protect,
@@ -431,16 +641,253 @@ router.get(
 
       return res.status(500).json({
         success: false,
-        message: "Unable to fetch customer bookings"
+        message: "Unable to fetch customer bookings."
       });
     }
   }
 );
 
+// =====================================
+// CUSTOMER - REQUEST BOOKING CHANGE
+// OR CANCELLATION
+// =====================================
+
+router.post(
+  "/customer/:id/request",
+  protect,
+  allowRoles("customer"),
+  async (req, res) => {
+    try {
+      const { id } = req.params;
+      const { requestType, message } = req.body;
+
+      if (!mongoose.isValidObjectId(id)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid booking ID."
+        });
+      }
+
+      if (!["Change", "Cancellation"].includes(requestType)) {
+        return res.status(400).json({
+          success: false,
+          message: "Select a valid request type."
+        });
+      }
+
+      if (
+        typeof message !== "string" ||
+        !message.trim() ||
+        message.trim().length > 1000
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Provide a message of up to 1000 characters."
+        });
+      }
+
+      const booking = await Booking.findOne({
+        _id: id,
+        customerId: req.user._id
+      });
+
+      if (!booking) {
+        return res.status(404).json({
+          success: false,
+          message: "Booking not found in your account."
+        });
+      }
+
+      if (
+        ["Completed", "Cancelled"].includes(booking.status)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Requests are unavailable for completed or cancelled bookings."
+        });
+      }
+
+      const pendingRequest = booking.customerRequests.find(
+        request => request.status === "Pending"
+      );
+
+      if (pendingRequest) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "You already have a pending request for this booking."
+        });
+      }
+
+      booking.customerRequests.push({
+        requestType,
+        message: message.trim(),
+        status: "Pending",
+        requestedAt: new Date()
+      });
+
+      await booking.save();
+
+      return res.status(201).json({
+        success: true,
+        message: "Your request has been submitted for review.",
+        booking
+      });
+    } catch (error) {
+      console.error("Customer booking request error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to submit your booking request."
+      });
+    }
+  }
+);
+
+// =====================================
+// STAFF / ADMIN - REVIEW CUSTOMER REQUEST
+// =====================================
+
+router.patch(
+  "/:id/customer-requests/:requestId/review",
+  protect,
+  moduleAccess("bookings"),
+  permissionForRequest("bookings"),
+  async (req, res) => {
+    try {
+      const { id, requestId } = req.params;
+      const { status, adminNote = "" } = req.body;
+
+      if (
+        !mongoose.isValidObjectId(id) ||
+        !mongoose.isValidObjectId(requestId)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid booking or request ID."
+        });
+      }
+
+      if (!["Approved", "Rejected"].includes(status)) {
+        return res.status(400).json({
+          success: false,
+          message: "Choose Approved or Rejected."
+        });
+      }
+
+      if (
+        typeof adminNote !== "string" ||
+        adminNote.trim().length > 1000
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "The team note must be 1000 characters or fewer."
+        });
+      }
+
+      const booking = await Booking.findById(id);
+
+      if (!booking) {
+        return res.status(404).json({
+          success: false,
+          message: "Booking not found."
+        });
+      }
+
+      const customerRequest =
+        booking.customerRequests.id(requestId);
+
+      if (!customerRequest) {
+        return res.status(404).json({
+          success: false,
+          message: "Customer request not found."
+        });
+      }
+
+      if (customerRequest.status !== "Pending") {
+        return res.status(409).json({
+          success: false,
+          message:
+            "This customer request has already been reviewed."
+        });
+      }
+
+      if (
+        booking.status === "Completed" ||
+        booking.status === "Cancelled"
+      ) {
+        return res.status(409).json({
+          success: false,
+          message:
+            "Requests cannot be reviewed for completed or cancelled bookings."
+        });
+      }
+
+      customerRequest.status = status;
+      customerRequest.adminNote = adminNote.trim();
+      customerRequest.reviewedAt = new Date();
+
+      if (
+        status === "Approved" &&
+        customerRequest.requestType === "Cancellation"
+      ) {
+        booking.status = "Cancelled";
+      }
+
+      await booking.save();
+
+      const requestDescription =
+        customerRequest.requestType.toLowerCase();
+
+      const noteText = adminNote.trim()
+        ? ` Team note: ${adminNote.trim()}`
+        : "";
+
+      const bookingReference =
+        booking.bookingId || booking._id;
+
+      const decisionMessage =
+        status === "Approved" &&
+        customerRequest.requestType === "Cancellation"
+          ? `Your cancellation request for booking ${bookingReference} has been approved, and your booking is now cancelled.${noteText}`
+          : `Your ${requestDescription} request for booking ${bookingReference} has been ${status.toLowerCase()}.${noteText}`;
+
+      await createCustomerNotification({
+        customerId: booking.customerId,
+        type: "booking",
+        title:
+          status === "Approved"
+            ? `${customerRequest.requestType} request approved`
+            : `${customerRequest.requestType} request rejected`,
+        message: decisionMessage,
+        relatedBooking: booking._id
+      });
+
+      return res.json({
+        success: true,
+        message: `Customer ${requestDescription} request ${status.toLowerCase()}.`,
+        booking,
+        customerRequest
+      });
+    } catch (error) {
+      console.error(
+        "Review customer booking request error:",
+        error
+      );
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to review the customer request."
+      });
+    }
+  }
+);
 
 // =====================================
 // STAFF / ADMIN - UPDATE BOOKING
 // =====================================
+
 router.put(
   "/:id",
   protect,
@@ -451,7 +898,7 @@ router.put(
       if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid booking ID"
+          message: "Invalid booking ID."
         });
       }
 
@@ -463,6 +910,7 @@ router.put(
         "quantityUnit",
         "crop",
         "village",
+        "farmLocation",
         "date",
         "assignedUnit",
         "status"
@@ -479,11 +927,10 @@ router.put(
       if (Object.keys(updates).length === 0) {
         return res.status(400).json({
           success: false,
-          message: "No valid booking details provided"
+          message: "No valid booking details provided."
         });
       }
 
-      // Validate text fields before database lookups.
       for (const field of ["farmer", "service", "village"]) {
         if (
           updates[field] !== undefined &&
@@ -494,8 +941,12 @@ router.put(
         ) {
           return res.status(400).json({
             success: false,
-            message: `${field} must be a non-empty string`
+            message: `${field} must be a non-empty string.`
           });
+        }
+
+        if (updates[field] !== undefined) {
+          updates[field] = updates[field].trim();
         }
       }
 
@@ -506,58 +957,45 @@ router.put(
         ) {
           return res.status(400).json({
             success: false,
-            message: `${field} must be a string`
+            message: `${field} must be a string.`
           });
         }
       }
 
-      if (updates.farmer !== undefined) {
-        updates.farmer = updates.farmer.trim();
+      if (
+        updates.quantity !== undefined &&
+        !isValidQuantity(updates.quantity)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Quantity must be greater than zero."
+        });
       }
 
-      if (updates.service !== undefined) {
-        updates.service = updates.service.trim();
-      }
-
-      if (updates.village !== undefined) {
-        updates.village = updates.village.trim();
-      }
-
-      // Validate quantity.
       if (updates.quantity !== undefined) {
-        if (!isValidQuantity(updates.quantity)) {
-          return res.status(400).json({
-            success: false,
-            message: "Quantity must be greater than zero"
-          });
-        }
-
         updates.quantity = Number(updates.quantity);
       }
 
-      // Validate quantity unit.
       if (
         updates.quantityUnit !== undefined &&
         !ALLOWED_QUANTITY_UNITS.includes(updates.quantityUnit)
       ) {
         return res.status(400).json({
           success: false,
-          message: "Invalid quantity unit"
+          message: "Invalid quantity unit."
         });
       }
 
-      // Validate booking status.
       if (
         updates.status !== undefined &&
         !ALLOWED_BOOKING_STATUSES.includes(updates.status)
       ) {
         return res.status(400).json({
           success: false,
-          message: "Invalid booking status"
+          message: "Invalid booking status."
         });
       }
 
-      // Validate farmer ID format before database access.
       if (updates.farmerId !== undefined) {
         if (
           typeof updates.farmerId !== "string" ||
@@ -566,15 +1004,26 @@ router.put(
         ) {
           return res.status(400).json({
             success: false,
-            message: "Invalid farmer ID"
+            message: "Invalid farmer ID."
           });
         }
 
         updates.farmerId = updates.farmerId.trim();
       }
 
-      // Processing-related booking details must remain consistent
-      // after Processing Jobs have been created.
+      const existingBooking = await Booking.findById(
+        req.params.id
+      );
+
+      if (!existingBooking) {
+        return res.status(404).json({
+          success: false,
+          message: "Booking not found."
+        });
+      }
+
+      const previousStatus = existingBooking.status;
+
       const protectedFields = [
         "farmer",
         "farmerId",
@@ -588,19 +1037,7 @@ router.put(
         field => updates[field] !== undefined
       );
 
-      let existingBooking = null;
-
-      // Load the booking only when its existing data is required.
       if (changingProcessingData) {
-        existingBooking = await Booking.findById(req.params.id);
-
-        if (!existingBooking) {
-          return res.status(404).json({
-            success: false,
-            message: "Booking not found"
-          });
-        }
-
         const linkedProcessingJob = await ProcessingJob.exists({
           booking: existingBooking._id
         });
@@ -614,19 +1051,7 @@ router.put(
         }
       }
 
-      // Preserve the existing customer/farmer reference rules.
       if (updates.farmerId !== undefined) {
-        if (!existingBooking) {
-          existingBooking = await Booking.findById(req.params.id);
-        }
-
-        if (!existingBooking) {
-          return res.status(404).json({
-            success: false,
-            message: "Booking not found"
-          });
-        }
-
         if (existingBooking.customerId) {
           const expectedCustomerId =
             existingBooking.customerId.toString();
@@ -635,7 +1060,7 @@ router.put(
             return res.status(400).json({
               success: false,
               message:
-                "Customer booking farmer reference cannot be changed"
+                "Customer booking farmer reference cannot be changed."
             });
           }
         } else {
@@ -646,7 +1071,7 @@ router.put(
           if (!farmerRecord) {
             return res.status(404).json({
               success: false,
-              message: "Farmer profile not found"
+              message: "Farmer profile not found."
             });
           }
         }
@@ -664,13 +1089,18 @@ router.put(
       if (!booking) {
         return res.status(404).json({
           success: false,
-          message: "Booking not found"
+          message: "Booking not found."
         });
       }
 
+      await notifyBookingStatusChange(
+        booking,
+        previousStatus
+      );
+
       return res.json({
         success: true,
-        message: "Booking updated successfully",
+        message: "Booking updated successfully.",
         booking
       });
     } catch (error) {
@@ -688,16 +1118,16 @@ router.put(
 
       return res.status(500).json({
         success: false,
-        message: "Unable to update booking"
+        message: "Unable to update booking."
       });
     }
   }
 );
 
-
 // =====================================
 // STAFF / ADMIN - DELETE BOOKING
 // =====================================
+
 router.delete(
   "/:id",
   protect,
@@ -708,7 +1138,7 @@ router.delete(
       if (!mongoose.isValidObjectId(req.params.id)) {
         return res.status(400).json({
           success: false,
-          message: "Invalid booking ID"
+          message: "Invalid booking ID."
         });
       }
 
@@ -721,16 +1151,19 @@ router.delete(
       if (linkedProcessingJob) {
         return res.status(409).json({
           success: false,
-          message: "This booking cannot be deleted because it has linked processing jobs."
+          message:
+            "This booking cannot be deleted because it has linked processing jobs."
         });
       }
 
-      const booking = await Booking.findByIdAndDelete(req.params.id);
+      const booking = await Booking.findByIdAndDelete(
+        req.params.id
+      );
 
       if (!booking) {
         return res.status(404).json({
           success: false,
-          message: "Booking not found"
+          message: "Booking not found."
         });
       }
 
@@ -743,7 +1176,7 @@ router.delete(
 
       return res.status(500).json({
         success: false,
-        message: "Unable to delete booking"
+        message: "Unable to delete booking."
       });
     }
   }
