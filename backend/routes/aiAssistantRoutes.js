@@ -191,7 +191,10 @@ for (let attempt = 1; attempt <= 2; attempt += 1) {
     }
 
     // Extract the AI-generated answer.
-    const answer = data.choices?.[0]?.message?.content?.trim();
+    const rawAnswer = data.choices?.[0]?.message?.content;
+const answer = typeof rawAnswer === "string"
+  ? rawAnswer.trim()
+  : "";
 
     if (!answer || typeof answer !== "string") {
       return res.status(502).json({
