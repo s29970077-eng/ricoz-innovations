@@ -5,6 +5,7 @@ const { protect } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
+// Rate limit: 12 requests per 15 minutes.
 const assistantLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 12,
@@ -16,6 +17,7 @@ const assistantLimiter = rateLimit({
   }
 });
 
+// Customer-facing assistant instructions.
 const CUSTOMER_ASSISTANT_INSTRUCTIONS = [
   "You are HarvestIQ Assistant, the support guide inside the HarvestIQ Customer Portal.",
   "HarvestIQ provides agricultural toll-processing services including cold press oil extraction, cleaning, grading and dehydration.",
@@ -40,6 +42,29 @@ const CUSTOMER_ASSISTANT_INSTRUCTIONS = [
   "You are a read-only chat assistant. Do not use tools, functions or external actions."
 ].join("\n");
 
+// Extract customer-facing text from Cloudflare response.
+function extractAssistantText(message) {
+  const content = message?.content;
+
+  if (typeof content === "string") {
+    return content.trim();
+  }
+
+  if (Array.isArray(content)) {
+    return content
+      .filter(
+        (part) =>
+          part?.type === "text" &&
+          typeof part.text === "string"
+      )
+      .map((part) => part.text)
+      .join("\n")
+      .trim();
+  }
+
+  return "";
+}
+
 router.post("/", protect, assistantLimiter, async (req, res) => {
   try {
     // Allow customer accounts only.
@@ -56,7 +81,8 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
     const apiToken = process.env.CLOUDFLARE_API_TOKEN;
     const model =
-      process.env.CLOUDFLARE_MODEL || "@cf/zai-org/glm-4.7-flash";
+      process.env.CLOUDFLARE_MODEL ||
+      "@cf/zai-org/glm-4.7-flash";
 
     if (!accountId || !apiToken) {
       return res.status(503).json({
@@ -83,7 +109,8 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
 
     for (let index = 0; index < messages.length; index += 1) {
       const message = messages[index];
-      const expectedRole = index % 2 === 0 ? "user" : "assistant";
+      const expectedRole =
+        index % 2 === 0 ? "user" : "assistant";
 
       if (
         !message ||
@@ -97,8 +124,6 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
         });
       }
 
-      // User messages: maximum 1,500 characters.
-      // Previous assistant replies: maximum 6,000 characters.
       const maxLength =
         message.role === "user" ? 1500 : 6000;
 
@@ -118,23 +143,30 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    if (safeMessages[safeMessages.length - 1].role !== "user") {
+    if (
+      safeMessages[safeMessages.length - 1].role !== "user"
+    ) {
       return res.status(400).json({
         success: false,
         message: "The latest message must be from the user."
       });
     }
 
-    // Connect to Cloudflare Workers AI.
+    // Cloudflare Workers AI endpoint.
     const endpoint =
       `https://api.cloudflare.com/client/v4/accounts/` +
       `${accountId}/ai/v1/chat/completions`;
 
     let response;
     let data = {};
+    let answer = "";
+    let finishReason = null;
 
-    // Retry once if Cloudflare returns an empty response.
+    // Retry once with a larger output budget if needed.
     for (let attempt = 1; attempt <= 2; attempt += 1) {
+      const maxCompletionTokens =
+        attempt === 1 ? 1200 : 1800;
+
       try {
         response = await fetch(endpoint, {
           method: "POST",
@@ -151,7 +183,11 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
               },
               ...safeMessages
             ],
-            max_tokens: 500,
+            max_completion_tokens: maxCompletionTokens,
+            chat_template_kwargs: {
+              enable_thinking: false,
+              clear_thinking: true
+            },
             temperature: 0.3,
             stream: false
           }),
@@ -183,29 +219,47 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
 
       data = await response.json().catch(() => ({}));
 
-      // Do not retry HTTP errors such as authentication or model errors.
+      // Do not retry HTTP errors.
       if (!response.ok) {
         break;
       }
 
-      const content = data.choices?.[0]?.message?.content;
+      const choice = data?.choices?.[0];
+      const assistantMessage = choice?.message;
 
-      if (typeof content === "string" && content.trim()) {
+      finishReason = choice?.finish_reason || null;
+      answer = extractAssistantText(assistantMessage);
+
+      // Successful, complete customer-facing response.
+      if (answer && finishReason !== "length") {
         break;
       }
 
-      console.warn("Cloudflare returned an empty response:", {
+      // Log safe diagnostics without customer content,
+      // credentials or internal reasoning text.
+      console.warn("Cloudflare completion diagnostics:", {
         attempt,
         status: response.status,
-        finishReason:
-          data.choices?.[0]?.finish_reason || null
+        finishReason,
+        contentLength: answer.length,
+        messageFields: Object.keys(assistantMessage || {}),
+        reasoningPresent: Boolean(
+          assistantMessage?.reasoning ||
+          assistantMessage?.reasoning_content
+        ),
+        completionTokens:
+          data?.usage?.completion_tokens ?? null,
+        reasoningTokens:
+          data?.usage?.completion_tokens_details
+            ?.reasoning_tokens ?? null
       });
     }
 
-    if (!response.ok) {
+    // Handle Cloudflare HTTP errors.
+    if (!response || !response.ok) {
       console.error(
         "Cloudflare assistant error:",
-        data.errors?.[0]?.message || response.status
+        data?.errors?.[0]?.message || response?.status
       );
 
       return res.status(502).json({
@@ -215,19 +269,23 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    // Extract the AI-generated answer.
-    const rawAnswer = data.choices?.[0]?.message?.content;
-    const answer =
-      typeof rawAnswer === "string" ? rawAnswer.trim() : "";
-
+    // Handle empty response.
     if (!answer) {
       return res.status(502).json({
         success: false,
         message:
-          "The assistant returned an empty response. Please try again."
+          "I couldn't complete that response. Please try again with a shorter message."
       });
     }
 
+    // Warn if the model still reached its output limit.
+    if (finishReason === "length") {
+      answer +=
+        "\n\nThis response may be incomplete. " +
+        "Please ask me to continue or split your question into smaller parts.";
+    }
+
+    // Preserve existing frontend response contract.
     return res.json({
       success: true,
       answer
