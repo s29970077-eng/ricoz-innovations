@@ -12,29 +12,72 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+
   const bottomRef = useRef(null);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    bottomRef.current?.scrollIntoView({
+      behavior: "smooth"
+    });
   }, [messages, loading, isOpen]);
 
   function createValidRequestHistory(previousMessages, question) {
-    // Exclude the last unanswered user message from a failed request.
+    // A failed request leaves its user message in the UI.
+    // Remove that unanswered message before creating the next request.
     const history = [...previousMessages];
 
-    if (history.length > 0 && history[history.length - 1].role === "user") {
+    if (
+      history.length > 0 &&
+      history[history.length - 1]?.role === "user"
+    ) {
       history.pop();
     }
 
-    history.push({ role: "user", content: question });
+    // Keep only complete, correctly ordered conversation pairs.
+    const validHistory = [];
 
-    // Keep the most recent messages within the backend limit.
-    const recentMessages = history.slice(-10);
+    for (
+      let index = 0;
+      index + 1 < history.length;
+      index += 2
+    ) {
+      const userMessage = history[index];
+      const assistantMessage = history[index + 1];
 
-    // The backend expects the conversation to start with a user message.
-    if (recentMessages[0]?.role === "assistant") {
-      recentMessages.shift();
+      if (
+        !userMessage ||
+        !assistantMessage ||
+        userMessage.role !== "user" ||
+        assistantMessage.role !== "assistant" ||
+        typeof userMessage.content !== "string" ||
+        typeof assistantMessage.content !== "string" ||
+        !userMessage.content.trim() ||
+        !assistantMessage.content.trim() ||
+        userMessage.content.length > 1500 ||
+        assistantMessage.content.length > 6000
+      ) {
+        continue;
+      }
+
+      validHistory.push({
+        role: "user",
+        content: userMessage.content.trim()
+      });
+
+      validHistory.push({
+        role: "assistant",
+        content: assistantMessage.content.trim()
+      });
     }
+
+    // Keep the most recent complete conversation pairs.
+    const recentMessages = validHistory.slice(-8);
+
+    // Add the current user question.
+    recentMessages.push({
+      role: "user",
+      content: question
+    });
 
     return recentMessages;
   }
@@ -44,26 +87,38 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
 
     const question = input.trim();
 
-    if (!question || loading) return;
+    if (!question || loading) {
+      return;
+    }
 
     if (question.length > 1500) {
-      setError("Please keep your message under 1500 characters.");
+      setError(
+        "Please keep your message under 1500 characters."
+      );
       return;
     }
 
     const token = localStorage.getItem(tokenKey);
 
     if (!token) {
-      setError("Your session has expired. Please log in again.");
+      setError(
+        "Your session has expired. Please log in again."
+      );
       return;
     }
 
     const updatedMessages = [
       ...messages,
-      { role: "user", content: question }
+      {
+        role: "user",
+        content: question
+      }
     ];
 
-    const requestMessages = createValidRequestHistory(messages, question);
+    const requestMessages = createValidRequestHistory(
+      messages,
+      question
+    );
 
     setMessages(updatedMessages);
     setInput("");
@@ -71,29 +126,35 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
     setLoading(true);
 
     try {
-      const response = await fetch(`${API_URL}/api/ai-assistant`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          messages: requestMessages
-        })
-      });
+      const response = await fetch(
+        `${API_URL}/api/ai-assistant`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`
+          },
+          body: JSON.stringify({
+            messages: requestMessages
+          })
+        }
+      );
 
       const data = await response.json().catch(() => ({}));
 
       if (!response.ok || !data.success) {
         throw new Error(
-          typeof data.message === "string" && data.message.trim()
+          typeof data.message === "string" &&
+          data.message.trim()
             ? data.message
             : "Unable to contact the assistant."
         );
       }
 
       const answer =
-        typeof data.answer === "string" ? data.answer.trim() : "";
+        typeof data.answer === "string"
+          ? data.answer.trim()
+          : "";
 
       if (!answer) {
         throw new Error(
@@ -103,19 +164,28 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
 
       setMessages((previous) => [
         ...previous,
-        { role: "assistant", content: answer }
+        {
+          role: "assistant",
+          content: answer
+        }
       ]);
+
     } catch (err) {
       setError(
-        err.message || "Something went wrong. Please try again."
+        err.message ||
+        "Something went wrong. Please try again."
       );
+
     } finally {
       setLoading(false);
     }
   }
 
   function clearChat() {
-    if (loading) return;
+    if (loading) {
+      return;
+    }
+
     setMessages([]);
     setError("");
   }
@@ -130,6 +200,7 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
           <header className="hiq-chat-header">
             <div className="hiq-chat-brand">
               <div className="hiq-chat-avatar">🌱</div>
+
               <div>
                 <strong>HarvestIQ Assistant</strong>
                 <span>AI Support · {role}</span>
@@ -162,7 +233,9 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
             {messages.length === 0 && (
               <div className="hiq-chat-welcome">
                 <div className="hiq-welcome-icon">🌾</div>
+
                 <h3>Hello! Welcome to HarvestIQ.</h3>
+
                 <p>
                   I'm your AI assistant. Ask me about services,
                   bookings, your portal or troubleshooting.
@@ -196,7 +269,9 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
                 }`}
               >
                 {message.role === "assistant" && (
-                  <span className="hiq-message-avatar">🌱</span>
+                  <span className="hiq-message-avatar">
+                    🌱
+                  </span>
                 )}
 
                 <div className="hiq-message-content">
@@ -215,7 +290,10 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
             )}
 
             {error && (
-              <div className="hiq-chat-error" role="alert">
+              <div
+                className="hiq-chat-error"
+                role="alert"
+              >
                 {error}
               </div>
             )}
@@ -223,7 +301,10 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
             <div ref={bottomRef} />
           </div>
 
-          <form className="hiq-chat-input" onSubmit={sendMessage}>
+          <form
+            className="hiq-chat-input"
+            onSubmit={sendMessage}
+          >
             <input
               type="text"
               value={input}
@@ -247,8 +328,8 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
           </form>
 
           <footer className="hiq-chat-footer">
-            AI responses may be inaccurate. For account-specific issues,
-            use Support Tickets.
+            AI responses may be inaccurate. For account-specific
+            issues, use Support Tickets.
           </footer>
         </section>
       )}
@@ -257,7 +338,9 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
         type="button"
         className="hiq-chat-toggle"
         onClick={() => setIsOpen((previous) => !previous)}
-        aria-label={isOpen ? "Close assistant" : "Open assistant"}
+        aria-label={
+          isOpen ? "Close assistant" : "Open assistant"
+        }
         title="HarvestIQ AI Assistant"
       >
         {isOpen ? "×" : "💬"}
