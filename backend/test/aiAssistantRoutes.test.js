@@ -108,15 +108,25 @@ test("AI Assistant rejects unauthenticated requests", async (t) => {
 });
 
 test("AI Assistant enforces its request rate limit", async (t) => {
-  restoreEnv(t, "OPENAI_API_KEY");
-  delete process.env.OPENAI_API_KEY;
+  configureCloudflare(t);
 
   const { url, token } = await startServer(t);
   const options = { ip: "198.51.100.42" };
 
+  // Mock Cloudflare so this test never makes real API requests.
+  t.mock.method(globalThis, "fetch", async () =>
+    cloudflareResponse("Test response")
+  );
+
   for (let index = 0; index < 12; index += 1) {
-    const response = await postMessage(url, token, undefined, options);
-    assert.equal(response.status, 503);
+    const response = await postMessage(
+      url,
+      token,
+      undefined,
+      options
+    );
+
+    assert.equal(response.status, 200);
   }
 
   const limitedResponse = await postMessage(
