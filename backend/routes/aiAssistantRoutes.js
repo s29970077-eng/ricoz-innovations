@@ -110,50 +110,73 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       `https://api.cloudflare.com/client/v4/accounts/` +
       `${accountId}/ai/v1/chat/completions`;
 
-    let response;
+    
+let response;
+let data = {};
 
-    try {
-      response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "Authorization": `Bearer ${apiToken}`
-        },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: "system",
-              content: CUSTOMER_ASSISTANT_INSTRUCTIONS
-            },
-            ...safeMessages
-          ],
-          max_tokens: 500,
-          temperature: 0.3,
-          stream: false
-        }),
-        signal: AbortSignal.timeout(30000)
-      });
-    } catch (error) {
-      if (
-        error.name === "TimeoutError" ||
-        error.name === "AbortError"
-      ) {
-        return res.status(504).json({
-          success: false,
-          message: "The assistant took too long to respond. Please try again."
-        });
-      }
-
-      console.error("Cloudflare connection error:", error.message);
-
-      return res.status(502).json({
+// Retry once if Cloudflare returns an empty or unreadable response.
+for (let attempt = 1; attempt <= 2; attempt += 1) {
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Authorization": `Bearer ${apiToken}`
+      },
+      body: JSON.stringify({
+        model,
+        messages: [
+          {
+            role: "system",
+            content: CUSTOMER_ASSISTANT_INSTRUCTIONS
+          },
+          ...safeMessages
+        ],
+        max_tokens: 500,
+        temperature: 0.3,
+        stream: false
+      }),
+      signal: AbortSignal.timeout(30000)
+    });
+  } catch (error) {
+    if (
+      error.name === "TimeoutError" ||
+      error.name === "AbortError"
+    ) {
+      return res.status(504).json({
         success: false,
-        message: "The assistant could not connect right now. Please try again."
+        message: "The assistant took too long to respond. Please try again."
       });
     }
 
-    const data = await response.json().catch(() => ({}));
+    console.error("Cloudflare connection error:", error.message);
+
+    return res.status(502).json({
+      success: false,
+      message: "The assistant could not connect right now. Please try again."
+    });
+  }
+
+  data = await response.json().catch(() => ({}));
+
+  // Do not retry HTTP errors such as authentication or model errors.
+  if (!response.ok) {
+    break;
+  }
+
+  const content = data.choices?.[0]?.message?.content;
+
+  if (typeof content === "string" && content.trim()) {
+    break;
+  }
+
+  console.warn("Cloudflare returned an empty response:", {
+    attempt,
+    status: response.status,
+    finishReason: data.choices?.[0]?.finish_reason || null
+  });
+}
+
 
     if (!response.ok) {
       console.error(
