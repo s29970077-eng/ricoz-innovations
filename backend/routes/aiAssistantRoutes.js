@@ -65,7 +65,7 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    // Validate customer messages.
+    // Validate conversation history.
     const messages = req.body?.messages;
 
     if (
@@ -79,24 +79,44 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    const safeMessages = messages.map((message, index) => {
+    const safeMessages = [];
+
+    for (let index = 0; index < messages.length; index += 1) {
+      const message = messages[index];
       const expectedRole = index % 2 === 0 ? "user" : "assistant";
 
       if (
         !message ||
         message.role !== expectedRole ||
         typeof message.content !== "string" ||
-        !message.content.trim() ||
-        message.content.length > 1500
+        !message.content.trim()
       ) {
-        throw new Error("Invalid message format.");
+        return res.status(400).json({
+          success: false,
+          message: "Invalid message format."
+        });
       }
 
-      return {
+      // User messages: maximum 1,500 characters.
+      // Previous assistant replies: maximum 6,000 characters.
+      const maxLength =
+        message.role === "user" ? 1500 : 6000;
+
+      if (message.content.length > maxLength) {
+        return res.status(400).json({
+          success: false,
+          message:
+            message.role === "user"
+              ? "Please keep your message under 1500 characters."
+              : "Conversation history is too long. Please start a new chat."
+        });
+      }
+
+      safeMessages.push({
         role: message.role,
         content: message.content.trim()
-      };
-    });
+      });
+    }
 
     if (safeMessages[safeMessages.length - 1].role !== "user") {
       return res.status(400).json({
@@ -110,73 +130,77 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       `https://api.cloudflare.com/client/v4/accounts/` +
       `${accountId}/ai/v1/chat/completions`;
 
-    
-let response;
-let data = {};
+    let response;
+    let data = {};
 
-// Retry once if Cloudflare returns an empty or unreadable response.
-for (let attempt = 1; attempt <= 2; attempt += 1) {
-  try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Authorization": `Bearer ${apiToken}`
-      },
-      body: JSON.stringify({
-        model,
-        messages: [
-          {
-            role: "system",
-            content: CUSTOMER_ASSISTANT_INSTRUCTIONS
+    // Retry once if Cloudflare returns an empty response.
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        response = await fetch(endpoint, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${apiToken}`
           },
-          ...safeMessages
-        ],
-        max_tokens: 500,
-        temperature: 0.3,
-        stream: false
-      }),
-      signal: AbortSignal.timeout(30000)
-    });
-  } catch (error) {
-    if (
-      error.name === "TimeoutError" ||
-      error.name === "AbortError"
-    ) {
-      return res.status(504).json({
-        success: false,
-        message: "The assistant took too long to respond. Please try again."
+          body: JSON.stringify({
+            model,
+            messages: [
+              {
+                role: "system",
+                content: CUSTOMER_ASSISTANT_INSTRUCTIONS
+              },
+              ...safeMessages
+            ],
+            max_tokens: 500,
+            temperature: 0.3,
+            stream: false
+          }),
+          signal: AbortSignal.timeout(30000)
+        });
+      } catch (error) {
+        if (
+          error.name === "TimeoutError" ||
+          error.name === "AbortError"
+        ) {
+          return res.status(504).json({
+            success: false,
+            message:
+              "The assistant took too long to respond. Please try again."
+          });
+        }
+
+        console.error(
+          "Cloudflare connection error:",
+          error.message
+        );
+
+        return res.status(502).json({
+          success: false,
+          message:
+            "The assistant could not connect right now. Please try again."
+        });
+      }
+
+      data = await response.json().catch(() => ({}));
+
+      // Do not retry HTTP errors such as authentication or model errors.
+      if (!response.ok) {
+        break;
+      }
+
+      const content = data.choices?.[0]?.message?.content;
+
+      if (typeof content === "string" && content.trim()) {
+        break;
+      }
+
+      console.warn("Cloudflare returned an empty response:", {
+        attempt,
+        status: response.status,
+        finishReason:
+          data.choices?.[0]?.finish_reason || null
       });
     }
-
-    console.error("Cloudflare connection error:", error.message);
-
-    return res.status(502).json({
-      success: false,
-      message: "The assistant could not connect right now. Please try again."
-    });
-  }
-
-  data = await response.json().catch(() => ({}));
-
-  // Do not retry HTTP errors such as authentication or model errors.
-  if (!response.ok) {
-    break;
-  }
-
-  const content = data.choices?.[0]?.message?.content;
-
-  if (typeof content === "string" && content.trim()) {
-    break;
-  }
-
-  console.warn("Cloudflare returned an empty response:", {
-    attempt,
-    status: response.status,
-    finishReason: data.choices?.[0]?.finish_reason || null
-  });
-}
-
 
     if (!response.ok) {
       console.error(
@@ -186,20 +210,21 @@ for (let attempt = 1; attempt <= 2; attempt += 1) {
 
       return res.status(502).json({
         success: false,
-        message: "The assistant could not respond right now. Please try again."
+        message:
+          "The assistant could not respond right now. Please try again."
       });
     }
 
     // Extract the AI-generated answer.
     const rawAnswer = data.choices?.[0]?.message?.content;
-const answer = typeof rawAnswer === "string"
-  ? rawAnswer.trim()
-  : "";
+    const answer =
+      typeof rawAnswer === "string" ? rawAnswer.trim() : "";
 
-    if (!answer || typeof answer !== "string") {
+    if (!answer) {
       return res.status(502).json({
         success: false,
-        message: "The assistant returned an empty response. Please try again."
+        message:
+          "The assistant returned an empty response. Please try again."
       });
     }
 
@@ -209,14 +234,10 @@ const answer = typeof rawAnswer === "string"
     });
 
   } catch (error) {
-    if (error.message === "Invalid message format.") {
-      return res.status(400).json({
-        success: false,
-        message: error.message
-      });
-    }
-
-    console.error("HarvestIQ assistant error:", error.message);
+    console.error(
+      "HarvestIQ assistant error:",
+      error.message
+    );
 
     return res.status(500).json({
       success: false,
