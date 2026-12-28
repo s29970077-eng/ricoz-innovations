@@ -1,5 +1,7 @@
-﻿
-require("dotenv").config();
+
+require("dotenv").config({
+  override: process.env.NODE_ENV !== "production"
+});
 
 // Local development DNS fix
 if (process.env.NODE_ENV !== "production") {
@@ -30,9 +32,14 @@ app.use(
       "http://localhost:5173",
       "http://127.0.0.1:5173",
       "https://ricoz-innovations-git-feature-customer-portal-ui-harvestiq1.vercel.app",
+      "https://ricoz-innovations.vercel.app",
     ],
     methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allowedHeaders: ["Content-Type", "Authorization"]
+    allowedHeaders: [
+  "Content-Type",
+  "Authorization",
+  "Idempotency-Key"
+]
   })
 );
 
@@ -96,6 +103,7 @@ const unitRoutes = require("./routes/unitRoutes");
 const processingRoutes = require("./routes/processingRoutes");
 const paymentRoutes = require("./routes/paymentRoutes");
 const supportRoutes = require("./routes/supportRoutes");
+const aiAssistantRoutes = require("./routes/aiAssistantRoutes");
 
 // =====================================
 // REGISTER API ROUTES
@@ -112,6 +120,7 @@ app.use("/api/units", unitRoutes);
 app.use("/api/processing", processingRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/support", supportRoutes);
+app.use("/api/ai-assistant", aiAssistantRoutes);
 
 // =====================================
 // HOME ROUTE

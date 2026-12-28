@@ -1,9 +1,9 @@
-
 const express = require("express");
 const mongoose = require("mongoose");
 
 const Payment = require("../models/Payment");
 const Booking = require("../models/Booking");
+const User = require("../models/User");
 
 const {
   protect,
@@ -13,8 +13,117 @@ const {
 
 const router = express.Router();
 
+const PAYMENT_METHODS = [
+  "Cash",
+  "UPI",
+  "Card",
+  "Bank Transfer",
+  "Other"
+];
+
+const PAYMENT_STATUSES = [
+  "Pending",
+  "Completed",
+  "Failed",
+  "Refunded"
+];
+
+const ALLOWED_TRANSITIONS = {
+  Pending: ["Completed", "Failed"],
+  Failed: ["Pending"],
+  Completed: ["Refunded"],
+  Refunded: []
+};
+
 router.use(protect);
 router.use(moduleAccess("payments"));
+
+const isValidOptionalText = (value, maxLength) =>
+  typeof value === "string" && value.trim().length <= maxLength;
+
+const validateAmount = value =>
+  value !== null &&
+  value !== "" &&
+  value !== undefined &&
+  Number.isFinite(Number(value)) &&
+  Number(value) > 0;
+
+const validateDate = value => {
+  if (value === null || value === "") {
+    return { valid: true, value: null };
+  }
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return { valid: false, value: null };
+  }
+
+  return { valid: true, value: date };
+};
+
+const validateRelatedRecord = async (
+  id,
+  Model,
+  label,
+  expectedRole = null
+) => {
+  if (id === null || id === "") {
+    return { valid: true, value: null };
+  }
+
+  if (!mongoose.isValidObjectId(id)) {
+    return {
+      valid: false,
+      status: 400,
+      message: `Invalid ${label} ID`
+    };
+  }
+
+  const record = await Model.findById(id)
+    .select(expectedRole ? "_id role" : "_id");
+
+  if (!record) {
+    return {
+      valid: false,
+      status: 404,
+      message: `${label} not found`
+    };
+  }
+
+  if (expectedRole && record.role !== expectedRole) {
+    return {
+      valid: false,
+      status: 400,
+      message: `Selected ${label.toLowerCase()} must have the ${expectedRole} role`
+    };
+  }
+
+  return { valid: true, value: record._id };
+};
+
+const validateTextFields = (body, res) => {
+  const fields = [
+    ["farmer", 120, "Farmer name"],
+    ["transactionId", 120, "Transaction ID"],
+    ["notes", 2000, "Notes"]
+  ];
+
+  for (const [field, limit, label] of fields) {
+    if (
+      body[field] !== undefined &&
+      !isValidOptionalText(body[field], limit)
+    ) {
+      res.status(400).json({
+        success: false,
+        message: `${label} must be text and cannot exceed ${limit} characters`
+      });
+      return false;
+    }
+  }
+
+  return true;
+};
 
 // =====================================
 // GET ALL PAYMENTS
@@ -27,16 +136,15 @@ router.get("/", permissionForRequest("payments"), async (req, res) => {
       .populate("customer", "name email")
       .sort({ createdAt: -1 });
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       count: payments.length,
       payments
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: "Failed to fetch payments",
-      error: error.message
+      message: "Failed to fetch payments"
     });
   }
 });
@@ -59,56 +167,96 @@ router.post("/", permissionForRequest("payments"), async (req, res) => {
       notes
     } = req.body;
 
-    if (amount === undefined || !Number.isFinite(Number(amount)) || Number(amount) < 0) {
+    if (!validateAmount(amount)) {
       return res.status(400).json({
         success: false,
-        message: "Enter a valid non-negative payment amount"
+        message: "Payment amount must be greater than zero"
       });
     }
 
-    if (booking) {
-      if (!mongoose.isValidObjectId(booking)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid booking ID"
-        });
-      }
+    const selectedMethod = paymentMethod || "UPI";
+    const selectedStatus = status || "Pending";
 
-      const existingBooking = await Booking.findById(booking);
+    if (!PAYMENT_METHODS.includes(selectedMethod)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment method"
+      });
+    }
 
-      if (!existingBooking) {
-        return res.status(404).json({
-          success: false,
-          message: "Booking not found"
-        });
-      }
+    if (!PAYMENT_STATUSES.includes(selectedStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment status"
+      });
+    }
+
+    if (!validateTextFields(req.body, res)) return;
+
+    const bookingResult = await validateRelatedRecord(
+      booking || null,
+      Booking,
+      "Booking"
+    );
+
+    if (!bookingResult.valid) {
+      return res.status(bookingResult.status).json({
+        success: false,
+        message: bookingResult.message
+      });
+    }
+
+    const customerResult = await validateRelatedRecord(
+      customer || null,
+      User,
+      "Customer",
+      "customer"
+    );
+
+    if (!customerResult.valid) {
+      return res.status(customerResult.status).json({
+        success: false,
+        message: customerResult.message
+      });
+    }
+
+    const dateResult = validateDate(paymentDate);
+
+    if (!dateResult.valid) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment date"
+      });
+    }
+
+    let finalPaymentDate = dateResult.value;
+
+    if (selectedStatus === "Completed" && !finalPaymentDate) {
+      finalPaymentDate = new Date();
     }
 
     const payment = await Payment.create({
       paymentId: `HI-PAY-${Date.now()}`,
-      booking: booking || null,
-      customer: customer || null,
-      farmer: farmer || "",
+      booking: bookingResult.value,
+      customer: customerResult.value,
+      farmer: farmer ? farmer.trim() : "",
       amount: Number(amount),
-      paymentMethod: paymentMethod || "UPI",
-      transactionId: transactionId || "",
-      status: status || "Pending",
-      paymentDate: status === "Completed"
-        ? (paymentDate || new Date())
-        : (paymentDate || null),
-      notes: notes || ""
+      paymentMethod: selectedMethod,
+      transactionId: transactionId ? transactionId.trim() : "",
+      status: selectedStatus,
+      paymentDate: finalPaymentDate,
+      notes: notes ? notes.trim() : ""
     });
 
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
       message: "Payment recorded successfully",
       payment
     });
   } catch (error) {
-    res.status(400).json({
+    return res.status(400).json({
       success: false,
-      message: "Failed to record payment",
-      error: error.message
+      message: "Failed to record payment"
     });
   }
 });
@@ -137,21 +285,21 @@ router.get("/:id", permissionForRequest("payments"), async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       payment
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: "Failed to fetch payment",
-      error: error.message
+      message: "Failed to fetch payment"
     });
   }
 });
 
 // =====================================
-// UPDATE PAYMENT
+// UPDATE PAYMENT DETAILS
+// Status changes must use PATCH /:id/status
 // =====================================
 
 router.put("/:id", permissionForRequest("payments"), async (req, res) => {
@@ -163,6 +311,13 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
       });
     }
 
+    if (Object.prototype.hasOwnProperty.call(req.body, "status")) {
+      return res.status(400).json({
+        success: false,
+        message: "Update payment status using the dedicated status endpoint"
+      });
+    }
+
     const allowedFields = [
       "booking",
       "customer",
@@ -170,26 +325,32 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
       "amount",
       "paymentMethod",
       "transactionId",
-      "status",
       "paymentDate",
       "notes"
     ];
 
     const updates = {};
 
-    allowedFields.forEach((field) => {
+    for (const field of allowedFields) {
       if (req.body[field] !== undefined) {
         updates[field] = req.body[field];
       }
-    });
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: "No valid payment fields provided"
+      });
+    }
 
     if (
       updates.amount !== undefined &&
-      (!Number.isFinite(Number(updates.amount)) || Number(updates.amount) < 0)
+      !validateAmount(updates.amount)
     ) {
       return res.status(400).json({
         success: false,
-        message: "Invalid payment amount"
+        message: "Payment amount must be greater than zero"
       });
     }
 
@@ -197,26 +358,64 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
       updates.amount = Number(updates.amount);
     }
 
-    if (updates.booking) {
-      if (!mongoose.isValidObjectId(updates.booking)) {
-        return res.status(400).json({
-          success: false,
-          message: "Invalid booking ID"
-        });
-      }
-
-      const existingBooking = await Booking.findById(updates.booking);
-
-      if (!existingBooking) {
-        return res.status(404).json({
-          success: false,
-          message: "Booking not found"
-        });
-      }
+    if (
+      updates.paymentMethod !== undefined &&
+      !PAYMENT_METHODS.includes(updates.paymentMethod)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid payment method"
+      });
     }
 
-    if (updates.status === "Completed" && !updates.paymentDate) {
-      updates.paymentDate = new Date();
+    if (!validateTextFields(updates, res)) return;
+
+    if (updates.booking !== undefined) {
+      const result = await validateRelatedRecord(
+        updates.booking,
+        Booking,
+        "Booking"
+      );
+
+      if (!result.valid) {
+        return res.status(result.status).json({
+          success: false,
+          message: result.message
+        });
+      }
+
+      updates.booking = result.value;
+    }
+
+    if (updates.customer !== undefined) {
+      const result = await validateRelatedRecord(
+        updates.customer,
+        User,
+        "Customer",
+        "customer"
+      );
+
+      if (!result.valid) {
+        return res.status(result.status).json({
+          success: false,
+          message: result.message
+        });
+      }
+
+      updates.customer = result.value;
+    }
+
+    if (updates.paymentDate !== undefined) {
+      const result = validateDate(updates.paymentDate);
+
+      if (!result.valid) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid payment date"
+        });
+      }
+
+      updates.paymentDate = result.value;
     }
 
     const payment = await Payment.findByIdAndUpdate(
@@ -232,16 +431,15 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
       });
     }
 
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Payment updated successfully",
       payment
     });
   } catch (error) {
-    res.status(400).json({
+    return res.status(400).json({
       success: false,
-      message: "Failed to update payment",
-      error: error.message
+      message: "Failed to update payment"
     });
   }
 });
@@ -252,15 +450,6 @@ router.put("/:id", permissionForRequest("payments"), async (req, res) => {
 
 router.patch("/:id/status", permissionForRequest("payments"), async (req, res) => {
   try {
-    const allowedStatuses = [
-      "Pending",
-      "Completed",
-      "Failed",
-      "Refunded"
-    ];
-
-    const { status } = req.body;
-
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({
         success: false,
@@ -268,16 +457,48 @@ router.patch("/:id/status", permissionForRequest("payments"), async (req, res) =
       });
     }
 
-    if (!allowedStatuses.includes(status)) {
+    const { status } = req.body;
+
+    if (!PAYMENT_STATUSES.includes(status)) {
       return res.status(400).json({
         success: false,
         message: "Invalid payment status"
       });
     }
 
+    const currentPayment = await Payment.findById(req.params.id);
+
+    if (!currentPayment) {
+      return res.status(404).json({
+        success: false,
+        message: "Payment not found"
+      });
+    }
+
+    const currentStatus = currentPayment.status;
+
+    // Repeating the same status is idempotent.
+    if (status === currentStatus) {
+      return res.status(200).json({
+        success: true,
+        message: "Payment status is already set",
+        payment: currentPayment
+      });
+    }
+
+    const permitted = ALLOWED_TRANSITIONS[currentStatus] || [];
+
+    if (!permitted.includes(status)) {
+      return res.status(409).json({
+        success: false,
+        message: `Invalid payment status transition: ${currentStatus} to ${status}`
+      });
+    }
+
     const updates = { status };
 
-    if (status === "Completed") {
+    // Preserve the first recorded completion date.
+    if (status === "Completed" && !currentPayment.paymentDate) {
       updates.paymentDate = new Date();
     }
 
@@ -287,29 +508,22 @@ router.patch("/:id/status", permissionForRequest("payments"), async (req, res) =
       { new: true, runValidators: true }
     );
 
-    if (!payment) {
-      return res.status(404).json({
-        success: false,
-        message: "Payment not found"
-      });
-    }
-
-    res.status(200).json({
+    return res.status(200).json({
       success: true,
       message: "Payment status updated successfully",
       payment
     });
   } catch (error) {
-    res.status(400).json({
+    return res.status(400).json({
       success: false,
-      message: "Failed to update payment status",
-      error: error.message
+      message: "Failed to update payment status"
     });
   }
 });
 
 // =====================================
 // DELETE PAYMENT
+// Financial history must be preserved.
 // =====================================
 
 router.delete("/:id", permissionForRequest("payments"), async (req, res) => {
@@ -321,7 +535,7 @@ router.delete("/:id", permissionForRequest("payments"), async (req, res) => {
       });
     }
 
-    const payment = await Payment.findByIdAndDelete(req.params.id);
+    const payment = await Payment.findById(req.params.id);
 
     if (!payment) {
       return res.status(404).json({
@@ -330,15 +544,14 @@ router.delete("/:id", permissionForRequest("payments"), async (req, res) => {
       });
     }
 
-    res.status(200).json({
-      success: true,
-      message: "Payment deleted successfully"
+    return res.status(409).json({
+      success: false,
+      message: "Payment records cannot be deleted because financial history must be preserved"
     });
   } catch (error) {
-    res.status(500).json({
+    return res.status(500).json({
       success: false,
-      message: "Failed to delete payment",
-      error: error.message
+      message: "Failed to delete payment"
     });
   }
 });

@@ -4,7 +4,10 @@ const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const User = require("../models/User");
 const { protect } = require("../middleware/authMiddleware");
-const { sendEmailChangeOtp } = require("../utils/emailService");
+const {
+  sendEmailChangeOtp,
+  sendCustomerWelcomeEmail
+} = require("../utils/emailService");
 
 const router = express.Router();
 
@@ -102,6 +105,12 @@ router.post("/register/customer", async (req, res) => {
       role: "customer",
       isActive: true
     });
+try {
+  await sendCustomerWelcomeEmail(user.email, user.name);
+  console.log("Customer welcome email sent.");
+} catch (emailError) {
+  console.error("Customer welcome email failed:", emailError.message);
+}
 
     return res.status(201).json({
       success: true,

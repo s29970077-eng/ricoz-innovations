@@ -14,3 +14,12 @@ frontend/backend/
 frontend/src/App.backup.jsx
 backend/HarvestIQ_Customer_Portal_Files/
 backend/HarvestIQ_Customer_Portal_Files.zip
+
+# Local backups and temporary test credentials
+*.bak
+*.before-*
+backend/.otp-test-token
+
+# Local database administration utilities
+backend/check-admin-readonly.js
+backend/promote-test-admin.js

@@ -829,6 +829,7 @@ router.get("/vendors/available", async (req, res) => {
   }
 });
 
+
 // ASSIGN OR REASSIGN A BOOKING TO A VENDOR
 router.patch("/bookings/:id/assign", async (req, res) => {
   try {
@@ -863,16 +864,36 @@ router.patch("/bookings/:id/assign", async (req, res) => {
       });
     }
 
-    const booking = await Booking.findByIdAndUpdate(
-      id,
-      { $set: { vendorId: vendor._id } },
-      { new: true, runValidators: true }
+    // Only Pending and Confirmed bookings can be assigned.
+    const allowedStatuses = ["Pending", "Confirmed"];
+
+    const booking = await Booking.findOneAndUpdate(
+      {
+        _id: id,
+        status: { $in: allowedStatuses }
+      },
+      {
+        $set: { vendorId: vendor._id }
+      },
+      {
+        new: true,
+        runValidators: true
+      }
     );
 
     if (!booking) {
-      return res.status(404).json({
+      const existingBooking = await Booking.findById(id);
+
+      if (!existingBooking) {
+        return res.status(404).json({
+          success: false,
+          message: "Booking not found"
+        });
+      }
+
+      return res.status(409).json({
         success: false,
-        message: "Booking not found"
+        message: `Vendor reassignment is not allowed when booking status is ${existingBooking.status}`
       });
     }
 
@@ -895,5 +916,6 @@ router.patch("/bookings/:id/assign", async (req, res) => {
     });
   }
 });
+
 
 module.exports = router;

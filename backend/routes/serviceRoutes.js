@@ -14,12 +14,31 @@ const {
 
 const router = express.Router();
 
+const ALLOWED_STATUSES = ["Active", "Upcoming", "Inactive"];
+const ALLOWED_UNITS = ["kg", "quintal", "batch"];
+
 const escapeRegex = (value) =>
   value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-// =====================================
-// CUSTOMER - VIEW ACTIVE SERVICES ONLY
-// =====================================
+const validateRate = (value) => {
+  if (
+    value === null ||
+    value === "" ||
+    typeof value === "boolean" ||
+    !Number.isFinite(Number(value)) ||
+    Number(value) < 0
+  ) {
+    return false;
+  }
+
+  return true;
+};
+
+const isCoreService = (name) =>
+  typeof name === "string" &&
+  /cold[\s-]*press|oil\s+extraction/i.test(name);
+
+// CUSTOMER - ACTIVE AND UPCOMING SERVICES
 router.get(
   "/active",
   protect,
@@ -27,7 +46,7 @@ router.get(
   async (req, res) => {
     try {
       const services = await Service.find({
-        status: "Active"
+        status: { $in: ["Active", "Upcoming"] }
       })
         .select("id name description rate unit status")
         .sort({ name: 1 });
@@ -38,7 +57,7 @@ router.get(
         services
       });
     } catch (error) {
-      console.error("Customer active services error:", error);
+      console.error("Customer services error:", error);
 
       return res.status(500).json({
         success: false,
@@ -48,9 +67,7 @@ router.get(
   }
 );
 
-// =====================================
-// STAFF / ADMIN SERVICE MANAGEMENT
-// =====================================
+// ADMIN / STAFF SERVICE MANAGEMENT
 router.use(protect);
 router.use(moduleAccess("services"));
 
@@ -77,29 +94,56 @@ router.get("/", permissionForRequest("services"), async (req, res) => {
 // CREATE SERVICE
 router.post("/", permissionForRequest("services"), async (req, res) => {
   try {
-    const { name, description, rate, unit, status } = req.body;
+    const {
+      name,
+      description,
+      rate,
+      unit,
+      status
+    } = req.body;
 
-    if (
-      typeof name !== "string" ||
-      !name.trim() ||
-      rate === undefined ||
-      rate === ""
-    ) {
+    if (typeof name !== "string" || !name.trim()) {
       return res.status(400).json({
         success: false,
-        message: "Service name and rate are required"
+        message: "A valid service name is required"
       });
     }
 
-    const serviceName = name.trim();
-    const numericRate = Number(rate);
-
-    if (!Number.isFinite(numericRate) || numericRate < 0) {
+    if (!validateRate(rate)) {
       return res.status(400).json({
         success: false,
         message: "Please provide a valid non-negative service rate"
       });
     }
+
+    if (
+      description !== undefined &&
+      typeof description !== "string"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Description must be text"
+      });
+    }
+
+    const finalUnit = unit === undefined ? "kg" : unit;
+    const finalStatus = status === undefined ? "Active" : status;
+
+    if (!ALLOWED_UNITS.includes(finalUnit)) {
+      return res.status(400).json({
+        success: false,
+        message: "Unit must be kg, quintal or batch"
+      });
+    }
+
+    if (!ALLOWED_STATUSES.includes(finalStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: "Status must be Active, Upcoming or Inactive"
+      });
+    }
+
+    const serviceName = name.trim();
 
     const duplicate = await Service.findOne({
       name: {
@@ -119,9 +163,9 @@ router.post("/", permissionForRequest("services"), async (req, res) => {
       id: `SRV${Date.now()}`,
       name: serviceName,
       description: description?.trim() || "",
-      rate: numericRate,
-      unit: unit || "kg",
-      status: status || "Active"
+      rate: Number(rate),
+      unit: finalUnit,
+      status: finalStatus
     });
 
     return res.status(201).json({
@@ -132,10 +176,26 @@ router.post("/", permissionForRequest("services"), async (req, res) => {
   } catch (error) {
     console.error("Create service error:", error);
 
-    return res.status(400).json({
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "A service with this name or ID already exists"
+      });
+    }
+
+    if (
+      error.name === "ValidationError" ||
+      error.name === "CastError"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide valid service details"
+      });
+    }
+
+    return res.status(500).json({
       success: false,
-      message: "Unable to create service",
-      error: error.message
+      message: "Unable to create service"
     });
   }
 });
@@ -143,6 +203,18 @@ router.post("/", permissionForRequest("services"), async (req, res) => {
 // UPDATE SERVICE
 router.put("/:id", permissionForRequest("services"), async (req, res) => {
   try {
+    const serviceId = req.params.id;
+
+    if (
+      typeof serviceId !== "string" ||
+      !/^SRV[A-Za-z0-9_-]+$/.test(serviceId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID"
+      });
+    }
+
     const allowedFields = [
       "name",
       "description",
@@ -153,11 +225,11 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
 
     const updates = {};
 
-    allowedFields.forEach((field) => {
+    for (const field of allowedFields) {
       if (req.body[field] !== undefined) {
         updates[field] = req.body[field];
       }
-    });
+    }
 
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({
@@ -167,7 +239,10 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
     }
 
     if (updates.name !== undefined) {
-      if (typeof updates.name !== "string" || !updates.name.trim()) {
+      if (
+        typeof updates.name !== "string" ||
+        !updates.name.trim()
+      ) {
         return res.status(400).json({
           success: false,
           message: "Service name cannot be empty"
@@ -177,7 +252,7 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       updates.name = updates.name.trim();
 
       const duplicate = await Service.findOne({
-        id: { $ne: req.params.id },
+        id: { $ne: serviceId },
         name: {
           $regex: `^${escapeRegex(updates.name)}$`,
           $options: "i"
@@ -196,7 +271,7 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       if (typeof updates.description !== "string") {
         return res.status(400).json({
           success: false,
-          message: "Invalid service description"
+          message: "Description must be text"
         });
       }
 
@@ -204,18 +279,38 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
     }
 
     if (updates.rate !== undefined) {
-      updates.rate = Number(updates.rate);
-
-      if (!Number.isFinite(updates.rate) || updates.rate < 0) {
+      if (!validateRate(updates.rate)) {
         return res.status(400).json({
           success: false,
           message: "Please provide a valid non-negative service rate"
         });
       }
+
+      updates.rate = Number(updates.rate);
+    }
+
+    if (
+      updates.unit !== undefined &&
+      !ALLOWED_UNITS.includes(updates.unit)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Unit must be kg, quintal or batch"
+      });
+    }
+
+    if (
+      updates.status !== undefined &&
+      !ALLOWED_STATUSES.includes(updates.status)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Status must be Active, Upcoming or Inactive"
+      });
     }
 
     const service = await Service.findOneAndUpdate(
-      { id: req.params.id },
+      { id: serviceId },
       { $set: updates },
       {
         new: true,
@@ -238,10 +333,26 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
   } catch (error) {
     console.error("Update service error:", error);
 
-    return res.status(400).json({
+    if (error.code === 11000) {
+      return res.status(409).json({
+        success: false,
+        message: "A service with this name already exists"
+      });
+    }
+
+    if (
+      error.name === "ValidationError" ||
+      error.name === "CastError"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide valid service details"
+      });
+    }
+
+    return res.status(500).json({
       success: false,
-      message: "Unable to update service",
-      error: error.message
+      message: "Unable to update service"
     });
   }
 });
@@ -249,9 +360,19 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
 // DELETE SERVICE
 router.delete("/:id", permissionForRequest("services"), async (req, res) => {
   try {
-    const service = await Service.findOne({
-      id: req.params.id
-    });
+    const serviceId = req.params.id;
+
+    if (
+      typeof serviceId !== "string" ||
+      !/^SRV[A-Za-z0-9_-]+$/.test(serviceId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid service ID"
+      });
+    }
+
+    const service = await Service.findOne({ id: serviceId });
 
     if (!service) {
       return res.status(404).json({
@@ -260,43 +381,34 @@ router.delete("/:id", permissionForRequest("services"), async (req, res) => {
       });
     }
 
-    // Protect HarvestIQ's core Cold-Press Oil Extraction service
-    const coreServiceName = service.name?.toLowerCase() || "";
-
-    if (
-      coreServiceName.includes("cold press") ||
-      coreServiceName.includes("cold-press") ||
-      coreServiceName.includes("oil extraction")
-    ) {
+    if (isCoreService(service.name)) {
       return res.status(403).json({
         success: false,
         message: "The core Cold-Press Oil Extraction service cannot be deleted."
       });
     }
 
-    // Protect services already used in bookings
-    const linkedBooking = await Booking.findOne({
-      service: {
-        $regex: `^${escapeRegex(service.name)}$`,
-        $options: "i"
-      }
-    });
-
-    // Protect services already used in processing jobs
-    const linkedJob = await ProcessingJob.findOne({
-      serviceType: service.name
-    });
+    const [linkedBooking, linkedJob] = await Promise.all([
+      Booking.findOne({
+        service: {
+          $regex: `^${escapeRegex(service.name)}$`,
+          $options: "i"
+        }
+      }),
+      ProcessingJob.findOne({
+        serviceType: service.name
+      })
+    ]);
 
     if (linkedBooking || linkedJob) {
       return res.status(409).json({
         success: false,
-        message: "This service is linked to existing bookings or processing jobs. Mark it Inactive instead of deleting it."
+        message:
+          "This service is linked to existing bookings or processing jobs. Mark it Inactive instead of deleting it."
       });
     }
 
-    await Service.findOneAndDelete({
-      id: req.params.id
-    });
+    await service.deleteOne();
 
     return res.status(200).json({
       success: true,
@@ -307,8 +419,7 @@ router.delete("/:id", permissionForRequest("services"), async (req, res) => {
 
     return res.status(500).json({
       success: false,
-      message: "Unable to delete service",
-      error: error.message
+      message: "Unable to delete service"
     });
   }
 });

@@ -11,7 +11,7 @@ export function loadData(key, fallback) {
 
     // Ensure saved data has the expected basic structure.
     if (Array.isArray(fallback) && !Array.isArray(parsedData)) {
-      console.warn(`Invalid data format for ${key}. Using fallback.`)
+      console.warn('Invalid stored data format. Using fallback.')
       return fallback
     }
 
@@ -25,13 +25,13 @@ export function loadData(key, fallback) {
         Array.isArray(parsedData)
       )
     ) {
-      console.warn(`Invalid data format for ${key}. Using fallback.`)
+      console.warn('Invalid stored data format. Using fallback.')
       return fallback
     }
 
     return parsedData
   } catch (error) {
-    console.error(`Error loading ${key}:`, error)
+    console.error('Unable to load stored data.')
     return fallback
   }
 }
@@ -41,14 +41,14 @@ export function saveData(key, data) {
     const serializedData = JSON.stringify(data)
 
     if (serializedData === undefined) {
-      console.error(`Unable to save ${key}: Invalid data.`)
+      console.error('Unable to save data: Invalid format.')
       return false
     }
 
     localStorage.setItem(key, serializedData)
     return true
   } catch (error) {
-    console.error(`Error saving ${key}:`, error)
+    console.error('Unable to save stored data.')
     return false
   }
 }

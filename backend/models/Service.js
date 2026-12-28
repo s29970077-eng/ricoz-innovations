@@ -1,4 +1,3 @@
-
 const mongoose = require("mongoose");
 
 const serviceSchema = new mongoose.Schema(
@@ -36,7 +35,7 @@ const serviceSchema = new mongoose.Schema(
 
     status: {
       type: String,
-      enum: ["Active", "Inactive"],
+      enum: ["Active", "Upcoming", "Inactive"],
       default: "Active"
     }
   },

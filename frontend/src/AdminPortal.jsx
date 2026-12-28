@@ -2,6 +2,8 @@
 import { useEffect, useState } from 'react'
 import AdminLogin from './AdminLogin'
 import AdminDashboard from './AdminDashboard'
+import HarvestIQAssistant from './components/HarvestIQAssistant'
+import { AppProvider } from './context/AppContext'
 
 const API_URL = (
   import.meta.env.VITE_API_URL || 'http://localhost:5000'
@@ -34,33 +36,48 @@ function AdminPortal() {
         const user = JSON.parse(savedUser)
 
         if (user?.role !== 'admin') {
+          localStorage.removeItem('harvestiq_admin_token')
+          localStorage.removeItem('harvestiq_admin_user')
           throw new Error('Invalid administrator session.')
         }
 
-        const response = await fetch(`${API_URL}/api/admin/staff`, {
+        const response = await fetch(`${API_URL}/api/auth/me`, {
           headers: {
             Authorization: `Bearer ${token}`
           }
         })
 
-        if (response.status === 401 || response.status === 403) {
+        const data = await response.json().catch(() => ({}))
+
+        if (
+          response.status === 401 ||
+          response.status === 403 ||
+          (response.ok && data.user?.role !== 'admin')
+        ) {
           localStorage.removeItem('harvestiq_admin_token')
           localStorage.removeItem('harvestiq_admin_user')
 
-          if (active) setProfile(null)
+          if (active) {
+            setProfile(null)
+            setError('')
+          }
           return
         }
 
-        if (!response.ok) {
+        if (!response.ok || !data.success || !data.user) {
           throw new Error('Admin session verification failed. Please retry.')
         }
 
         if (active) {
-          setProfile(user)
+          localStorage.setItem(
+            'harvestiq_admin_user',
+            JSON.stringify(data.user)
+          )
+          setProfile(data.user)
           setError('')
         }
       } catch (err) {
-        console.error('Admin session check failed:', err)
+        console.error('Admin session check failed.')
 
         if (active) {
           setProfile(null)
@@ -86,10 +103,11 @@ function AdminPortal() {
     setProfile(user)
     setError('')
   }
-const handleProfileUpdate = user => {
-  setProfile(user)
-  localStorage.setItem('harvestiq_admin_user', JSON.stringify(user))
-}
+
+  const handleProfileUpdate = user => {
+    setProfile(user)
+    localStorage.setItem('harvestiq_admin_user', JSON.stringify(user))
+  }
 
   const handleLogout = () => {
     localStorage.removeItem('harvestiq_admin_token')
@@ -118,11 +136,20 @@ const handleProfileUpdate = user => {
   }
 
   return profile ? (
-   <AdminDashboard
-  profile={profile}
-  onLogout={handleLogout}
-  onProfileUpdate={handleProfileUpdate}
-/>
+    <>
+      <AppProvider>
+        <AdminDashboard
+          profile={profile}
+          onLogout={handleLogout}
+          onProfileUpdate={handleProfileUpdate}
+        />
+      </AppProvider>
+
+      <HarvestIQAssistant
+        tokenKey="harvestiq_admin_token"
+        role="admin"
+      />
+    </>
   ) : (
     <AdminLogin onLogin={handleLogin} />
   )

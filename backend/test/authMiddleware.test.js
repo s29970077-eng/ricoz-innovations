@@ -328,3 +328,99 @@ test("permissionForRequest rejects unsupported method", () => {
   assert.equal(res.statusCode, 405);
   assert.equal(next.called(), false);
 });
+
+
+test("modulePermission allows admin without staff permissions", () => {
+  const req = createRequest({
+    user: { role: "admin" }
+  });
+  const res = createResponse();
+  const next = createNext();
+
+  modulePermission("payments", "delete")(req, res, next);
+
+  assert.equal(next.called(), true);
+});
+
+test("modulePermission rejects staff without assigned module", () => {
+  const req = createRequest({
+    user: {
+      role: "staff",
+      assignedModules: [],
+      permissions: {
+        payments: { view: true }
+      }
+    }
+  });
+  const res = createResponse();
+  const next = createNext();
+
+  modulePermission("payments", "view")(req, res, next);
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(next.called(), false);
+});
+
+test("modulePermission rejects staff without requested action", () => {
+  const req = createRequest({
+    user: {
+      role: "staff",
+      assignedModules: ["payments"],
+      permissions: {
+        payments: { view: true, add: false, edit: false, delete: false }
+      }
+    }
+  });
+  const res = createResponse();
+  const next = createNext();
+
+  modulePermission("payments", "edit")(req, res, next);
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(next.called(), false);
+});
+
+test("modulePermission rejects invalid action", () => {
+  const req = createRequest({
+    user: { role: "staff", assignedModules: ["payments"] }
+  });
+  const res = createResponse();
+  const next = createNext();
+
+  modulePermission("payments", "approve")(req, res, next);
+
+  assert.equal(res.statusCode, 400);
+  assert.equal(next.called(), false);
+});
+
+for (const [method, action] of [
+  ["GET", "view"],
+  ["HEAD", "view"],
+  ["PUT", "edit"],
+  ["PATCH", "edit"],
+  ["DELETE", "delete"]
+]) {
+  test(`permissionForRequest maps ${method} to ${action}`, () => {
+    const req = createRequest({
+      method,
+      user: {
+        role: "staff",
+        assignedModules: ["payments"],
+        permissions: {
+          payments: {
+            view: action === "view",
+            add: false,
+            edit: action === "edit",
+            delete: action === "delete"
+          }
+        }
+      }
+    });
+    const res = createResponse();
+    const next = createNext();
+
+    permissionForRequest("payments")(req, res, next);
+
+    assert.equal(next.called(), true);
+  });
+}

@@ -1,4 +1,3 @@
-
 import { useMemo, useState } from 'react'
 import { useApp } from '../context/AppContext'
 
@@ -24,45 +23,78 @@ const villageCoordinates = {
 
 const normalizeLocation = location => {
   if (!location || typeof location !== 'string') return ''
-
   return location.trim().toLowerCase().replace(/[^a-z]/g, '')
 }
 
-const getCoordinates = (location, currentLocation) => {
-  // Prefer actual coordinates if the backend provides them.
-  const latitude = Number(
-    currentLocation?.latitude ?? currentLocation?.lat
-  )
+const hasGpsCoordinates = currentLocation => {
+  if (!currentLocation) return false
 
-  const longitude = Number(
-    currentLocation?.longitude ?? currentLocation?.lng ?? currentLocation?.long
-  )
+  const rawLatitude =
+    currentLocation.latitude ?? currentLocation.lat
+
+  const rawLongitude =
+    currentLocation.longitude ??
+    currentLocation.lng ??
+    currentLocation.long
 
   if (
+    rawLatitude === null ||
+    rawLatitude === undefined ||
+    rawLongitude === null ||
+    rawLongitude === undefined ||
+    rawLatitude === '' ||
+    rawLongitude === ''
+  ) {
+    return false
+  }
+
+  const latitude = Number(rawLatitude)
+  const longitude = Number(rawLongitude)
+
+  return (
     Number.isFinite(latitude) &&
     Number.isFinite(longitude) &&
     latitude >= -90 &&
     latitude <= 90 &&
     longitude >= -180 &&
-    longitude <= 180 &&
-    currentLocation &&
-    (currentLocation.latitude != null || currentLocation.lat != null) &&
-    (currentLocation.longitude != null ||
-      currentLocation.lng != null ||
-      currentLocation.long != null)
-  ) {
+    longitude <= 180
+  )
+}
+
+const getCoordinates = (location, currentLocation) => {
+  if (hasGpsCoordinates(currentLocation)) {
+    const latitude = Number(
+      currentLocation.latitude ?? currentLocation.lat
+    )
+
+    const longitude = Number(
+      currentLocation.longitude ??
+      currentLocation.lng ??
+      currentLocation.long
+    )
+
     return [latitude, longitude]
   }
 
   const normalized = normalizeLocation(location)
-
   if (!normalized) return null
 
   const matchedLocation = Object.keys(villageCoordinates).find(key =>
     normalized.includes(key)
   )
 
-  return matchedLocation ? villageCoordinates[matchedLocation] : null
+  return matchedLocation
+    ? villageCoordinates[matchedLocation]
+    : null
+}
+
+const getDemoVillageKey = location => {
+  const normalized = normalizeLocation(location)
+  if (!normalized) return null
+
+  return Object.keys(villageCoordinates).find(key =>
+    normalized.includes(key)
+  ) || null
 }
 
 const normalizeStatus = status =>
@@ -72,8 +104,12 @@ const normalizeStatus = status =>
     .replace(/[\s_-]+/g, '')
 
 const getRecordId = (record, index, prefix) =>
-  record?._id || record?.id || record?.unitId ||
-  record?.bookingId || record?.jobId || `${prefix}-${index}`
+  record?._id ||
+  record?.id ||
+  record?.unitId ||
+  record?.bookingId ||
+  record?.jobId ||
+  `${prefix}-${index}`
 
 const getLocationName = record =>
   record?.location ||
@@ -112,7 +148,10 @@ function MapView() {
         ...unit,
         id: getRecordId(unit, index, 'unit'),
         coordinates,
-        mapLocation: location
+        mapLocation: location,
+        locationSource: hasGpsCoordinates(unit.currentLocation)
+          ? 'GPS'
+          : 'Approximate village location'
       }
     }).filter(Boolean)
   }, [safeUnits])
@@ -131,7 +170,10 @@ function MapView() {
         ...farmer,
         id: getRecordId(farmer, index, 'farmer'),
         coordinates,
-        mapLocation: location
+        mapLocation: location,
+        locationSource: hasGpsCoordinates(farmer.currentLocation)
+          ? 'GPS'
+          : 'Approximate village location'
       }
     }).filter(Boolean)
   }, [safeFarmers])
@@ -150,7 +192,10 @@ function MapView() {
         ...job,
         id: getRecordId(job, index, 'job'),
         coordinates,
-        mapLocation: location
+        mapLocation: location,
+        locationSource: hasGpsCoordinates(job.currentLocation)
+          ? 'GPS'
+          : 'Approximate village location'
       }
     }).filter(Boolean)
   }, [safeJobs])
@@ -164,7 +209,11 @@ function MapView() {
     if (normalized === 'completed') return '#2D8051'
     if (normalized === 'pending') return '#E9B949'
     if (normalized === 'inprogress') return '#3985C5'
-    if (normalized === 'maintenance' || normalized === 'undermaintenance') {
+
+    if (
+      normalized === 'maintenance' ||
+      normalized === 'undermaintenance'
+    ) {
       return '#D96B6B'
     }
 
@@ -201,6 +250,12 @@ function MapView() {
     ...mappedJobs
   ]
 
+  const gpsUnitCount = mappedUnits.filter(
+    unit => unit.locationSource === 'GPS'
+  ).length
+
+  const approximateUnitCount = mappedUnits.length - gpsUnitCount
+
   const filterOptions = [
     { id: 'all', label: 'All Locations' },
     { id: 'units', label: 'Mobile Units' },
@@ -210,10 +265,9 @@ function MapView() {
 
   return (
     <div className="map-page">
-
       <div className="map-header">
         <div>
-          <h1>Village Operations Map 🗺️</h1>
+          <h1>Village Operations Map</h1>
           <p>
             Explore mobile units, registered farmers and processing
             activity across supported locations.
@@ -226,39 +280,36 @@ function MapView() {
       </div>
 
       <div className="map-summary">
-
         <div>
-          <span>🚛 Total Units</span>
+          <span>Total Units</span>
           <h2>{safeUnits.length}</h2>
         </div>
 
         <div>
-          <span>🟢 Available</span>
+          <span>Available</span>
           <h2>{availableUnits}</h2>
         </div>
 
         <div>
-          <span>🔵 On Route</span>
+          <span>On Route</span>
           <h2>{onRouteUnits}</h2>
         </div>
 
         <div>
-          <span>🌾 Active Jobs</span>
+          <span>Active Jobs</span>
           <h2>{activeJobs}</h2>
         </div>
 
         <div>
-          <span>📍 Mapped Records</span>
+          <span>Mapped Records</span>
           <h2>{mappedTotal}</h2>
         </div>
-
       </div>
 
       <div className="map-container-card">
-
         <div className="map-card-heading">
           <div>
-            <h2>📍 Village Operations</h2>
+            <h2>Village Operations</h2>
             <p>Choose a category to explore map records.</p>
           </div>
         </div>
@@ -291,27 +342,42 @@ function MapView() {
             <CircleMarker
               key={`unit-${unit.id}`}
               center={unit.coordinates}
-              radius={11}
+              radius={unit.locationSource === 'GPS' ? 12 : 10}
               pathOptions={{
-                color: '#FFFFFF',
-                weight: 3,
+                color: unit.locationSource === 'GPS'
+                  ? '#123D2C'
+                  : '#FFFFFF',
+                weight: unit.locationSource === 'GPS' ? 4 : 2,
                 fillColor: getStatusColor(unit.status),
-                fillOpacity: 1
+                fillOpacity: unit.locationSource === 'GPS' ? 1 : 0.7,
+                dashArray: unit.locationSource === 'GPS'
+                  ? undefined
+                  : '4 4'
               }}
             >
               <Popup>
                 <div className="map-popup">
                   <strong>
-                    🚛 {unit.vehicleNumber || unit.vehicle || 'Mobile Unit'}
+                    {unit.vehicleNumber || unit.vehicle || 'Mobile Unit'}
                   </strong>
-                  <p>Driver: {unit.driver || unit.operatorName || 'Not assigned'}</p>
+
+                  <p>
+                    Driver: {unit.driver || unit.operatorName || 'Not assigned'}
+                  </p>
+
                   <p>Location: {unit.mapLocation || 'Not specified'}</p>
+
                   <p>
                     Service: {Array.isArray(unit.services)
                       ? unit.services.join(', ')
                       : unit.service || unit.unitType || 'Not specified'}
                   </p>
+
                   <p>Status: {unit.status || 'Unknown'}</p>
+
+                  <p>
+                    Location accuracy: <strong>{unit.locationSource}</strong>
+                  </p>
                 </div>
               </Popup>
             </CircleMarker>
@@ -332,12 +398,16 @@ function MapView() {
               <Popup>
                 <div className="map-popup">
                   <strong>
-                    👨‍🌾 {farmer.name || farmer.farmerName || 'Farmer'}
+                    {farmer.name || farmer.farmerName || 'Farmer'}
                   </strong>
+
                   <p>Village: {farmer.mapLocation}</p>
+
                   <p>
                     Phone: {farmer.phone || farmer.mobile || 'Not available'}
                   </p>
+
+                  <p>Location accuracy: {farmer.locationSource}</p>
                 </div>
               </Popup>
             </CircleMarker>
@@ -357,10 +427,15 @@ function MapView() {
             >
               <Popup>
                 <div className="map-popup">
-                  <strong>⚙️ {job.jobId || job.id}</strong>
+                  <strong>{job.jobId || job.id}</strong>
+
                   <p>Farmer: {job.farmer || 'Not specified'}</p>
                   <p>Village: {job.mapLocation}</p>
-                  <p>Service: {job.service || job.serviceType || 'Not specified'}</p>
+
+                  <p>
+                    Service: {job.service || job.serviceType || 'Not specified'}
+                  </p>
+
                   <p>Seeds: {job.seedQuantity || job.quantity || 0}</p>
                   <p>Oil Extracted: {job.oilExtracted || 0}</p>
                   <p>Status: {job.status || 'Unknown'}</p>
@@ -368,7 +443,6 @@ function MapView() {
               </Popup>
             </CircleMarker>
           ))}
-
         </MapContainer>
 
         {mappedTotal === 0 && (
@@ -380,56 +454,61 @@ function MapView() {
         )}
 
         <div className="map-legend">
-
           {filter === 'all' || filter === 'units' ? (
             <>
-              <span>🟢 Available Units</span>
-              <span>🔵 On Route</span>
-              <span>🟡 Processing</span>
-              <span>🔴 Maintenance</span>
+              <span>Green: Available Units</span>
+              <span>Blue: On Route</span>
+              <span>Yellow: Processing</span>
+              <span>Red: Maintenance</span>
             </>
           ) : null}
 
           {filter === 'all' || filter === 'farmers' ? (
-            <span>🟣 Registered Farmers</span>
+            <span>Purple: Registered Farmers</span>
           ) : null}
 
           {filter === 'all' || filter === 'processing' ? (
-            <span>🟡 Processing Jobs</span>
+            <span>Yellow/Blue: Processing Jobs</span>
           ) : null}
 
+          <span className="map-location-key">
+            Solid dark outline: GPS location
+          </span>
+
+          <span className="map-location-key">
+            Dashed white outline: Approximate village location
+          </span>
         </div>
 
         <div className="map-record-count">
           Showing {visibleUnits.length} units, {visibleFarmers.length} farmers
           and {visibleJobs.length} processing jobs.
+          {' '}Units with GPS: {gpsUnitCount}.
+          {' '}Units with approximate locations: {approximateUnitCount}.
         </div>
-
       </div>
 
       <section className="map-location-overview">
         <h2>Location Coverage</h2>
+
         <p>
-          Records are displayed only when their location matches
-          a supported demo map location or has valid GPS coordinates.
+          Coverage counts are based on the village recorded for each
+          mapped record. GPS-only records without a recognized village
+          are not assigned to an arbitrary village.
         </p>
 
         <div className="map-coverage-grid">
           {Object.keys(villageCoordinates).map(location => {
-            const count = mappedLocations.filter(record => {
-              const recordLocation = getLocationName(record)
-
-              return getCoordinates(
-                recordLocation,
-                record.currentLocation
-              ) === villageCoordinates[location]
-            }).length
+            const count = mappedLocations.filter(record =>
+              getDemoVillageKey(getLocationName(record)) === location
+            ).length
 
             return (
               <div className="map-coverage-card" key={location}>
                 <span>
-                  📍 {location.charAt(0).toUpperCase() + location.slice(1)}
+                  {location.charAt(0).toUpperCase() + location.slice(1)}
                 </span>
+
                 <strong>{count}</strong>
                 <small>Mapped records</small>
               </div>
@@ -439,11 +518,10 @@ function MapView() {
       </section>
 
       <p className="map-disclaimer">
-        Village coordinates are approximate. GPS coordinates are used
-        only when provided by the backend. Live vehicle GPS tracking
-        is not currently enabled.
+        Village coordinates are approximate. GPS markers use coordinates
+        received from the backend. Live tracking requires the Mobile Units
+        tracking feature to be started from the device operating the vehicle.
       </p>
-
     </div>
   )
 }

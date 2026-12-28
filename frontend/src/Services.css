@@ -50,7 +50,7 @@
 
 .services-summary {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 18px;
   margin-bottom: 26px;
 }
@@ -324,6 +324,11 @@
 .service-status.active {
   background: #e4f5e8;
   color: #27844b;
+}
+
+.service-status.upcoming {
+  background: #fff4d6;
+  color: #98701c;
 }
 
 .service-status.inactive {

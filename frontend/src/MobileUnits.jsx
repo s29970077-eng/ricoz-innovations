@@ -1,21 +1,55 @@
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useApp } from './context/AppContext'
 import './MobileUnits.css'
 
-function getCurrentUser() {
+const API_BASE = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+).replace(/\/+$/, '')
+
+const UNIT_STATUSES = [
+  'Available',
+  'Assigned',
+  'On Route',
+  'Processing',
+  'Maintenance',
+  'Inactive'
+]
+
+const UNIT_SERVICES = [
+  'Cleaning',
+  'Grading',
+  'Dehydration',
+  'Cold Press Oil Extraction'
+]
+
+const GPS_UPDATE_INTERVAL = 15000
+
+function getCurrentSession() {
   try {
-    const staff = JSON.parse(
-      localStorage.getItem('harvestiq_staff_user') || 'null'
-    )
+    const pathname = window.location.pathname.toLowerCase()
 
-    if (staff?.role === 'staff') return staff
+    const adminToken = localStorage.getItem('harvestiq_admin_token')
+    const staffToken = localStorage.getItem('harvestiq_staff_token')
 
-    const admin = JSON.parse(
+    const adminUser = JSON.parse(
       localStorage.getItem('harvestiq_admin_user') || 'null'
     )
 
-    if (admin?.role === 'admin') return admin
+    const staffUser = JSON.parse(
+      localStorage.getItem('harvestiq_staff_user') || 'null'
+    )
+
+    if (pathname.startsWith('/staff') && staffToken) {
+      return { token: staffToken, user: staffUser }
+    }
+
+    if (pathname.startsWith('/admin') && adminToken) {
+      return { token: adminToken, user: adminUser }
+    }
+
+    if (adminToken) return { token: adminToken, user: adminUser }
+    if (staffToken) return { token: staffToken, user: staffUser }
 
     return null
   } catch {
@@ -26,12 +60,13 @@ function getCurrentUser() {
 function MobileUnits() {
   const {
     units = [],
-    setUnits,
-    services = [],
-    bookings = []
+    setUnits
   } = useApp()
 
-  const currentUser = getCurrentUser()
+  const session = getCurrentSession()
+  const currentUser = session?.user
+  const token = session?.token
+
   const isAdmin = currentUser?.role === 'admin'
   const isStaff = currentUser?.role === 'staff'
 
@@ -57,21 +92,11 @@ function MobileUnits() {
   const canDelete = hasPermission('delete')
 
   const safeUnits = Array.isArray(units) ? units : []
-  const safeServices = Array.isArray(services) ? services : []
-  const safeBookings = Array.isArray(bookings) ? bookings : []
 
-  const activeServices = safeServices.filter(
-    service => service.status === 'Active'
-  )
-
-  const defaultService =
-    activeServices.find(service =>
-      service.name?.toLowerCase().includes('oil')
-    )?.name ||
-    activeServices[0]?.name ||
-    'Cold Press Oil Extraction'
+  const defaultService = 'Cold Press Oil Extraction'
 
   const emptyForm = {
+    unitName: '',
     vehicleNumber: '',
     driver: '',
     location: '',
@@ -88,6 +113,204 @@ function MobileUnits() {
   const [serviceFilter, setServiceFilter] = useState('All')
   const [sortOrder, setSortOrder] = useState('vehicle')
 
+  const [saving, setSaving] = useState(false)
+  const [busyUnitId, setBusyUnitId] = useState(null)
+
+  // GPS tracking state
+  const [gpsTrackingUnitId, setGpsTrackingUnitId] = useState(null)
+  const [gpsError, setGpsError] = useState('')
+  const [gpsLastUpdated, setGpsLastUpdated] = useState(null)
+
+  const gpsWatchId = useRef(null)
+  const gpsTrackingId = useRef(null)
+  const gpsLastSentAt = useRef(0)
+  const gpsRequestInFlight = useRef(false)
+
+  const stopGpsTracking = () => {
+    if (
+      gpsWatchId.current !== null &&
+      navigator.geolocation
+    ) {
+      navigator.geolocation.clearWatch(gpsWatchId.current)
+    }
+
+    gpsWatchId.current = null
+    gpsTrackingId.current = null
+    gpsLastSentAt.current = 0
+
+
+    setGpsTrackingUnitId(null)
+  }
+
+  useEffect(() => {
+    return () => {
+      if (
+        gpsWatchId.current !== null &&
+        navigator.geolocation
+      ) {
+        navigator.geolocation.clearWatch(gpsWatchId.current)
+      }
+
+      gpsWatchId.current = null
+      gpsTrackingId.current = null
+
+    }
+  }, [])
+
+  const apiRequest = async (path, options = {}) => {
+    if (!token) {
+      throw new Error('Your session has expired. Please log in again.')
+    }
+
+    const response = await fetch(`${API_BASE}/api/units${path}`, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    })
+
+    const result = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      throw new Error(result.message || 'Mobile unit request failed.')
+    }
+
+    return result
+  }
+
+  const startGpsTracking = async unit => {
+    if (!canEdit) {
+      setGpsError('You do not have permission to update unit locations.')
+      return
+    }
+
+    const unitId = unit?._id || unit?.id
+
+    if (!unitId) {
+      setGpsError('This mobile unit has no valid backend ID.')
+      return
+    }
+
+    if (!navigator.geolocation) {
+      setGpsError('Geolocation is not supported by this browser.')
+      return
+    }
+
+    if (!window.isSecureContext) {
+      setGpsError('GPS requires HTTPS or localhost. Open the secure HarvestIQ website.')
+      return
+    }
+
+    if (gpsTrackingId.current !== null) {
+      stopGpsTracking()
+    }
+
+    setGpsError('')
+    setGpsLastUpdated(null)
+
+    gpsTrackingId.current = String(unitId)
+    setGpsTrackingUnitId(String(unitId))
+    gpsLastSentAt.current = 0
+
+    try {
+      const watchId = navigator.geolocation.watchPosition(
+        async position => {
+          if (gpsTrackingId.current !== String(unitId)) return
+
+          const now = Date.now()
+
+          if (
+            now - gpsLastSentAt.current < GPS_UPDATE_INTERVAL ||
+            gpsRequestInFlight.current
+          ) {
+            return
+          }
+
+          const latitude = position.coords.latitude
+          const longitude = position.coords.longitude
+
+          if (
+            !Number.isFinite(latitude) ||
+            !Number.isFinite(longitude) ||
+            latitude < -90 ||
+            latitude > 90 ||
+            longitude < -180 ||
+            longitude > 180
+          ) {
+            setGpsError('The device returned invalid GPS coordinates.')
+            return
+          }
+
+          gpsRequestInFlight.current = true
+          gpsLastSentAt.current = now
+
+          try {
+            const result = await apiRequest(
+              `/${encodeURIComponent(unitId)}/location`,
+              {
+                method: 'PATCH',
+                body: JSON.stringify({
+                  latitude,
+                  longitude
+                })
+              }
+            )
+
+            if (gpsTrackingId.current !== String(unitId)) return
+
+            if (!result.unit) {
+              throw new Error('The server did not return the updated unit.')
+            }
+
+            setUnits(previous =>
+              previous.map(existingUnit =>
+                String(existingUnit._id || existingUnit.id) === String(unitId)
+                  ? result.unit
+                  : existingUnit
+              )
+            )
+
+            setGpsLastUpdated(new Date())
+            setGpsError('')
+          } catch (error) {
+            if (gpsTrackingId.current === String(unitId)) {
+              setGpsError(
+                error.message || 'Unable to save the GPS location.'
+              )
+            }
+          } finally {
+            gpsRequestInFlight.current = false
+          }
+        },
+        error => {
+          if (gpsTrackingId.current !== String(unitId)) return
+
+          const messages = {
+            1: 'Location permission denied. Allow location access in your browser.',
+            2: 'The device could not determine its location. Check GPS settings.',
+            3: 'GPS request timed out. Please try again.'
+          }
+
+          setGpsError(
+            messages[error.code] || 'Unable to retrieve device location.'
+          )
+        },
+        {
+          enableHighAccuracy: true,
+          maximumAge: 5000,
+          timeout: 20000
+        }
+      )
+
+      gpsWatchId.current = watchId
+    } catch (error) {
+      stopGpsTracking()
+      setGpsError(error.message || 'Unable to start GPS tracking.')
+    }
+  }
+
   const availableCount = safeUnits.filter(
     unit => unit.status === 'Available'
   ).length
@@ -101,15 +324,19 @@ function MobileUnits() {
   ).length
 
   const maintenanceCount = safeUnits.filter(
-    unit => unit.status === 'Under Maintenance'
+    unit => unit.status === 'Maintenance'
   ).length
 
   const oilUnits = safeUnits.filter(unit => {
-    const service = (unit.service || '').toLowerCase()
+    const services = Array.isArray(unit.services)
+      ? unit.services
+      : unit.service
+        ? [unit.service]
+        : []
 
-    return (
-      service.includes('oil') ||
-      service.includes('cold press')
+    return services.some(service =>
+      service.toLowerCase().includes('oil') ||
+      service.toLowerCase().includes('cold press')
     )
   }).length
 
@@ -125,8 +352,10 @@ function MobileUnits() {
     setForm(emptyForm)
   }
 
-  const handleSubmit = event => {
+  const handleSubmit = async event => {
     event.preventDefault()
+
+    if (saving) return
 
     if (editingId !== null && !canEdit) {
       alert('You do not have permission to edit mobile units.')
@@ -138,12 +367,24 @@ function MobileUnits() {
       return
     }
 
+    const unitName = form.unitName.trim()
     const vehicleNumber = form.vehicleNumber.trim().toUpperCase()
     const driver = form.driver.trim()
     const location = form.location.trim()
 
-    if (!vehicleNumber || !driver || !location || !form.service) {
+    if (
+      !unitName ||
+      !vehicleNumber ||
+      !driver ||
+      !location ||
+      !form.service
+    ) {
       alert('Please complete all required mobile unit details.')
+      return
+    }
+
+    if (!UNIT_SERVICES.includes(form.service)) {
+      alert('Please select a supported processing service.')
       return
     }
 
@@ -159,7 +400,7 @@ function MobileUnits() {
 
       return (
         existingVehicle === normalizedVehicle &&
-        String(unit.id || unit._id) !== String(editingId)
+        String(unit._id || unit.id) !== String(editingId)
       )
     })
 
@@ -168,33 +409,65 @@ function MobileUnits() {
       return
     }
 
-    const cleanedForm = {
-      ...form,
+    const existingUnit = editingId !== null
+      ? safeUnits.find(
+          unit => String(unit._id) === String(editingId)
+        )
+      : null
+
+    const payload = {
+      name: unitName,
       vehicleNumber,
-      driver,
-      location,
-      updatedAt: new Date().toISOString()
+      operatorName: driver,
+      currentLocation: {
+        ...(existingUnit?.currentLocation || {}),
+        village: location
+      },
+      services: [form.service]
     }
 
-    if (editingId !== null) {
-      setUnits(previous =>
-        previous.map(unit =>
-          String(unit.id || unit._id) === String(editingId)
-            ? { ...unit, ...cleanedForm }
-            : unit
-        )
+    if (editingId === null) {
+      payload.status = form.status
+    }
+
+    setSaving(true)
+
+    try {
+      const result = await apiRequest(
+        editingId !== null
+          ? `/${encodeURIComponent(editingId)}`
+          : '',
+        {
+          method: editingId !== null ? 'PUT' : 'POST',
+          body: JSON.stringify(payload)
+        }
       )
-    } else {
-      const newUnit = {
-        ...cleanedForm,
-        id: `MU${Date.now().toString().slice(-6)}`,
-        createdAt: new Date().toISOString()
+
+      if (!result.unit) {
+        throw new Error('The server did not return the saved mobile unit.')
       }
 
-      setUnits(previous => [...previous, newUnit])
-    }
+      setUnits(previous => {
+        const current = Array.isArray(previous) ? previous : []
 
-    closeForm()
+        if (editingId !== null) {
+          return current.map(unit =>
+            String(unit._id) === String(editingId)
+              ? result.unit
+              : unit
+          )
+        }
+
+        return [...current, result.unit]
+      })
+
+      closeForm()
+      alert(result.message || 'Mobile unit saved successfully.')
+    } catch (error) {
+      alert(error.message || 'Unable to save mobile unit.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const editUnit = unit => {
@@ -203,55 +476,125 @@ function MobileUnits() {
       return
     }
 
-    setEditingId(unit.id || unit._id)
+    if (!unit._id) {
+      alert('This unit does not have a valid backend ID. Refresh the page and try again.')
+      return
+    }
+
+    const unitServices = Array.isArray(unit.services)
+      ? unit.services
+      : unit.service
+        ? [unit.service]
+        : []
+
+    setEditingId(unit._id)
 
     setForm({
+      unitName: unit.name || '',
       vehicleNumber: unit.vehicleNumber || unit.vehicle || '',
-      driver: unit.driver || '',
-      location: unit.location || unit.village || '',
-      service: unit.service || defaultService,
-      status: unit.status || 'Available'
+      driver: unit.operatorName || unit.driver || '',
+      location:
+        unit.currentLocation?.village ||
+        unit.currentLocation?.district ||
+        unit.location ||
+        unit.village ||
+        '',
+      service: UNIT_SERVICES.includes(unitServices[0])
+        ? unitServices[0]
+        : defaultService,
+      status: UNIT_STATUSES.includes(unit.status)
+        ? unit.status
+        : 'Available'
     })
 
     setShowForm(true)
     window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
-  const updateStatus = (id, status) => {
+  const updateStatus = async (id, status) => {
     if (!canEdit) {
       alert('You do not have permission to change unit status.')
       return
     }
 
-    setUnits(previous =>
-      previous.map(unit =>
-        String(unit.id || unit._id) === String(id)
-          ? { ...unit, status, updatedAt: new Date().toISOString() }
-          : unit
+    if (!id || !UNIT_STATUSES.includes(status)) {
+      alert('Invalid mobile unit or status.')
+      return
+    }
+
+    if (busyUnitId !== null) return
+
+    setBusyUnitId(id)
+
+    try {
+      const result = await apiRequest(
+        `/${encodeURIComponent(id)}/status`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ status })
+        }
       )
-    )
+
+      if (!result.unit) {
+        throw new Error('The server did not return the updated mobile unit.')
+      }
+
+      setUnits(previous =>
+        previous.map(unit =>
+          String(unit._id) === String(id)
+            ? result.unit
+            : unit
+        )
+      )
+    } catch (error) {
+      alert(error.message || 'Unable to update mobile unit status.')
+    } finally {
+      setBusyUnitId(null)
+    }
   }
 
-  const deleteUnit = id => {
+  const deleteUnit = async id => {
     if (!canDelete) {
       alert('You do not have permission to delete mobile units.')
       return
     }
 
-    const linkedBookings = safeBookings.filter(
-      booking => String(booking.assignedUnit) === String(id)
+    if (!id) {
+      alert('This mobile unit does not have a valid backend ID.')
+      return
+    }
+
+    if (busyUnitId !== null) return
+
+    const confirmed = window.confirm(
+      'Are you sure you want to delete this mobile unit? The server will prevent deletion if it is linked to a booking or processing job.'
     )
 
-    const message = linkedBookings.length
-      ? `This unit is assigned to ${linkedBookings.length} booking(s). Deleting it may affect those records. Continue?`
-      : 'Are you sure you want to delete this mobile unit?'
+    if (!confirmed) return
 
-    if (window.confirm(message)) {
+    setBusyUnitId(id)
+
+    try {
+      const result = await apiRequest(
+        `/${encodeURIComponent(id)}`,
+        { method: 'DELETE' }
+      )
+
+      if (gpsTrackingId.current === String(id)) {
+        stopGpsTracking()
+      }
+
       setUnits(previous =>
         previous.filter(unit =>
-          String(unit.id || unit._id) !== String(id)
+          String(unit._id) !== String(id)
         )
       )
+
+      alert(result.message || 'Mobile unit deleted successfully.')
+    } catch (error) {
+      alert(error.message || 'Unable to delete mobile unit.')
+    } finally {
+      setBusyUnitId(null)
     }
   }
 
@@ -268,14 +611,22 @@ function MobileUnits() {
 
   const filteredUnits = useMemo(() => {
     const results = safeUnits.filter(unit => {
+      const unitServices = Array.isArray(unit.services)
+        ? unit.services
+        : unit.service
+          ? [unit.service]
+          : []
+
       const searchText = [
-        unit.id,
+        unit.unitId,
+        unit.name,
+        unit._id,
         unit.vehicleNumber,
-        unit.vehicle,
-        unit.driver,
-        unit.location,
-        unit.village,
-        unit.service,
+        unit.operatorName,
+        unit.currentLocation?.village,
+        unit.currentLocation?.district,
+        unit.currentLocation?.state,
+        ...unitServices,
         unit.status
       ]
         .filter(Boolean)
@@ -290,25 +641,29 @@ function MobileUnits() {
         statusFilter === 'All' || unit.status === statusFilter
 
       const matchesService =
-        serviceFilter === 'All' || unit.service === serviceFilter
+        serviceFilter === 'All' || unitServices.includes(serviceFilter)
 
       return matchesSearch && matchesStatus && matchesService
     })
 
     return [...results].sort((a, b) => {
       if (sortOrder === 'vehicle') {
-        return (a.vehicleNumber || a.vehicle || '').localeCompare(
-          b.vehicleNumber || b.vehicle || ''
+        return (a.vehicleNumber || '').localeCompare(
+          b.vehicleNumber || ''
         )
       }
 
       if (sortOrder === 'driver') {
-        return (a.driver || '').localeCompare(b.driver || '')
+        return (a.operatorName || '').localeCompare(
+          b.operatorName || ''
+        )
       }
 
       if (sortOrder === 'location') {
-        return (a.location || a.village || '').localeCompare(
-          b.location || b.village || ''
+        return (
+          a.currentLocation?.village || ''
+        ).localeCompare(
+          b.currentLocation?.village || ''
         )
       }
 
@@ -469,16 +824,40 @@ function MobileUnits() {
             <div>
               <span>FLEET REGISTRATION</span>
               <h2>
-                {editingId !== null ? 'Edit Mobile Unit' : 'Register New Mobile Unit'}
+                {editingId !== null
+                  ? 'Edit Mobile Unit'
+                  : 'Register New Mobile Unit'}
               </h2>
             </div>
 
-            <button type="button" onClick={closeForm}>✕</button>
+            <button
+              type="button"
+              onClick={closeForm}
+              disabled={saving}
+            >
+              ✕
+            </button>
           </div>
 
           <form onSubmit={handleSubmit}>
 
             <div className="unit-form-grid">
+
+              <label>
+                Unit Name *
+                <input
+                  required
+                  maxLength="100"
+                  value={form.unitName}
+                  onChange={event =>
+                    setForm(previous => ({
+                      ...previous,
+                      unitName: event.target.value
+                    }))
+                  }
+                  placeholder="Enter mobile unit name"
+                />
+              </label>
 
               <label>
                 Vehicle Registration Number *
@@ -542,17 +921,11 @@ function MobileUnits() {
                 >
                   <option value="">Select service</option>
 
-                  {activeServices.map(service => (
-                    <option key={service.id || service._id} value={service.name}>
-                      {service.name}
+                  {UNIT_SERVICES.map(service => (
+                    <option key={service} value={service}>
+                      {service}
                     </option>
                   ))}
-
-                  {!activeServices.some(
-                    service => service.name === form.service
-                  ) && form.service && (
-                    <option value={form.service}>{form.service}</option>
-                  )}
                 </select>
               </label>
 
@@ -560,6 +933,7 @@ function MobileUnits() {
                 Operational Status
                 <select
                   value={form.status}
+                  disabled={editingId !== null}
                   onChange={event =>
                     setForm(previous => ({
                       ...previous,
@@ -567,10 +941,11 @@ function MobileUnits() {
                     }))
                   }
                 >
-                  <option>Available</option>
-                  <option>On Route</option>
-                  <option>Processing</option>
-                  <option>Under Maintenance</option>
+                  {UNIT_STATUSES.map(status => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
                 </select>
               </label>
 
@@ -582,12 +957,21 @@ function MobileUnits() {
                 type="button"
                 className="unit-cancel-btn"
                 onClick={closeForm}
+                disabled={saving}
               >
                 Cancel
               </button>
 
-              <button type="submit" className="add-unit-btn">
-                {editingId !== null ? 'Update Mobile Unit' : 'Save Mobile Unit'}
+              <button
+                type="submit"
+                className="add-unit-btn"
+                disabled={saving}
+              >
+                {saving
+                  ? 'Saving...'
+                  : editingId !== null
+                    ? 'Update Mobile Unit'
+                    : 'Save Mobile Unit'}
               </button>
 
             </div>
@@ -622,10 +1006,12 @@ function MobileUnits() {
             onChange={event => setStatusFilter(event.target.value)}
           >
             <option value="All">All Statuses</option>
-            <option>Available</option>
-            <option>On Route</option>
-            <option>Processing</option>
-            <option>Under Maintenance</option>
+
+            {UNIT_STATUSES.map(status => (
+              <option key={status} value={status}>
+                {status}
+              </option>
+            ))}
           </select>
 
           <select
@@ -634,9 +1020,7 @@ function MobileUnits() {
           >
             <option value="All">All Services</option>
 
-            {[...new Set(
-              safeUnits.map(unit => unit.service).filter(Boolean)
-            )].map(service => (
+            {UNIT_SERVICES.map(service => (
               <option key={service} value={service}>
                 {service}
               </option>
@@ -666,6 +1050,31 @@ function MobileUnits() {
           Showing {filteredUnits.length} of {safeUnits.length} mobile units
         </p>
 
+        {gpsError && (
+          <div className="unit-gps-error" role="alert">
+            {gpsError}
+          </div>
+        )}
+
+        {gpsTrackingUnitId !== null && (
+          <div className="unit-gps-active" role="status">
+            <strong>GPS tracking active</strong>
+            <span>
+              Last successful update:{' '}
+              {gpsLastUpdated
+                ? gpsLastUpdated.toLocaleTimeString()
+                : 'Waiting for device location...'}
+            </span>
+            <button
+              type="button"
+              className="unit-gps-stop-btn"
+              onClick={stopGpsTracking}
+            >
+              Stop Tracking
+            </button>
+          </div>
+        )}
+
         <div className="unit-table-wrap">
 
           <table>
@@ -683,68 +1092,122 @@ function MobileUnits() {
 
             <tbody>
 
-              {filteredUnits.map(unit => (
-                <tr key={unit.id || unit._id}>
-                  <td><strong>{unit.id || unit._id}</strong></td>
-                  <td>{unit.vehicleNumber || unit.vehicle || '—'}</td>
-                  <td>{unit.driver || '—'}</td>
-                  <td>📍 {unit.location || unit.village || '—'}</td>
-                  <td>{unit.service || '—'}</td>
+              {filteredUnits.map(unit => {
+                const unitServices = Array.isArray(unit.services)
+                  ? unit.services
+                  : unit.service
+                    ? [unit.service]
+                    : []
 
-                  <td>
-                    {canEdit ? (
-                      <select
-                        className={`unit-status-select ${
-                          unit.status === 'Available'
-                            ? 'status-available'
-                            : unit.status === 'On Route'
-                              ? 'status-route'
-                              : unit.status === 'Processing'
-                                ? 'status-processing'
-                                : 'status-maintenance'
-                        }`}
-                        value={unit.status || 'Available'}
-                        onChange={event =>
-                          updateStatus(unit.id || unit._id, event.target.value)
-                        }
-                      >
-                        <option>Available</option>
-                        <option>On Route</option>
-                        <option>Processing</option>
-                        <option>Under Maintenance</option>
-                      </select>
-                    ) : (
-                      <span>{unit.status || 'Available'}</span>
-                    )}
-                  </td>
+                const unitId = unit._id || unit.id
+                const isBusy = String(busyUnitId) === String(unitId)
+                const isTracking = gpsTrackingUnitId === String(unitId)
 
-                  <td>
-                    <div className="unit-row-actions">
+                const hasGpsCoordinates =
+                  unit.currentLocation?.latitude != null &&
+                  unit.currentLocation?.longitude != null
 
-                      {canEdit && (
-                        <button
-                          type="button"
-                          className="unit-edit-btn"
-                          onClick={() => editUnit(unit)}
-                        >
-                          Edit
-                        </button>
+                return (
+                  <tr key={unitId}>
+                    <td>
+                      <strong>{unit.unitId || unit._id || '—'}</strong>
+                    </td>
+
+                    <td>{unit.vehicleNumber || unit.vehicle || '—'}</td>
+
+                    <td>{unit.operatorName || unit.driver || '—'}</td>
+
+                    <td>
+                      📍 {unit.currentLocation?.village ||
+                        unit.currentLocation?.district ||
+                        unit.location ||
+                        unit.village ||
+                        '—'}
+                      {hasGpsCoordinates && (
+                        <small className="unit-gps-coordinate-label">
+                          GPS location saved
+                        </small>
                       )}
+                    </td>
 
-                      {canDelete && (
-                        <button
-                          type="button"
-                          className="unit-delete-btn"
-                          onClick={() => deleteUnit(unit.id || unit._id)}
+                    <td>{unitServices.join(', ') || '—'}</td>
+
+                    <td>
+                      {canEdit ? (
+                        <select
+                          className={`unit-status-select ${
+                            unit.status === 'Available'
+                              ? 'status-available'
+                              : unit.status === 'On Route'
+                                ? 'status-route'
+                                : unit.status === 'Processing'
+                                  ? 'status-processing'
+                                  : 'status-maintenance'
+                          }`}
+                          value={UNIT_STATUSES.includes(unit.status)
+                            ? unit.status
+                            : 'Available'}
+                          disabled={isBusy}
+                          onChange={event =>
+                            updateStatus(unitId, event.target.value)
+                          }
                         >
-                          Delete
-                        </button>
+                          {UNIT_STATUSES.map(status => (
+                            <option key={status} value={status}>
+                              {status}
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span>{unit.status || 'Available'}</span>
                       )}
+                    </td>
 
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    <td>
+                      <div className="unit-row-actions">
+
+                        {canEdit && (
+                          <>
+                            <button
+                              type="button"
+                              className="unit-edit-btn"
+                              disabled={isBusy}
+                              onClick={() => editUnit(unit)}
+                            >
+                              Edit
+                            </button>
+
+                            <button
+                              type="button"
+                              className="unit-gps-btn"
+                              disabled={isBusy}
+                              onClick={() =>
+                                isTracking
+                                  ? stopGpsTracking()
+                                  : startGpsTracking(unit)
+                              }
+                            >
+                              {isTracking ? 'Stop GPS' : 'Start GPS'}
+                            </button>
+                          </>
+                        )}
+
+                        {canDelete && (
+                          <button
+                            type="button"
+                            className="unit-delete-btn"
+                            disabled={isBusy}
+                            onClick={() => deleteUnit(unitId)}
+                          >
+                            {isBusy ? 'Please wait...' : 'Delete'}
+                          </button>
+                        )}
+
+                      </div>
+                    </td>
+                  </tr>
+                )
+              })}
 
               {filteredUnits.length === 0 && (
                 <tr>
@@ -763,8 +1226,10 @@ function MobileUnits() {
       </div>
 
       <p className="unit-demo-note">
-        Demo prototype: Fleet locations and statuses are manually entered.
-        Live GPS tracking and vehicle telemetry are not connected.
+        GPS tracking uses the location of the device running this dashboard.
+        Keep this page open on the vehicle's device while tracking. Location
+        updates are sent to HarvestIQ approximately every 15 seconds.
+        Village locations without GPS coordinates remain approximate.
       </p>
 
     </div>

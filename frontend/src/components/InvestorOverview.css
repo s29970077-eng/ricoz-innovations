@@ -87,25 +87,25 @@
   gap: 20px;
 }
 
-.investor-problem-card {
+.investor-info-card.problem-card {
   padding: 25px;
   background: white;
   border: 1px solid #e4eee6;
   border-radius: 15px;
 }
 
-.investor-problem-card h3 {
+.investor-info-card.problem-card h3 {
   margin: 0 0 12px;
   color: #244a35;
 }
 
-.investor-problem-card p {
+.investor-info-card.problem-card p {
   margin: 0;
   color: #718078;
   line-height: 1.7;
 }
 
-.investor-solution {
+.investor-info-card.solution-card {
   margin-top: 25px;
   padding: 30px;
   background: #f0f7f1;
@@ -113,11 +113,11 @@
   border-radius: 17px;
 }
 
-.investor-solution h3 {
+.investor-info-card.solution-card h3 {
   color: #1d7046;
 }
 
-.investor-solution p {
+.investor-info-card.solution-card p {
   color: #52675a;
   line-height: 1.8;
 }
@@ -250,7 +250,7 @@
   color: #244a35;
 }
 
-.investor-footer {
+.investor-closing {
   margin-top: 70px;
   padding: 45px 25px;
   background: #123d2c;
@@ -259,22 +259,22 @@
   text-align: center;
 }
 
-.investor-footer span {
+.investor-closing span {
   color: #a6dfb5;
   font-weight: 800;
   letter-spacing: 2px;
 }
 
-.investor-footer h2 {
+.investor-closing h2 {
   color: white;
   font-size: 28px;
 }
 
-.investor-footer p {
+.investor-closing p {
   color: #d3e8d9;
 }
 
-.investor-footer small {
+.investor-closing small {
   display: block;
   margin-top: 25px;
   color: #a9c9b3;
@@ -474,7 +474,7 @@
     padding: 18px;
   }
 
-  .investor-footer {
+  .investor-closing {
     padding: 30px 18px;
   }
 }

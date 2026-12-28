@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react'
 import StaffLogin from './StaffLogin'
 import StaffDashboard from './StaffDashboard'
+import HarvestIQAssistant from "./components/HarvestIQAssistant";
 
 const API_URL = (
   import.meta.env.VITE_API_URL || 'http://localhost:5000'
@@ -67,8 +68,7 @@ function StaffPortal() {
           setError('')
         }
       } catch (err) {
-        console.error('Staff session verification failed:', err)
-
+       console.error('Staff session verification failed.')
         if (active) {
           setError(
             'Cannot connect to the backend. Please check your server and try again.'
@@ -117,11 +117,17 @@ function StaffPortal() {
     )
   }
 
-  return profile ? (
-    <StaffDashboard
-      profile={profile}
-      onLogout={handleLogout}
-    />
+   return profile ? (
+    <>
+      <StaffDashboard
+        profile={profile}
+        onLogout={handleLogout}
+      />
+      <HarvestIQAssistant
+        tokenKey="harvestiq_staff_token"
+        role="staff"
+      />
+    </>
   ) : (
     <StaffLogin onLogin={handleLogin} />
   )

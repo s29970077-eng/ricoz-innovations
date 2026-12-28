@@ -651,3 +651,49 @@ html.cp-dark .cp-root .cp-btn-ghost {
   line-height: 1.6;
   opacity: 0.8;
 }
+
+/* HarvestIQ - Unified Customer Sidebar */
+.cp-root .cp-layout {
+  grid-template-columns: 260px minmax(0, 1fr);
+}
+
+.cp-root .cp-sidebar {
+  background: #123d2b;
+  padding: 28px 16px;
+  gap: 8px;
+}
+
+.cp-root .cp-brand {
+  font-size: 25px;
+  letter-spacing: 0.5px;
+  gap: 12px;
+}
+
+.cp-root .cp-brand-icon {
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.cp-root .cp-navigation {
+  gap: 8px;
+}
+
+.cp-root .cp-nav-btn {
+  padding: 14px 13px;
+  border-radius: 10px;
+}
+
+.cp-root .cp-nav-btn.active {
+  background: #2c6845;
+  border-color: transparent;
+  box-shadow: inset 3px 0 0 #a7d7ad;
+}
+
+@media (max-width: 1150px) {
+  .cp-root .cp-layout {
+    grid-template-columns: 230px minmax(0, 1fr);
+  }
+}

@@ -1,6 +1,8 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './VendorPortal.css'
+import HarvestIQAssistant from "./components/HarvestIQAssistant";
+import VendorSupport from "./VendorSupport";
 
 const API_URL = (
   import.meta.env.VITE_API_URL || 'http://localhost:5000'
@@ -18,6 +20,7 @@ function VendorPortal() {
   const [message, setMessage] = useState('')
   const [messageType, setMessageType] = useState('error')
   const [filter, setFilter] = useState('All')
+  const [activeSection, setActiveSection] = useState('overview')
 
   const showMessage = (text, type = 'error') => {
     setMessage(text)
@@ -173,7 +176,6 @@ function VendorPortal() {
       }
 
       localStorage.setItem(TOKEN_KEY, data.token)
-
       await loadDashboard()
     } catch (error) {
       showMessage(error.message)
@@ -222,6 +224,7 @@ function VendorPortal() {
     setMode('login')
     setMessage('')
     setFilter('All')
+    setActiveSection('overview')
   }
 
   const stats = useMemo(() => ({
@@ -241,259 +244,323 @@ function VendorPortal() {
     ? bookings
     : bookings.filter(booking => booking.status === filter)
 
+  const navigateTo = (section) => {
+    setActiveSection(section)
+    document.getElementById(`vendor-${section}`)?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start'
+    })
+  }
+
   if (vendor) {
     return (
-      <div className="vendor-page">
-        <header className="vendor-topbar">
-          <div className="vendor-brand">
-            <span>🌱</span>
-            <div>
-              <h2>HarvestIQ</h2>
-              <p>VENDOR OPERATIONS PORTAL</p>
-            </div>
-          </div>
+      <div className="vendor-page vendor-app-shell">
+        <aside className="vendor-sidebar">
+          <a className="vendor-sidebar-brand" href="/">
+            <img src="/harvestiq-logo.webp" alt="HarvestIQ" />
+            <span>
+              <strong>HarvestIQ</strong>
+              <small>VENDOR PORTAL</small>
+            </span>
+          </a>
 
-          <div className="vendor-header-actions">
+          <div className="vendor-sidebar-label">WORKSPACE</div>
+
+          <nav className="vendor-sidebar-nav">
             <button
-              onClick={loadDashboard}
-              disabled={loading}
+              className={activeSection === 'overview' ? 'active' : ''}
+              onClick={() => navigateTo('overview')}
             >
-              ↻ Refresh
+              <span>⌂</span> Overview
             </button>
 
             <button
-              className="vendor-logout"
-              onClick={logout}
+              className={activeSection === 'bookings' ? 'active' : ''}
+              onClick={() => navigateTo('bookings')}
             >
-              Logout
+              <span>▤</span> Assigned Bookings
             </button>
-          </div>
-        </header>
 
-        <main className="vendor-dashboard">
-          <section className="vendor-welcome">
-            <div>
-              <span className="vendor-eyebrow">
-                VENDOR WORKSPACE
-              </span>
+            <button
+              className={activeSection === 'profile' ? 'active' : ''}
+              onClick={() => navigateTo('profile')}
+            >
+              <span>♙</span> Vendor Profile
+            </button>
 
-              <h1>Welcome, {vendor.name}!</h1>
+            <button
+              className={activeSection === 'support' ? 'active' : ''}
+              onClick={() => navigateTo('support')}
+            >
+              <span>✉</span> Help &amp; Support
+            </button>
+          </nav>
 
-              <p>
-                Manage assigned agricultural processing jobs and track operations.
-              </p>
-            </div>
-
-            <div className="vendor-account-status">
-              <span>Account status</span>
-              <strong>
-                {vendor.isActive ? 'Active' : 'Inactive'}
-              </strong>
-              <small>
-                Approval: {vendor.approvalStatus}
-              </small>
-            </div>
-          </section>
-
-          {message && (
-            <div className={`vendor-message ${messageType}`}>
-              {message}
-            </div>
-          )}
-
-          <section className="vendor-stat-grid">
-            <article className="vendor-stat">
-              <span>Total assigned</span>
-              <strong>{stats.total}</strong>
-            </article>
-
-            <article className="vendor-stat">
-              <span>Pending</span>
-              <strong>{stats.pending}</strong>
-            </article>
-
-            <article className="vendor-stat">
-              <span>Active jobs</span>
-              <strong>{stats.active}</strong>
-            </article>
-
-            <article className="vendor-stat">
-              <span>Completed</span>
-              <strong>{stats.completed}</strong>
-            </article>
-          </section>
-
-          <section className="vendor-profile-card">
-            <div>
-              <h2>Vendor Profile</h2>
-              <p>
-                <strong>Business name:</strong> {vendor.name}
-              </p>
-              <p>
-                <strong>Email:</strong> {vendor.email}
-              </p>
-              <p>
-                <strong>Account type:</strong> Vendor
-              </p>
-            </div>
-
-            <div className="vendor-profile-mark">🌾</div>
-          </section>
-
-          <section className="vendor-bookings-section">
-            <div className="vendor-section-heading">
-              <div>
-                <span className="vendor-eyebrow">OPERATIONS</span>
-                <h2>Assigned Bookings</h2>
+          <div className="vendor-sidebar-bottom">
+            <div className="vendor-sidebar-user">
+              <div className="vendor-avatar">
+                {vendor.name?.charAt(0)?.toUpperCase() || 'V'}
               </div>
-
-              <select
-                value={filter}
-                onChange={event => setFilter(event.target.value)}
-              >
-                {[
-                  'All',
-                  'Pending',
-                  'Confirmed',
-                  'In Progress',
-                  'Completed',
-                  'Cancelled'
-                ].map(status => (
-                  <option key={status} value={status}>
-                    {status}
-                  </option>
-                ))}
-              </select>
+              <div>
+                <strong>{vendor.name}</strong>
+                <small>Vendor Account</small>
+              </div>
             </div>
 
-            {loading ? (
-              <p className="vendor-empty">
-                Loading bookings...
-              </p>
-            ) : filteredBookings.length === 0 ? (
-              <div className="vendor-empty">
-                <span>📋</span>
-                <h3>No bookings found</h3>
+            <button className="vendor-sidebar-logout" onClick={logout}>
+              ↪ Logout
+            </button>
+          </div>
+        </aside>
+
+        <div className="vendor-main-area">
+          <header className="vendor-topbar vendor-dashboard-topbar">
+            <div>
+              <span className="vendor-topbar-kicker">HARVESTIQ / VENDOR</span>
+              <h2>Vendor Workspace</h2>
+            </div>
+
+            <div className="vendor-header-actions">
+              <button onClick={loadDashboard} disabled={loading}>
+                ↻ Refresh
+              </button>
+              <button className="vendor-logout" onClick={logout}>
+                Logout
+              </button>
+            </div>
+          </header>
+
+          <main className="vendor-dashboard">
+            <section className="vendor-welcome" id="vendor-overview">
+              <div>
+                <span className="vendor-eyebrow">
+                  HARVESTIQ PARTNER NETWORK
+                </span>
+
+                <h1>Welcome, {vendor.name}!</h1>
+
                 <p>
-                  Bookings assigned to your vendor account will appear here.
+                  Manage assigned agricultural processing jobs and track
+                  your operations across villages.
                 </p>
               </div>
-            ) : (
-              <div className="vendor-booking-grid">
-                {filteredBookings.map(booking => (
-                  <article
-                    className="vendor-booking-card"
-                    key={booking._id}
-                  >
-                    <div className="vendor-booking-top">
-                      <strong>
-                        {booking.bookingId || booking._id}
-                      </strong>
 
-                      <span
-                        className={`vendor-status ${String(
-                          booking.status || 'Pending'
-                        ).toLowerCase().replace(/\s+/g, '-')}`}
-                      >
-                        {booking.status || 'Pending'}
-                      </span>
-                    </div>
+              <div className="vendor-account-status">
+                <span>Account status</span>
+                <strong>{vendor.isActive ? '● Active' : '● Inactive'}</strong>
+                <small>Approval: {vendor.approvalStatus}</small>
+              </div>
+            </section>
 
-                    <h3>{booking.service}</h3>
-
-                    <div className="vendor-booking-details">
-                      <p>
-                        <span>Farmer / Customer</span>
-                        <strong>{booking.farmer}</strong>
-                      </p>
-
-                      <p>
-                        <span>Crop</span>
-                        <strong>{booking.crop || '—'}</strong>
-                      </p>
-
-                      <p>
-                        <span>Quantity</span>
-                        <strong>{booking.quantity}</strong>
-                      </p>
-
-                      <p>
-                        <span>Village</span>
-                        <strong>{booking.village}</strong>
-                      </p>
-
-                      <p>
-                        <span>Scheduled date</span>
-                        <strong>{booking.date || '—'}</strong>
-                      </p>
-
-                      <p>
-                        <span>Mobile unit</span>
-                        <strong>
-                          {booking.assignedUnit || 'Not assigned'}
-                        </strong>
-                      </p>
-                    </div>
-
-                    {booking.status !== 'Completed' &&
-                      booking.status !== 'Cancelled' && (
-                        <div className="vendor-booking-actions">
-                          {booking.status === 'Pending' && (
-                            <button
-                              disabled={updatingId === booking._id}
-                              onClick={() =>
-                                updateBookingStatus(
-                                  booking._id,
-                                  'Confirmed'
-                                )
-                              }
-                            >
-                              {updatingId === booking._id
-                                ? 'Updating...'
-                                : 'Confirm'}
-                            </button>
-                          )}
-
-                          {booking.status === 'Confirmed' && (
-                            <button
-                              disabled={updatingId === booking._id}
-                              onClick={() =>
-                                updateBookingStatus(
-                                  booking._id,
-                                  'In Progress'
-                                )
-                              }
-                            >
-                              {updatingId === booking._id
-                                ? 'Updating...'
-                                : 'Start Processing'}
-                            </button>
-                          )}
-
-                          {booking.status === 'In Progress' && (
-                            <button
-                              className="complete"
-                              disabled={updatingId === booking._id}
-                              onClick={() =>
-                                updateBookingStatus(
-                                  booking._id,
-                                  'Completed'
-                                )
-                              }
-                            >
-                              {updatingId === booking._id
-                                ? 'Updating...'
-                                : 'Mark Completed'}
-                            </button>
-                          )}
-                        </div>
-                      )}
-                  </article>
-                ))}
+            {message && (
+              <div className={`vendor-message ${messageType}`}>
+                {message}
               </div>
             )}
-          </section>
-        </main>
+
+            <section className="vendor-stat-grid">
+              <article className="vendor-stat">
+                <span>Total assigned</span>
+                <strong>{stats.total}</strong>
+                <small>All assigned bookings</small>
+              </article>
+
+              <article className="vendor-stat">
+                <span>Pending</span>
+                <strong>{stats.pending}</strong>
+                <small>Awaiting confirmation</small>
+              </article>
+
+              <article className="vendor-stat">
+                <span>Active jobs</span>
+                <strong>{stats.active}</strong>
+                <small>Ongoing operations</small>
+              </article>
+
+              <article className="vendor-stat">
+                <span>Completed</span>
+                <strong>{stats.completed}</strong>
+                <small>Finished bookings</small>
+              </article>
+            </section>
+
+            <section className="vendor-profile-card" id="vendor-profile">
+              <div>
+                <span className="vendor-eyebrow">ACCOUNT INFORMATION</span>
+                <h2>Vendor Profile</h2>
+                <p><strong>Business name:</strong> {vendor.name}</p>
+                <p><strong>Email:</strong> {vendor.email}</p>
+                <p><strong>Account type:</strong> Vendor</p>
+              </div>
+
+              <div className="vendor-profile-mark">🌾</div>
+            </section>
+
+            <section
+              className="vendor-bookings-section"
+              id="vendor-bookings"
+            >
+              <div className="vendor-section-heading">
+                <div>
+                  <span className="vendor-eyebrow">OPERATIONS MANAGEMENT</span>
+                  <h2>Assigned Bookings</h2>
+                  <p>Review jobs and update their processing status.</p>
+                </div>
+
+                <select
+                  value={filter}
+                  onChange={event => setFilter(event.target.value)}
+                  aria-label="Filter bookings by status"
+                >
+                  {[
+                    'All',
+                    'Pending',
+                    'Confirmed',
+                    'In Progress',
+                    'Completed',
+                    'Cancelled'
+                  ].map(status => (
+                    <option key={status} value={status}>
+                      {status}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {loading ? (
+                <p className="vendor-empty">Loading bookings...</p>
+              ) : filteredBookings.length === 0 ? (
+                <div className="vendor-empty">
+                  <span>📋</span>
+                  <h3>No bookings found</h3>
+                  <p>
+                    Bookings assigned to your vendor account will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="vendor-booking-grid">
+                  {filteredBookings.map(booking => (
+                    <article
+                      className="vendor-booking-card"
+                      key={booking._id}
+                    >
+                      <div className="vendor-booking-top">
+                        <strong>
+                          {booking.bookingId || booking._id}
+                        </strong>
+
+                        <span
+                          className={`vendor-status ${String(
+                            booking.status || 'Pending'
+                          ).toLowerCase().replace(/\s+/g, '-')}`}
+                        >
+                          {booking.status || 'Pending'}
+                        </span>
+                      </div>
+
+                      <h3>{booking.service}</h3>
+
+                      <div className="vendor-booking-details">
+                        <p>
+                          <span>Farmer / Customer</span>
+                          <strong>{booking.farmer}</strong>
+                        </p>
+
+                        <p>
+                          <span>Crop</span>
+                          <strong>{booking.crop || '—'}</strong>
+                        </p>
+
+                        <p>
+                          <span>Quantity</span>
+                          <strong>{booking.quantity}</strong>
+                        </p>
+
+                        <p>
+                          <span>Village</span>
+                          <strong>{booking.village}</strong>
+                        </p>
+
+                        <p>
+                          <span>Scheduled date</span>
+                          <strong>{booking.date || '—'}</strong>
+                        </p>
+
+                        <p>
+                          <span>Mobile unit</span>
+                          <strong>
+                            {booking.assignedUnit || 'Not assigned'}
+                          </strong>
+                        </p>
+                      </div>
+
+                      {booking.status !== 'Completed' &&
+                        booking.status !== 'Cancelled' && (
+                          <div className="vendor-booking-actions">
+                            {booking.status === 'Pending' && (
+                              <button
+                                disabled={updatingId === booking._id}
+                                onClick={() =>
+                                  updateBookingStatus(
+                                    booking._id,
+                                    'Confirmed'
+                                  )
+                                }
+                              >
+                                {updatingId === booking._id
+                                  ? 'Updating...'
+                                  : 'Confirm'}
+                              </button>
+                            )}
+
+                            {booking.status === 'Confirmed' && (
+                              <button
+                                disabled={updatingId === booking._id}
+                                onClick={() =>
+                                  updateBookingStatus(
+                                    booking._id,
+                                    'In Progress'
+                                  )
+                                }
+                              >
+                                {updatingId === booking._id
+                                  ? 'Updating...'
+                                  : 'Start Processing'}
+                              </button>
+                            )}
+
+                            {booking.status === 'In Progress' && (
+                              <button
+                                className="complete"
+                                disabled={updatingId === booking._id}
+                                onClick={() =>
+                                  updateBookingStatus(
+                                    booking._id,
+                                    'Completed'
+                                  )
+                                }
+                              >
+                                {updatingId === booking._id
+                                  ? 'Updating...'
+                                  : 'Mark Completed'}
+                              </button>
+                            )}
+                          </div>
+                        )}
+                    </article>
+                  ))}
+                </div>
+              )}
+            </section>
+
+            <VendorSupport />
+          </main>
+        </div>
+
+        <HarvestIQAssistant
+          tokenKey={TOKEN_KEY}
+          role="vendor"
+        />
       </div>
     )
   }
@@ -501,13 +568,13 @@ function VendorPortal() {
   return (
     <div className="vendor-page">
       <header className="vendor-topbar">
-        <div className="vendor-brand">
-          <span>🌱</span>
-          <div>
+        <a className="vendor-brand" href="/">
+          <img src="/harvestiq-logo.webp" alt="HarvestIQ" />
+          <span>
             <h2>HarvestIQ</h2>
             <p>VENDOR PORTAL</p>
-          </div>
-        </div>
+          </span>
+        </a>
 
         <a href="/">Main Portal</a>
       </header>
@@ -539,9 +606,7 @@ function VendorPortal() {
           onSubmit={handleSubmit}
         >
           <h2>
-            {mode === 'login'
-              ? 'Vendor Login'
-              : 'Vendor Registration'}
+            {mode === 'login' ? 'Vendor Login' : 'Vendor Registration'}
           </h2>
 
           {mode === 'register' && (

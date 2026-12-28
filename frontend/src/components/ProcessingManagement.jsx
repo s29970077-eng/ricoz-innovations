@@ -41,7 +41,7 @@ const getCurrentUser = () => {
     if (staff?.role === 'staff') return staff;
     if (admin?.role === 'admin') return admin;
   } catch (error) {
-    console.error('Unable to read user session:', error);
+    console.error('Unable to read user session.');
   }
 
   return null;
@@ -112,9 +112,7 @@ function ProcessingManagement() {
   const canView = hasProcessingPermission('view');
   const canAdd = hasProcessingPermission('add');
   const canEdit = hasProcessingPermission('edit');
-  const canDelete = hasProcessingPermission('delete');
-  const canManage = canEdit || canDelete;
-
+  const canManage = canEdit;
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [search, setSearch] = useState('');
@@ -421,30 +419,6 @@ function ProcessingManagement() {
     }
   };
 
-  const deleteJob = async (id) => {
-    if (!canDelete) return;
-
-    if (
-      !window.confirm(
-        'Are you sure you want to delete this processing job?'
-      )
-    ) {
-      return;
-    }
-
-    try {
-      await request(`/${id}`, { method: 'DELETE' });
-
-      setProcessingJobs(prev =>
-        prev.filter(job => job._id !== id)
-      );
-
-      if (editingId === id) resetForm();
-    } catch (err) {
-      setError(err.message);
-      alert(err.message);
-    }
-  };
 
   const getUnitName = (job) => {
     if (job.unit && typeof job.unit === 'object') {
@@ -925,7 +899,7 @@ function ProcessingManagement() {
                   const bookingLabel =
                     typeof job.booking === 'object'
                       ? job.booking?.bookingId || 'Linked'
-                      : job.booking || '—';
+                      : job.booking || 'Not linked';
 
                   return (
                     <tr key={job._id}>
@@ -933,7 +907,7 @@ function ProcessingManagement() {
                         {job.jobId || job._id}
                       </td>
 
-                      <td>{job.farmer || '—'}</td>
+                      <td>{job.farmer || '-'}</td>
                       <td>{bookingLabel}</td>
                       <td>{getUnitName(job)}</td>
 
@@ -973,7 +947,7 @@ function ProcessingManagement() {
 
                       <td>
                         {yieldValue === null
-                          ? '—'
+                          ? '-'
                           : `${yieldValue.toFixed(2)}%`}
                       </td>
 
@@ -1018,15 +992,6 @@ function ProcessingManagement() {
                               </button>
                             )}
 
-                            {canDelete && (
-                              <button
-                                type="button"
-                                className="processing-delete-btn"
-                                onClick={() => deleteJob(job._id)}
-                              >
-                                Delete
-                              </button>
-                            )}
                           </div>
                         </td>
                       )}

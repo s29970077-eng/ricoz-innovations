@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 
 const Farmer = require("../models/Farmer");
 const Booking = require("../models/Booking");
+const ProcessingJob = require("../models/ProcessingJob");
 
 const {
   protect,
@@ -13,20 +14,72 @@ const {
 
 const router = express.Router();
 
-// =====================================
-// SECURITY
-// =====================================
-
 router.use(protect);
 router.use(moduleAccess("farmers"));
 
+const ALLOWED_STATUSES = ["Active", "Inactive"];
+
 const validateId = (id) => mongoose.isValidObjectId(id);
 
-// =====================================
-// GET ALL FARMERS
-// GET /api/farmers
-// =====================================
+const validateText = (value, field, required = false) => {
+  if (value === undefined || value === null) {
+    return required ? `${field} is required` : null;
+  }
 
+  if (typeof value !== "string") {
+    return `${field} must be text`;
+  }
+
+  if (required && !value.trim()) {
+    return `${field} is required`;
+  }
+
+  return null;
+};
+
+const validateNumber = (value, field) => {
+  if (
+    value === null ||
+    value === "" ||
+    typeof value === "boolean" ||
+    !Number.isFinite(Number(value)) ||
+    Number(value) < 0
+  ) {
+    return `${field} must be a valid non-negative number`;
+  }
+
+  return null;
+};
+
+const validateCrops = (crops) => {
+  if (crops === undefined) return null;
+
+  if (
+    !Array.isArray(crops) ||
+    !crops.every(
+      (crop) =>
+        typeof crop === "string" &&
+        crop.trim().length > 0
+    )
+  ) {
+    return "Crops must be an array of non-empty text values";
+  }
+
+  return null;
+};
+
+const validateStatus = (status) => {
+  if (
+    status !== undefined &&
+    !ALLOWED_STATUSES.includes(status)
+  ) {
+    return "Status must be Active or Inactive";
+  }
+
+  return null;
+};
+
+// GET ALL FARMERS
 router.get("/", permissionForRequest("farmers"), async (req, res) => {
   try {
     const farmers = await Farmer.find().sort({ createdAt: -1 });
@@ -46,11 +99,7 @@ router.get("/", permissionForRequest("farmers"), async (req, res) => {
   }
 });
 
-// =====================================
 // ADD FARMER
-// POST /api/farmers
-// =====================================
-
 router.post("/", permissionForRequest("farmers"), async (req, res) => {
   try {
     const {
@@ -64,48 +113,70 @@ router.post("/", permissionForRequest("farmers"), async (req, res) => {
       crops,
       estimatedQuantity,
       status
-    } = req.body;
+    } = req.body || {};
 
-    if (
-      typeof name !== "string" ||
-      !name.trim() ||
-      typeof phone !== "string" ||
-      !phone.trim() ||
-      typeof village !== "string" ||
-      !village.trim()
-    ) {
+    for (const [field, value] of Object.entries({
+      name,
+      phone,
+      village
+    })) {
+      const error = validateText(value, field, true);
+
+      if (error) {
+        return res.status(400).json({
+          success: false,
+          message: error
+        });
+      }
+    }
+
+    for (const [field, value] of Object.entries({
+      email,
+      district,
+      state
+    })) {
+      const error = validateText(value, field);
+
+      if (error) {
+        return res.status(400).json({
+          success: false,
+          message: error
+        });
+      }
+    }
+
+    const cropError = validateCrops(crops);
+
+    if (cropError) {
       return res.status(400).json({
         success: false,
-        message: "Name, phone and village are required"
+        message: cropError
       });
     }
 
-    if (
-      landSize !== undefined &&
-      (!Number.isFinite(Number(landSize)) || Number(landSize) < 0)
-    ) {
+    const statusError = validateStatus(status);
+
+    if (statusError) {
       return res.status(400).json({
         success: false,
-        message: "Land size must be a valid non-negative number"
+        message: statusError
       });
     }
 
-    if (
-      estimatedQuantity !== undefined &&
-      (!Number.isFinite(Number(estimatedQuantity)) ||
-        Number(estimatedQuantity) < 0)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Estimated quantity must be a valid non-negative number"
-      });
-    }
+    for (const [field, value] of Object.entries({
+      landSize,
+      estimatedQuantity
+    })) {
+      if (value !== undefined) {
+        const error = validateNumber(value, field);
 
-    if (crops !== undefined && !Array.isArray(crops)) {
-      return res.status(400).json({
-        success: false,
-        message: "Crops must be provided as an array"
-      });
+        if (error) {
+          return res.status(400).json({
+            success: false,
+            message: error
+          });
+        }
+      }
     }
 
     const normalizedPhone = phone.trim();
@@ -129,10 +200,12 @@ router.post("/", permissionForRequest("farmers"), async (req, res) => {
       district: district?.trim() || "",
       state: state?.trim() || "Karnataka",
       landSize: landSize === undefined ? 0 : Number(landSize),
-      crops: crops || [],
+      crops: crops ? crops.map((crop) => crop.trim()) : [],
       estimatedQuantity:
-        estimatedQuantity === undefined ? 0 : Number(estimatedQuantity),
-      ...(status ? { status } : {})
+        estimatedQuantity === undefined
+          ? 0
+          : Number(estimatedQuantity),
+      ...(status !== undefined ? { status } : {})
     });
 
     return res.status(201).json({
@@ -150,10 +223,13 @@ router.post("/", permissionForRequest("farmers"), async (req, res) => {
       });
     }
 
-    if (error.name === "ValidationError") {
+    if (
+      error.name === "ValidationError" ||
+      error.name === "CastError"
+    ) {
       return res.status(400).json({
         success: false,
-        message: error.message
+        message: "Please provide valid farmer details"
       });
     }
 
@@ -164,14 +240,11 @@ router.post("/", permissionForRequest("farmers"), async (req, res) => {
   }
 });
 
-// =====================================
 // UPDATE FARMER
-// PUT /api/farmers/:id
-// =====================================
-
 router.put("/:id", permissionForRequest("farmers"), async (req, res) => {
   try {
     const { id } = req.params;
+    const body = req.body || {};
 
     if (!validateId(id)) {
       return res.status(400).json({
@@ -195,11 +268,11 @@ router.put("/:id", permissionForRequest("farmers"), async (req, res) => {
 
     const updates = {};
 
-    allowedFields.forEach((field) => {
-      if (req.body[field] !== undefined) {
-        updates[field] = req.body[field];
+    for (const field of allowedFields) {
+      if (body[field] !== undefined) {
+        updates[field] = body[field];
       }
-    });
+    }
 
     if (Object.keys(updates).length === 0) {
       return res.status(400).json({
@@ -208,27 +281,37 @@ router.put("/:id", permissionForRequest("farmers"), async (req, res) => {
       });
     }
 
-    if (updates.name !== undefined) {
-      if (typeof updates.name !== "string" || !updates.name.trim()) {
-        return res.status(400).json({
-          success: false,
-          message: "Valid farmer name is required"
-        });
-      }
+    for (const field of ["name", "phone", "village"]) {
+      if (updates[field] !== undefined) {
+        const error = validateText(updates[field], field, true);
 
-      updates.name = updates.name.trim();
+        if (error) {
+          return res.status(400).json({
+            success: false,
+            message: error
+          });
+        }
+
+        updates[field] = updates[field].trim();
+      }
+    }
+
+    for (const field of ["email", "district", "state"]) {
+      if (updates[field] !== undefined) {
+        const error = validateText(updates[field], field);
+
+        if (error) {
+          return res.status(400).json({
+            success: false,
+            message: error
+          });
+        }
+
+        updates[field] = updates[field].trim();
+      }
     }
 
     if (updates.phone !== undefined) {
-      if (typeof updates.phone !== "string" || !updates.phone.trim()) {
-        return res.status(400).json({
-          success: false,
-          message: "Valid phone number is required"
-        });
-      }
-
-      updates.phone = updates.phone.trim();
-
       const duplicatePhone = await Farmer.findOne({
         phone: updates.phone,
         _id: { $ne: id }
@@ -242,48 +325,40 @@ router.put("/:id", permissionForRequest("farmers"), async (req, res) => {
       }
     }
 
-    ["email", "village", "district", "state"].forEach((field) => {
+    for (const field of ["landSize", "estimatedQuantity"]) {
       if (updates[field] !== undefined) {
-        if (typeof updates[field] !== "string") {
-          throw new Error(`${field} must be text`);
+        const error = validateNumber(updates[field], field);
+
+        if (error) {
+          return res.status(400).json({
+            success: false,
+            message: error
+          });
         }
 
-        updates[field] = updates[field].trim();
+        updates[field] = Number(updates[field]);
       }
-    });
-
-    if (updates.landSize !== undefined) {
-      if (
-        !Number.isFinite(Number(updates.landSize)) ||
-        Number(updates.landSize) < 0
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Land size must be a valid non-negative number"
-        });
-      }
-
-      updates.landSize = Number(updates.landSize);
     }
 
-    if (updates.estimatedQuantity !== undefined) {
-      if (
-        !Number.isFinite(Number(updates.estimatedQuantity)) ||
-        Number(updates.estimatedQuantity) < 0
-      ) {
-        return res.status(400).json({
-          success: false,
-          message: "Estimated quantity must be a valid non-negative number"
-        });
-      }
+    const cropError = validateCrops(updates.crops);
 
-      updates.estimatedQuantity = Number(updates.estimatedQuantity);
-    }
-
-    if (updates.crops !== undefined && !Array.isArray(updates.crops)) {
+    if (cropError) {
       return res.status(400).json({
         success: false,
-        message: "Crops must be provided as an array"
+        message: cropError
+      });
+    }
+
+    if (updates.crops !== undefined) {
+      updates.crops = updates.crops.map((crop) => crop.trim());
+    }
+
+    const statusError = validateStatus(updates.status);
+
+    if (statusError) {
+      return res.status(400).json({
+        success: false,
+        message: statusError
       });
     }
 
@@ -311,25 +386,31 @@ router.put("/:id", permissionForRequest("farmers"), async (req, res) => {
   } catch (error) {
     console.error("Update farmer error:", error);
 
-    if (error.name === "ValidationError") {
-      return res.status(400).json({
+    if (error.code === 11000) {
+      return res.status(409).json({
         success: false,
-        message: error.message
+        message: "Another farmer already uses this phone number"
       });
     }
 
-    return res.status(400).json({
+    if (
+      error.name === "ValidationError" ||
+      error.name === "CastError"
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Please provide valid farmer details"
+      });
+    }
+
+    return res.status(500).json({
       success: false,
-      message: error.message || "Unable to update farmer"
+      message: "Unable to update farmer"
     });
   }
 });
 
-// =====================================
 // DELETE FARMER
-// DELETE /api/farmers/:id
-// =====================================
-
 router.delete("/:id", permissionForRequest("farmers"), async (req, res) => {
   try {
     const { id } = req.params;
@@ -350,14 +431,18 @@ router.delete("/:id", permissionForRequest("farmers"), async (req, res) => {
       });
     }
 
-    const linkedBooking = await Booking.findOne({
-      farmerId: String(farmer._id)
-    });
+    const farmerId = String(farmer._id);
 
-    if (linkedBooking) {
+    const [linkedBooking, linkedProcessingJob] = await Promise.all([
+      Booking.findOne({ farmerId }),
+      ProcessingJob.findOne({ farmerId: farmer._id })
+    ]);
+
+    if (linkedBooking || linkedProcessingJob) {
       return res.status(409).json({
         success: false,
-        message: "This farmer is linked to an existing booking and cannot be deleted"
+        message:
+          "This farmer is linked to an existing booking or processing job and cannot be deleted"
       });
     }
 

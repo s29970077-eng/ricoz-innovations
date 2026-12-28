@@ -1,7 +1,7 @@
 
 const API_BASE_URL = `${(
   import.meta.env.VITE_API_URL || "http://localhost:5000"
-).replace(/\/$/, "")}/api`;
+).replace(/\/+$/, "")}/api`;
 
 function getToken() {
   return localStorage.getItem("customer_token");
@@ -65,9 +65,12 @@ export function getMe() {
 }
 
 // Customer bookings
-export function createCustomerBooking(bookingData) {
+export function createCustomerBooking(bookingData, idempotencyKey) {
   return request("/bookings/customer", {
     method: "POST",
+    headers: {
+      "Idempotency-Key": idempotencyKey
+    },
     body: JSON.stringify(bookingData)
   });
 }

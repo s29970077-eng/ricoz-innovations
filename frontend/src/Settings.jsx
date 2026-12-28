@@ -48,7 +48,7 @@ function loadProfile() {
       company: 'HarvestIQ'
     }
   } catch (error) {
-    console.error('Error loading settings:', error)
+    console.error('Unable to load settings.')
     return defaultProfile
   }
 }
@@ -104,7 +104,7 @@ function Settings() {
       setMessage('HarvestIQ company profile saved successfully.')
       setMessageType('success')
     } catch (error) {
-      console.error('Error saving settings:', error)
+      console.error('Unable to save settings.')
       setSaved(false)
       setMessage('Unable to save settings. Please try again.')
       setMessageType('error')
@@ -150,7 +150,7 @@ function Settings() {
       setMessage('HarvestIQ backup downloaded successfully.')
       setMessageType('success')
     } catch (error) {
-      console.error('Backup error:', error)
+      console.error('Unable to create backup.')
       setMessage('Unable to create backup. Please try again.')
       setMessageType('error')
     }
@@ -240,7 +240,7 @@ function Settings() {
       window.location.reload()
 
     } catch (error) {
-      console.error('Restore error:', error)
+      console.error('Unable to restore backup.')
 
       setMessage(
         error.message.startsWith('Invalid') ||
@@ -277,10 +277,10 @@ function Settings() {
       <div className="settings-header">
         <div>
           <span className="settings-eyebrow">
-            HARVESTIQ · SMART AGRICULTURE
+            HARVESTIQ &#183; SMART AGRICULTURE
           </span>
 
-          <h1>Settings & Configuration ⚙️</h1>
+          <h1>Settings & Configuration &#9881;&#65039;</h1>
 
           <p>
             Manage company information, application preferences and data backups.
@@ -291,19 +291,19 @@ function Settings() {
       <div className="settings-overview">
 
         <div className="settings-overview-card">
-          <span>🏢 Company</span>
+          <span>&#127970; Company</span>
           <strong>HarvestIQ</strong>
           <small>Business profile</small>
         </div>
 
         <div className="settings-overview-card">
-          <span>💾 Saved Records</span>
+          <span>&#128190; Saved Records</span>
           <strong>{appKeys.length}</strong>
           <small>Application storage entries</small>
         </div>
 
         <div className="settings-overview-card">
-          <span>📦 Storage Used</span>
+          <span>&#128230; Storage Used</span>
           <strong>{storageKB} KB</strong>
           <small>Approximate application data size</small>
         </div>
@@ -320,7 +320,7 @@ function Settings() {
             <p>Maintain your organisation and administrator details.</p>
           </div>
 
-          <span className="settings-section-icon">🏢</span>
+          <span className="settings-section-icon">&#127970;</span>
         </div>
 
         <form onSubmit={handleSubmit}>
@@ -398,7 +398,7 @@ function Settings() {
 
           {saved && (
             <p className="settings-success">
-              ✓ Settings saved successfully!
+              &#10003; Settings saved successfully!
             </p>
           )}
 
@@ -415,7 +415,7 @@ function Settings() {
             <p>Manage basic application preferences.</p>
           </div>
 
-          <span className="settings-section-icon">🔔</span>
+          <span className="settings-section-icon">&#128276;</span>
         </div>
 
         <div className="settings-preference-row">
@@ -482,13 +482,13 @@ function Settings() {
             <p>Protect your locally stored HarvestIQ application records.</p>
           </div>
 
-          <span className="settings-section-icon">💾</span>
+          <span className="settings-section-icon">&#128190;</span>
         </div>
 
         <div className="settings-backup-grid">
 
           <div className="settings-backup-item">
-            <div className="settings-backup-icon">📥</div>
+            <div className="settings-backup-icon">&#128229;</div>
 
             <h3>Download Backup</h3>
 
@@ -507,7 +507,7 @@ function Settings() {
           </div>
 
           <div className="settings-backup-item">
-            <div className="settings-backup-icon">📤</div>
+            <div className="settings-backup-icon">&#128228;</div>
 
             <h3>Restore Backup</h3>
 
@@ -539,7 +539,7 @@ function Settings() {
           <strong>Current browser storage</strong>
 
           <span>
-            {appKeys.length} application entries · Approximately {storageKB} KB
+            {appKeys.length} application entries &#183; Approximately {storageKB} KB
           </span>
 
           <small>
@@ -561,7 +561,7 @@ function Settings() {
             <p>Application overview and data information.</p>
           </div>
 
-          <span className="settings-section-icon">🌾</span>
+          <span className="settings-section-icon">&#127806;</span>
         </div>
 
         <div className="settings-about-row">
@@ -593,7 +593,7 @@ function Settings() {
       )}
 
       <p className="settings-footer-note">
-        HarvestIQ · Smart Agricultural Processing Management System
+        HarvestIQ &#183; Smart Agricultural Processing Management System
       </p>
 
     </div>

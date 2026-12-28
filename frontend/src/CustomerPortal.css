@@ -417,3 +417,162 @@
   .cp-content, .cp-topbar { padding-left: 14px; padding-right: 14px; }
   .cp-nav-btn { padding: 10px 12px; font-size: 12px; }
 }
+
+/* HarvestIQ responsive refinements */
+
+.cp-root {
+  width: 100%;
+  overflow-x: hidden;
+}
+
+.cp-root .cp-main,
+.cp-root .cp-content {
+  min-width: 0;
+}
+
+.cp-root img {
+  max-width: 100%;
+}
+
+/* Tablet layout */
+@media (max-width: 900px) {
+  .cp-root .cp-sidebar {
+    position: relative;
+    width: 100%;
+    height: auto;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 16px;
+    overflow: visible;
+  }
+
+  .cp-root .cp-brand {
+    margin-bottom: 8px;
+  }
+
+  .cp-root .cp-navigation {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .cp-root .cp-nav-btn {
+    justify-content: center;
+    text-align: center;
+    min-height: 44px;
+  }
+
+  .cp-root .cp-theme-toggle {
+    align-self: flex-start;
+  }
+
+  .cp-root .cp-content {
+    padding: 24px 20px 40px;
+  }
+}
+
+/* Mobile layout */
+@media (max-width: 600px) {
+  .cp-root .cp-sidebar {
+    padding: 14px;
+  }
+
+  .cp-root .cp-brand {
+    font-size: 21px;
+  }
+
+  .cp-root .cp-navigation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cp-root .cp-nav-btn {
+    justify-content: flex-start;
+    padding: 11px 10px;
+    font-size: 12px;
+  }
+
+  .cp-root .cp-topbar {
+    padding: 17px;
+    gap: 12px;
+  }
+
+  .cp-root .cp-topbar h2 {
+    font-size: 22px;
+  }
+
+  .cp-root .cp-content {
+    padding: 17px 13px 32px;
+  }
+
+  .cp-root .cp-grid-4,
+  .cp-root .cp-grid-2 {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .cp-root .cp-banner {
+    border-radius: 14px;
+    padding: 22px 17px;
+  }
+
+  .cp-root .cp-banner h3 {
+    font-size: 22px;
+  }
+
+  .cp-root .cp-stat-value {
+    font-size: 29px;
+    margin: 13px 0 7px;
+  }
+
+  .cp-root .cp-section-title,
+  .cp-root .cp-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .cp-root .cp-table-wrap {
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .cp-root .cp-table {
+    min-width: 620px;
+  }
+
+  .cp-root .cp-profile {
+    align-items: flex-start;
+  }
+
+  .cp-root .cp-profile-actions {
+    width: 100%;
+  }
+
+  .cp-root .cp-profile-actions button,
+  .cp-root .cp-profile-actions .cp-btn {
+    flex: 1;
+  }
+
+  .cp-root input,
+  .cp-root select,
+  .cp-root textarea {
+    width: 100%;
+    min-width: 0;
+  }
+}
+
+/* Extra-small phones */
+@media (max-width: 380px) {
+  .cp-root .cp-navigation {
+    grid-template-columns: 1fr;
+  }
+
+  .cp-root .cp-content {
+    padding-left: 10px;
+    padding-right: 10px;
+  }
+
+  .cp-root .cp-card {
+    padding: 14px;
+  }
+}

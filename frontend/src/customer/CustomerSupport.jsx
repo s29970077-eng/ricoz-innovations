@@ -32,18 +32,25 @@ export default function CustomerSupport() {
     return data;
   }, [token]);
 
-  const loadTickets = useCallback(async () => {
-    try {
-      setLoading(true);
-      const data = await request("/customer/mine");
-      setTickets(data.tickets || []);
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  }, [request]);
+ const loadTickets = useCallback(async () => {
+  try {
+    setLoading(true);
+    setError("");
 
+    if (!token) {
+      setTickets([]);
+      throw new Error("Please log in to access your support tickets.");
+    }
+
+    const data = await request("/customer/mine");
+    setTickets(data.tickets || []);
+  } catch (err) {
+    setTickets([]);
+    setError(err.message);
+  } finally {
+    setLoading(false);
+  }
+}, [request, token]);
   useEffect(() => {
     loadTickets();
   }, [loadTickets]);
@@ -157,7 +164,7 @@ export default function CustomerSupport() {
       <h3 style={{ margin: "25px 0 14px" }}>My Support Tickets</h3>
 
       {loading && <p>Loading tickets...</p>}
-      {!loading && tickets.length === 0 && <p style={{ color: "#66756b" }}>You haven't raised any support tickets yet.</p>}
+      {!loading && !error && tickets.length === 0 && <p style={{ color: "#66756b" }}>You haven't raised any support tickets yet.</p>}
 
       {tickets.map(ticket => (
         <article key={ticket._id} style={card}>

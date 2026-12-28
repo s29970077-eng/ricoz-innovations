@@ -566,3 +566,188 @@
     align-items: stretch;
   }
 }
+
+/* Responsive layout improvements for split-screen workspaces */
+.units-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  padding: clamp(14px, 2vw, 28px);
+}
+
+.units-page *,
+.units-page *::before,
+.units-page *::after {
+  box-sizing: border-box;
+}
+
+.units-header {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.units-summary {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+}
+
+.unit-status-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+}
+
+.oil-fleet-banner {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+.oil-fleet-banner > div:nth-child(2) {
+  min-width: 0;
+}
+
+.unit-status-overview,
+.unit-form-card,
+.unit-table-card {
+  min-width: 0;
+}
+
+.unit-form-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.unit-table-heading {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.unit-table-wrap {
+  max-width: 100%;
+  -webkit-overflow-scrolling: touch;
+}
+
+.unit-filters {
+  min-width: 0;
+}
+
+.unit-filters select {
+  max-width: 100%;
+}
+
+@media (max-width: 900px) {
+  .units-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .unit-status-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .unit-table-heading {
+    align-items: stretch;
+  }
+
+  .unit-search {
+    width: 100%;
+  }
+}
+
+@media (max-width: 600px) {
+  .units-page {
+    padding: 12px;
+  }
+
+  .units-summary,
+  .unit-status-grid,
+  .unit-form-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .unit-form-card,
+  .unit-table-card,
+  .unit-status-overview {
+    padding: 16px;
+  }
+
+  .unit-form-actions {
+    flex-direction: column;
+  }
+
+  .unit-form-actions button {
+    width: 100%;
+  }
+
+  .oil-fleet-banner {
+    padding: 16px;
+  }
+
+  .unit-utilization-heading {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+}
+
+.unit-gps-btn {
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 7px;
+  background: #e8f4ec;
+  color: #247044;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.unit-gps-btn:hover {
+  background: #d5ebdc;
+}
+
+.unit-gps-stop-btn {
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 7px;
+  background: #fff0ed;
+  color: #b7443b;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.unit-gps-error {
+  margin: 12px 0;
+  padding: 12px 15px;
+  border-radius: 8px;
+  background: #fff0ed;
+  color: #a33b32;
+  font-size: 13px;
+}
+
+.unit-gps-active {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 12px 0;
+  padding: 12px 15px;
+  border: 1px solid #cce6d3;
+  border-radius: 8px;
+  background: #f0f8f2;
+  color: #28613d;
+  font-size: 13px;
+}
+
+.unit-gps-coordinate-label {
+  display: block;
+  margin-top: 4px;
+  color: #247044;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.unit-gps-active span {
+  color: #55735e;
+}
+
+@media (max-width: 600px) {
+  .unit-gps-active {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

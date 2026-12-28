@@ -20,7 +20,6 @@ const processingJobSchema = new mongoose.Schema({
   },
   farmerId: {
     type: mongoose.Schema.Types.ObjectId,
-    ref: "User",
     default: null
   },
   vendor: {

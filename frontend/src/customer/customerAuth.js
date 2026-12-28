@@ -1,3 +1,6 @@
+
+import { clearPendingBookingRequest } from "./NewBooking";
+
 const TOKEN_KEY = "customer_token";
 const USER_KEY = "customer_user";
 
@@ -21,6 +24,9 @@ export function getCustomerUser() {
 export function clearCustomerSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
+
+  // Clear unfinished booking data when the customer logs out.
+  clearPendingBookingRequest();
 }
 
 // Account-specific customer profile preferences
@@ -39,21 +45,14 @@ export function readCustomerPreference(user, preference) {
   return localStorage.getItem(key) || "";
 }
 
-export function writeCustomerPreference(
-  user,
-  preference,
-  value
-) {
+export function writeCustomerPreference(user, preference, value) {
   const key = preferenceKey(user, preference);
   if (!key) return;
 
   localStorage.setItem(key, value);
 }
 
-export function removeCustomerPreference(
-  user,
-  preference
-) {
+export function removeCustomerPreference(user, preference) {
   const key = preferenceKey(user, preference);
   if (!key) return;
 

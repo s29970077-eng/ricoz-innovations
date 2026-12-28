@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import './Farmers.css'
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000'
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '')
 
 function getCurrentUser() {
   try {
@@ -12,16 +12,20 @@ function getCurrentUser() {
     const admin = JSON.parse(localStorage.getItem('harvestiq_admin_user') || 'null')
     if (admin?.role === 'admin') return admin
   } catch (error) {
-    console.error('Unable to read user session:', error)
+    console.error('Unable to read user session.')
   }
   return null
 }
+function getToken(user) {
+  if (user?.role === 'admin') {
+    return localStorage.getItem('harvestiq_admin_token')
+  }
 
-function getToken() {
-  return (
-    localStorage.getItem('harvestiq_admin_token') ||
-    localStorage.getItem('harvestiq_staff_token')
-  )
+  if (user?.role === 'staff') {
+    return localStorage.getItem('harvestiq_staff_token')
+  }
+
+  return null
 }
 
 function getFarmerId(farmer) {
@@ -88,7 +92,7 @@ function Farmers() {
   const showActions = canEdit || canDelete
 
   const apiRequest = async (path, options = {}) => {
-    const token = getToken()
+    const token = getToken(currentUser)
 
     if (!token) {
       throw new Error('Your login session was not found. Please log in again.')
@@ -386,7 +390,7 @@ function Farmers() {
       </div>
 
       <div className="farmer-intro-card">
-        <div className="farmer-intro-icon">🌾</div>
+        <div className="farmer-intro-icon">&#127806;</div>
         <div>
           <span>FARMER-CENTRIC PROCESSING</span>
           <h2>Bringing Oil Processing Closer to Farmers</h2>
@@ -404,7 +408,7 @@ function Farmers() {
               <span>FARMER REGISTRATION</span>
               <h2>{editId !== null ? 'Update Farmer Details' : 'Register New Farmer'}</h2>
             </div>
-            <button type="button" onClick={closeForm}>✕</button>
+            <button type="button" onClick={closeForm}>&#10005;</button>
           </div>
 
           <form onSubmit={handleSubmit}>
@@ -545,9 +549,9 @@ function Farmers() {
                       <td>{farmer.phone}</td>
                       <td>{farmer.village}</td>
                       <td>{farmer.district}</td>
-                      <td>{farmer.landSize || '—'}</td>
-                      <td>{getFarmerCrop(farmer) || '—'}</td>
-                      <td>{farmer.estimatedQuantity || '—'}</td>
+                      <td>{farmer.landSize || '\u2014'}</td>
+                      <td>{getFarmerCrop(farmer) || '\u2014'}</td>
+                      <td>{farmer.estimatedQuantity || '\u2014'}</td>
                       {showActions && (
                         <td>
                           <div className="farmer-actions">

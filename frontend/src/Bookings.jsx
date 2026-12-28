@@ -156,7 +156,7 @@ function Bookings() {
     b.service?.toLowerCase().includes('cold press')
   ).length
 
-  const activeServices = services.filter(s => s.status === 'Active')
+ const activeServices = Array.isArray(services) ? services : []
 
   const handleChange = e => {
     const { name, value } = e.target

@@ -2,30 +2,36 @@
 import { useState } from 'react'
 import './PublicLanding.css'
 
+import farmBanner from './customer/harvestiq-farm-banner-v2.jpg'
+import oilImage from './customer/oil-extraction.jpg'
+import cleaningImage from './customer/cleaning.jpg'
+import gradingImage from './customer/grading.jpg'
+import dehydrationImage from './customer/dehydration.jpg'
+
 const services = [
   {
-    icon: 'OIL',
     title: 'Cold Press Oil Extraction',
-    description:
-      'Extract quality oil from agricultural seeds using cold-press processing.'
+    description: 'Extract quality oil from agricultural seeds using cold-press processing.',
+    image: oilImage,
+    alt: 'Cold press oil extraction service'
   },
   {
-    icon: 'C',
     title: 'Cleaning',
-    description:
-      'Remove dust, dirt and unwanted materials from agricultural produce.'
+    description: 'Remove dust, dirt and unwanted materials from agricultural produce.',
+    image: cleaningImage,
+    alt: 'Agricultural produce cleaning service'
   },
   {
-    icon: 'G',
     title: 'Grading',
-    description:
-      'Sort agricultural produce based on quality, size and standards.'
+    description: 'Sort agricultural produce based on quality, size and standards.',
+    image: gradingImage,
+    alt: 'Agricultural produce grading service'
   },
   {
-    icon: 'D',
     title: 'Dehydration',
-    description:
-      'Reduce moisture content to support better storage and preservation.'
+    description: 'Reduce moisture content to support better storage and preservation.',
+    image: dehydrationImage,
+    alt: 'Agricultural dehydration service'
   }
 ]
 
@@ -49,7 +55,7 @@ function PublicLanding() {
           aria-expanded={menuOpen}
           onClick={() => setMenuOpen(!menuOpen)}
         >
-          ☰
+          &#9776;
         </button>
 
         <nav className={menuOpen ? 'public-nav open' : 'public-nav'}>
@@ -100,8 +106,8 @@ function PublicLanding() {
 
           <div className="public-hero-visual">
             <img
-              src="https://images.unsplash.com/photo-1500382017468-9049fed747ef?auto=format&fit=crop&w=1100&q=85"
-              alt="Green agricultural farmland"
+              src={farmBanner}
+              alt="HarvestIQ agricultural farmland and farming operations"
             />
             <div className="public-image-caption">
               <strong>HarvestIQ</strong>
@@ -162,11 +168,19 @@ function PublicLanding() {
           </div>
 
           <div className="public-service-grid">
-            {services.map(service => (
+            {services.map((service, index) => (
               <article className="public-service-card" key={service.title}>
-                <div className="public-service-icon">{service.icon}</div>
-                <h3>{service.title}</h3>
-                <p>{service.description}</p>
+                <div className="public-service-image">
+                  <img src={service.image} alt={service.alt} loading="lazy" />
+                  <span className="public-service-number">
+                    0{index + 1}
+                  </span>
+                </div>
+                <div className="public-service-content">
+                  <h3>{service.title}</h3>
+                  <p>{service.description}</p>
+                  <a href="/customer">Explore service →</a>
+                </div>
               </article>
             ))}
           </div>
@@ -176,9 +190,7 @@ function PublicLanding() {
           <div className="public-section-heading">
             <span className="public-eyebrow">GET STARTED</span>
             <h2>Access your HarvestIQ portal</h2>
-            <p>
-              Choose the portal that matches your role.
-            </p>
+            <p>Choose the portal that matches your role.</p>
           </div>
 
           <div className="public-portal-grid">

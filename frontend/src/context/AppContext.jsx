@@ -1,6 +1,7 @@
 ﻿
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState
@@ -93,7 +94,7 @@ const readStoredUser = key => {
     const value = localStorage.getItem(key)
     return value ? JSON.parse(value) : null
   } catch (error) {
-    console.error(`Unable to read ${key}:`, error)
+    console.error('Unable to read stored user data.')
     return null
   }
 }
@@ -111,41 +112,29 @@ const getLoginSession = () => {
         ? window.location.pathname.toLowerCase()
         : ''
 
-    // Respect the portal currently being accessed.
-    if (pathname.startsWith('/staff') && staffToken) {
-      return {
-        token: staffToken,
-        role: 'staff',
-        user: staffUser || {}
-      }
+    // Never allow one portal to borrow another portal's session.
+    if (pathname.startsWith('/staff')) {
+      return staffToken
+        ? { token: staffToken, role: 'staff', user: staffUser || {} }
+        : null
     }
 
-    if (pathname.startsWith('/admin') && adminToken) {
-      return {
-        token: adminToken,
-        role: 'admin',
-        user: adminUser || {}
-      }
+    if (pathname.startsWith('/admin')) {
+      return adminToken
+        ? { token: adminToken, role: 'admin', user: adminUser || {} }
+        : null
     }
 
-    // Default portal fallback.
+    // Fallback only for routes outside the Admin and Staff portals.
     if (adminToken) {
-      return {
-        token: adminToken,
-        role: 'admin',
-        user: adminUser || {}
-      }
+      return { token: adminToken, role: 'admin', user: adminUser || {} }
     }
 
     if (staffToken) {
-      return {
-        token: staffToken,
-        role: 'staff',
-        user: staffUser || {}
-      }
+      return { token: staffToken, role: 'staff', user: staffUser || {} }
     }
   } catch (error) {
-    console.error('Unable to read login session:', error)
+    console.error('Unable to read login session.')
   }
 
   return null
@@ -205,20 +194,36 @@ export function AppProvider({ children }) {
 
   const [loadingBackendData, setLoadingBackendData] = useState(true)
   const [backendDataError, setBackendDataError] = useState('')
+  const [backendDataReload, setBackendDataReload] = useState(0)
+
+  // Allows pages such as Reports to refresh centrally loaded data.
+  const refreshBackendData = useCallback(() => {
+    setBackendDataReload(current => current + 1)
+  }, [])
 
   useEffect(() => {
     let active = true
 
     const loadBackendData = async () => {
+      setLoadingBackendData(true)
+
       const session = getLoginSession()
 
       if (!session?.token) {
         if (active) {
+          setFarmers([])
+          setBookings([])
+          setServices([])
+          setUnits([])
+          setPayments([])
+          setProcessingJobs([])
+
           setBackendDataError(
-            'No login session found. Showing locally saved data.'
+            'Please log in to access application records.'
           )
           setLoadingBackendData(false)
         }
+
         return
       }
 
@@ -275,6 +280,7 @@ export function AppProvider({ children }) {
           if (!canLoadModule(session, module)) setter([])
         })
       }
+
       const permittedEndpoints = endpoints.filter(endpoint =>
         canLoadModule(session, endpoint.module)
       )
@@ -312,22 +318,22 @@ export function AppProvider({ children }) {
         const failedEndpoints = []
 
         results.forEach((result, index) => {
+          const endpoint = permittedEndpoints[index]
+
           if (result.status === 'fulfilled') {
-            const { endpoint, records } = result.value
+            const { records } = result.value
 
             if (records !== null) {
               endpoint.setter(records)
             } else {
+              endpoint.setter([])
               failedEndpoints.push(endpoint.url)
             }
           } else {
-            failedEndpoints.push(permittedEndpoints[index].url)
+            endpoint.setter([])
+            failedEndpoints.push(endpoint.url)
 
-            console.error(
-              'Backend loading error:',
-              permittedEndpoints[index].url,
-              result.reason
-            )
+            console.error('Backend data loading failed.')
           }
         })
 
@@ -354,7 +360,7 @@ export function AppProvider({ children }) {
     return () => {
       active = false
     }
-  }, [])
+  }, [backendDataReload])
 
   useEffect(() => {
     saveData('ricoz_farmers', farmers)
@@ -394,7 +400,8 @@ export function AppProvider({ children }) {
     processingJobs,
     setProcessingJobs,
     loadingBackendData,
-    backendDataError
+    backendDataError,
+    refreshBackendData
   }
 
   return (

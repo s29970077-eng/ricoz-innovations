@@ -3,19 +3,40 @@ import { useState } from 'react'
 import { useApp } from './context/AppContext'
 import './Services.css'
 
-function getCurrentUser() {
+const API_BASE = (
+  import.meta.env.VITE_API_URL || 'http://localhost:5000'
+).replace(/\/+$/, '')
+
+function getCurrentSession() {
   try {
-    const staff = JSON.parse(
-      localStorage.getItem('harvestiq_staff_user') || 'null'
-    )
+    const pathname = window.location.pathname.toLowerCase()
 
-    if (staff?.role === 'staff') return staff
+    const adminToken = localStorage.getItem('harvestiq_admin_token')
+    const staffToken = localStorage.getItem('harvestiq_staff_token')
 
-    const admin = JSON.parse(
+    const adminUser = JSON.parse(
       localStorage.getItem('harvestiq_admin_user') || 'null'
     )
 
-    if (admin?.role === 'admin') return admin
+    const staffUser = JSON.parse(
+      localStorage.getItem('harvestiq_staff_user') || 'null'
+    )
+
+    if (pathname.startsWith('/staff') && staffToken) {
+      return { token: staffToken, user: staffUser }
+    }
+
+    if (pathname.startsWith('/admin') && adminToken) {
+      return { token: adminToken, user: adminUser }
+    }
+
+    if (adminToken) {
+      return { token: adminToken, user: adminUser }
+    }
+
+    if (staffToken) {
+      return { token: staffToken, user: staffUser }
+    }
 
     return null
   } catch {
@@ -26,7 +47,10 @@ function getCurrentUser() {
 function Services() {
   const { services = [], setServices } = useApp()
 
-  const currentUser = getCurrentUser()
+  const session = getCurrentSession()
+  const currentUser = session?.user
+  const token = session?.token
+
   const isAdmin = currentUser?.role === 'admin'
   const isStaff = currentUser?.role === 'staff'
 
@@ -56,13 +80,15 @@ function Services() {
   const [showForm, setShowForm] = useState(false)
   const [editId, setEditId] = useState(null)
   const [search, setSearch] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [busyServiceId, setBusyServiceId] = useState(null)
 
   const emptyForm = {
     name: '',
     description: '',
     rate: '',
     unit: 'kg',
-    status: 'Active',
+    status: 'Active'
   }
 
   const [form, setForm] = useState(emptyForm)
@@ -87,6 +113,10 @@ function Services() {
     service => service.status === 'Active'
   ).length
 
+  const upcomingCount = safeServices.filter(
+    service => service.status === 'Upcoming'
+  ).length
+
   const inactiveCount = safeServices.filter(
     service => service.status === 'Inactive'
   ).length
@@ -100,6 +130,31 @@ function Services() {
     )
   })
 
+  const apiRequest = async (path, options = {}) => {
+    if (!token) {
+      throw new Error('Your session has expired. Please log in again.')
+    }
+
+    const response = await fetch(`${API_BASE}/api/services${path}`, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+        ...options.headers
+      }
+    })
+
+    const result = await response.json().catch(() => ({}))
+
+    if (!response.ok) {
+      throw new Error(
+        result.message || 'The service operation could not be completed.'
+      )
+    }
+
+    return result
+  }
+
   const handleChange = event => {
     const { name, value } = event.target
 
@@ -109,8 +164,16 @@ function Services() {
     }))
   }
 
-  const handleSubmit = event => {
+  const closeForm = () => {
+    setShowForm(false)
+    setEditId(null)
+    setForm(emptyForm)
+  }
+
+  const handleSubmit = async event => {
     event.preventDefault()
+
+    if (saving) return
 
     if (editId !== null && !canEdit) {
       alert('You do not have permission to edit services.')
@@ -126,6 +189,11 @@ function Services() {
 
     if (!serviceName) {
       alert('Please enter a service name.')
+      return
+    }
+
+    if (!['Active', 'Upcoming', 'Inactive'].includes(form.status)) {
+      alert('Please select a valid service status.')
       return
     }
 
@@ -151,31 +219,51 @@ function Services() {
     }
 
     const serviceData = {
-      ...form,
       name: serviceName,
       description: form.description.trim(),
-      rate
+      rate,
+      unit: form.unit,
+      status: form.status
     }
 
-    if (editId !== null) {
-      setServices(previous =>
-        previous.map(service =>
-          String(service.id || service._id) === String(editId)
-            ? { ...service, ...serviceData }
-            : service
-        )
-      )
-    } else {
-      setServices(previous => [
-        ...previous,
+    setSaving(true)
+
+    try {
+      const isEditing = editId !== null
+
+      const result = await apiRequest(
+        isEditing ? `/${encodeURIComponent(editId)}` : '',
         {
-          ...serviceData,
-          id: `SRV${Date.now()}`
+          method: isEditing ? 'PUT' : 'POST',
+          body: JSON.stringify(serviceData)
         }
-      ])
-    }
+      )
 
-    closeForm()
+      if (!result.service) {
+        throw new Error('The backend did not return the saved service.')
+      }
+
+      const savedService = result.service
+
+      if (isEditing) {
+        setServices(previous =>
+          previous.map(service =>
+            String(service.id || service._id) === String(editId)
+              ? savedService
+              : service
+          )
+        )
+      } else {
+        setServices(previous => [...previous, savedService])
+      }
+
+      closeForm()
+      alert(result.message || 'Service saved successfully.')
+    } catch (error) {
+      alert(error.message || 'Unable to save service.')
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleEdit = service => {
@@ -189,14 +277,16 @@ function Services() {
       description: service.description || '',
       rate: String(service.rate ?? service.price ?? ''),
       unit: service.unit || 'kg',
-      status: service.status || 'Active',
+      status: ['Active', 'Upcoming', 'Inactive'].includes(service.status)
+        ? service.status
+        : 'Active'
     })
 
     setEditId(service.id || service._id)
     setShowForm(true)
   }
 
-  const handleDelete = service => {
+  const handleDelete = async service => {
     if (!canDelete) {
       alert('You do not have permission to delete services.')
       return
@@ -207,41 +297,88 @@ function Services() {
       return
     }
 
+    const id = service.id || service._id
+
+    if (!id) {
+      alert('Unable to identify this service.')
+      return
+    }
+
     if (!window.confirm(`Are you sure you want to delete ${service.name}?`)) {
       return
     }
 
-    const id = service.id || service._id
+    if (busyServiceId !== null) return
 
-    setServices(previous =>
-      previous.filter(item =>
-        String(item.id || item._id) !== String(id)
+    setBusyServiceId(String(id))
+
+    try {
+      const result = await apiRequest(`/${encodeURIComponent(id)}`, {
+        method: 'DELETE'
+      })
+
+      setServices(previous =>
+        previous.filter(item =>
+          String(item.id || item._id) !== String(id)
+        )
       )
-    )
+
+      alert(result.message || 'Service deleted successfully.')
+    } catch (error) {
+      alert(error.message || 'Unable to delete service.')
+    } finally {
+      setBusyServiceId(null)
+    }
   }
 
-  const toggleStatus = id => {
+  const toggleStatus = async id => {
     if (!canEdit) {
       alert('You do not have permission to change service status.')
       return
     }
 
-    setServices(previous =>
-      previous.map(service =>
-        String(service.id || service._id) === String(id)
-          ? {
-              ...service,
-              status: service.status === 'Active' ? 'Inactive' : 'Active'
-            }
-          : service
-      )
+    if (busyServiceId !== null) return
+
+    const service = safeServices.find(
+      item => String(item.id || item._id) === String(id)
     )
+
+    if (!service) {
+      alert('Service not found.')
+      return
+    }
+
+    const nextStatus =
+      service.status === 'Active' ? 'Inactive' : 'Active'
+
+    setBusyServiceId(String(id))
+
+    try {
+      const result = await apiRequest(`/${encodeURIComponent(id)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: nextStatus })
+      })
+
+      if (!result.service) {
+        throw new Error('The backend did not return the updated service.')
+      }
+
+      setServices(previous =>
+        previous.map(item =>
+          String(item.id || item._id) === String(id)
+            ? result.service
+            : item
+        )
+      )
+    } catch (error) {
+      alert(error.message || 'Unable to update service status.')
+    } finally {
+      setBusyServiceId(null)
+    }
   }
 
-  const closeForm = () => {
-    setShowForm(false)
-    setEditId(null)
-    setForm(emptyForm)
+  const getToggleLabel = status => {
+    return status === 'Active' ? 'Deactivate' : 'Activate'
   }
 
   const openAddForm = () => {
@@ -258,6 +395,8 @@ function Services() {
   const renderServiceCard = service => {
     const id = service.id || service._id
     const price = service.rate ?? service.price ?? 0
+    const status = service.status || 'Active'
+    const isBusy = busyServiceId === String(id)
 
     return (
       <div className="service-card" key={id}>
@@ -265,8 +404,8 @@ function Services() {
           <div>
             <h2>{service.name}</h2>
 
-            <span className={`service-status ${(service.status || 'Active').toLowerCase()}`}>
-              {service.status || 'Active'}
+            <span className={`service-status ${status.toLowerCase()}`}>
+              {status}
             </span>
           </div>
 
@@ -283,12 +422,18 @@ function Services() {
         <div className="service-card-actions">
           {canEdit && (
             <>
-              <button onClick={() => handleEdit(service)}>
+              <button
+                onClick={() => handleEdit(service)}
+                disabled={isBusy || saving}
+              >
                 Edit
               </button>
 
-              <button onClick={() => toggleStatus(id)}>
-                {service.status === 'Active' ? 'Deactivate' : 'Activate'}
+              <button
+                onClick={() => toggleStatus(id)}
+                disabled={isBusy || saving}
+              >
+                {isBusy ? 'Updating...' : getToggleLabel(status)}
               </button>
             </>
           )}
@@ -297,8 +442,9 @@ function Services() {
             <button
               className="service-delete"
               onClick={() => handleDelete(service)}
+              disabled={isBusy || saving}
             >
-              Delete
+              {isBusy ? 'Deleting...' : 'Delete'}
             </button>
           )}
         </div>
@@ -325,16 +471,14 @@ function Services() {
       <div className="services-header">
         <div>
           <span className="services-eyebrow">HARVESTIQ</span>
-
           <h1>Processing Services</h1>
-
           <p>
             Mobile agricultural processing solutions for farming communities.
           </p>
         </div>
 
         {canAdd && (
-          <button onClick={openAddForm}>
+          <button onClick={openAddForm} disabled={saving}>
             + Add Service
           </button>
         )}
@@ -351,6 +495,12 @@ function Services() {
           <span>Active Services</span>
           <h2>{activeCount}</h2>
           <small>Currently available</small>
+        </div>
+
+        <div className="service-summary-card">
+          <span>Upcoming Services</span>
+          <h2>{upcomingCount}</h2>
+          <small>Not yet available for booking</small>
         </div>
 
         <div className="service-summary-card">
@@ -423,18 +573,27 @@ function Services() {
                   onChange={handleChange}
                 >
                   <option value="Active">Active</option>
+                  <option value="Upcoming">Upcoming</option>
                   <option value="Inactive">Inactive</option>
                 </select>
               </label>
             </div>
 
             <div className="service-form-actions">
-              <button type="button" onClick={closeForm}>
+              <button
+                type="button"
+                onClick={closeForm}
+                disabled={saving}
+              >
                 Cancel
               </button>
 
-              <button type="submit">
-                {editId !== null ? 'Update Service' : 'Save Service'}
+              <button type="submit" disabled={saving}>
+                {saving
+                  ? 'Saving...'
+                  : editId !== null
+                    ? 'Update Service'
+                    : 'Save Service'}
               </button>
             </div>
           </form>
@@ -499,16 +658,22 @@ function Services() {
               <div className="featured-oil-actions">
                 {canEdit && (
                   <>
-                    <button onClick={() => handleEdit(featuredService)}>
+                    <button
+                      onClick={() => handleEdit(featuredService)}
+                      disabled={saving || busyServiceId !== null}
+                    >
                       Edit Service
                     </button>
 
-                    <button onClick={() =>
-                      toggleStatus(featuredService.id || featuredService._id)
-                    }>
-                      {featuredService.status === 'Active'
-                        ? 'Deactivate'
-                        : 'Activate'}
+                    <button
+                      onClick={() =>
+                        toggleStatus(
+                          featuredService.id || featuredService._id
+                        )
+                      }
+                      disabled={saving || busyServiceId !== null}
+                    >
+                      {getToggleLabel(featuredService.status || 'Active')}
                     </button>
                   </>
                 )}
@@ -521,7 +686,6 @@ function Services() {
       <div className="supporting-services-heading">
         <div>
           <h2>Supporting Agricultural Services</h2>
-
           <p>
             Additional services available through the HarvestIQ processing model.
           </p>

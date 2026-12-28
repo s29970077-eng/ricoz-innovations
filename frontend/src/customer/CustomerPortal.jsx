@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 import "./CustomerPortal.css";
 import { getMe } from "./customerApi";
@@ -18,6 +17,7 @@ import BookingHistory from "./BookingHistory";
 import BookingStatus from "./BookingStatus";
 import CustomerProfile from "./CustomerProfile";
 import CustomerSupport from "./CustomerSupport";
+import HarvestIQAssistant from "../components/HarvestIQAssistant";
 
 const THEME_KEY = "cp_theme";
 
@@ -30,7 +30,7 @@ const PAGES = [
   { key: "produce", label: "My Produce", icon: "♧" },
   { key: "payments", label: "Payments", icon: "₹" },
   { key: "invoices", label: "Invoices", icon: "▤" },
-  { key: "notifications", label: "Notifications", icon: "♢" },
+  { key: "notifications", label: "Notifications", icon: "♡" },
   { key: "profile", label: "My Profile", icon: "◉" },
   { key: "support", label: "Help & Support", icon: "?" },
   { key: "feedback", label: "Feedback", icon: "☆" },
@@ -85,32 +85,65 @@ export default function CustomerPortal() {
     setDark(next);
   }
 
+  // Verify customer session without deleting it during temporary server errors.
   useEffect(() => {
-    const token = getCustomerToken();
+    let active = true;
 
-    if (!token) {
-      setChecking(false);
-      return;
-    }
+    async function checkSession() {
+      const token = getCustomerToken();
 
-    getMe()
-      .then((data) => {
-        if (data.user.role !== "customer") {
-          throw new Error(
-            "This login is for customers only."
-          );
+      if (!token) {
+        if (active) setChecking(false);
+        return;
+      }
+
+      try {
+        const data = await getMe();
+
+        if (!data?.user || data.user.role !== "customer") {
+          clearCustomerSession();
+
+          if (active) {
+            setUser(null);
+            setNotice(
+              "Invalid customer session. Please log in again."
+            );
+          }
+
+          return;
         }
 
         saveCustomerSession(token, data.user);
-        setUser(data.user);
-      })
-      .catch(() => {
-        clearCustomerSession();
-        setNotice(
-          "Your session has ended. Please log in again."
-        );
-      })
-      .finally(() => setChecking(false));
+
+        if (active) {
+          setUser(data.user);
+          setNotice("");
+        }
+      } catch (error) {
+        if (error.status === 401 || error.status === 403) {
+          clearCustomerSession();
+
+          if (active) {
+            setUser(null);
+            setNotice(
+              "Your session has ended. Please log in again."
+            );
+          }
+        } else if (active) {
+          setNotice(
+            "Unable to verify your session because the server is temporarily unavailable. Your saved session has been kept. Please try again."
+          );
+        }
+      } finally {
+        if (active) setChecking(false);
+      }
+    }
+
+    checkSession();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
   function handleLoggedIn(loggedInUser) {
@@ -125,6 +158,7 @@ export default function CustomerPortal() {
     setAuthScreen("login");
     setPage("dashboard");
     setSelectedBookingId(null);
+    setNotice("");
   }
 
   function openBooking(bookingId) {
@@ -152,16 +186,12 @@ export default function CustomerPortal() {
         {authScreen === "login" ? (
           <CustomerLogin
             onLoggedIn={handleLoggedIn}
-            onGoToRegister={() =>
-              setAuthScreen("register")
-            }
+            onGoToRegister={() => setAuthScreen("register")}
           />
         ) : (
           <CustomerRegister
             onRegistered={handleLoggedIn}
-            onGoToLogin={() =>
-              setAuthScreen("login")
-            }
+            onGoToLogin={() => setAuthScreen("login")}
           />
         )}
       </div>
@@ -200,17 +230,17 @@ export default function CustomerPortal() {
               <button
                 type="button"
                 key={p.key}
-                className={`cp-nav-btn ${
-                  page === p.key ? "active" : ""
-                }`}
+                className={
+                  page === p.key
+                    ? "cp-nav-btn active"
+                    : "cp-nav-btn"
+                }
                 aria-current={
                   page === p.key ? "page" : undefined
                 }
                 onClick={() => setPage(p.key)}
               >
-                <span aria-hidden="true">
-                  {p.icon}
-                </span>
+                <span aria-hidden="true">{p.icon}</span>
                 {p.label}
               </button>
             ))}
@@ -242,9 +272,7 @@ export default function CustomerPortal() {
                 {photo ? (
                   <img src={photo} alt="Profile" />
                 ) : (
-                  (displayName || "C")
-                    .charAt(0)
-                    .toUpperCase()
+                  displayName.charAt(0).toUpperCase()
                 )}
               </div>
 
@@ -273,14 +301,10 @@ export default function CustomerPortal() {
               "feedback",
               "settings"
             ].includes(page) && (
-              <CustomerComingSoon
-                title={TITLES[page]}
-              />
+              <CustomerComingSoon title={TITLES[page]} />
             )}
 
-            {page === "profile" && (
-              <CustomerProfile />
-            )}
+            {page === "profile" && <CustomerProfile />}
 
             {page === "dashboard" && (
               <CustomerDashboard
@@ -291,20 +315,14 @@ export default function CustomerPortal() {
             )}
 
             {page === "new" && (
-              <NewBooking
-                onBooked={() => setPage("history")}
-              />
+              <NewBooking onBooked={() => setPage("history")} />
             )}
 
             {page === "history" && (
-              <BookingHistory
-                onOpenBooking={openBooking}
-              />
+              <BookingHistory onOpenBooking={openBooking} />
             )}
 
-            {page === "support" && (
-              <CustomerSupport />
-            )}
+            {page === "support" && <CustomerSupport />}
 
             {page === "status" && (
               <BookingStatus
@@ -315,6 +333,11 @@ export default function CustomerPortal() {
           </div>
         </div>
       </div>
+
+      <HarvestIQAssistant
+        tokenKey="customer_token"
+        role="customer"
+      />
     </div>
   );
 }
