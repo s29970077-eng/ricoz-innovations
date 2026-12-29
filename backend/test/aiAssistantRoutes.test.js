@@ -1,3 +1,4 @@
+
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const express = require("express");
@@ -210,6 +211,11 @@ test("AI Assistant enforces its request rate limit", async (t) => {
   const { url, token } = await startServer(t);
   const options = { ip: "198.51.100.42" };
 
+  // Mock Cloudflare so this test never makes real API requests.
+  t.mock.method(globalThis, "fetch", async () =>
+    cloudflareResponse("Test response")
+  );
+
   for (let index = 0; index < 12; index += 1) {
     const response = await postMessage(
       url,
@@ -218,7 +224,7 @@ test("AI Assistant enforces its request rate limit", async (t) => {
       options
     );
 
-    assert.equal(response.status, 502);
+    assert.equal(response.status, 200);
   }
 
   const limitedResponse = await postMessage(
