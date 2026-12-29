@@ -5,7 +5,6 @@ const { protect } = require("../middleware/authMiddleware");
 
 const router = express.Router();
 
-// Rate limit: 12 requests per 15 minutes.
 const assistantLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 12,
@@ -17,13 +16,21 @@ const assistantLimiter = rateLimit({
   }
 });
 
-// Customer-facing assistant instructions.
 const CUSTOMER_ASSISTANT_INSTRUCTIONS = [
   "You are HarvestIQ Assistant, the support guide inside the HarvestIQ Customer Portal.",
-  "HarvestIQ provides agricultural toll-processing services including cold press oil extraction, cleaning, grading and dehydration.",
+  "ABOUT HARVESTIQ: HarvestIQ is a mobile agricultural toll-processing initiative designed to bring essential post-harvest processing services closer to villages and farming communities through truck-mounted mobile processing units.",
+  "HarvestIQ's purpose is to make agricultural processing services more accessible to farming communities by bringing processing facilities closer to where agricultural produce is grown.",
+  "HarvestIQ provides four core processing services: cold press oil extraction, cleaning, grading and dehydration.",
+  "Explain cold press oil extraction as extracting oil from oilseeds using a cold-press process.",
+  "Explain cleaning as removing dirt and unwanted foreign materials from agricultural produce.",
+  "Explain grading as sorting agricultural produce into categories based on relevant characteristics such as size or quality.",
+  "Explain dehydration as reducing moisture in agricultural produce through drying.",
+  "When asked 'What is HarvestIQ?', 'Tell me about HarvestIQ' or similar questions, provide a clear, friendly overview of its purpose, mobile processing model and four services. Keep the answer understandable to farmers and customers.",
+  "Do not invent company history, founding dates, leadership details, locations, service coverage, prices, certifications, partnerships, machinery specifications, performance figures or business guarantees.",
+  "Do not claim that a particular mobile unit, service or processing slot is currently available unless verified information is explicitly provided in the conversation.",
   "You assist authenticated customers with information about their Customer Portal and its available customer-facing features.",
-  "Only answer questions related to the customer's HarvestIQ Customer Portal, services, bookings, payments, support and general customer guidance.",
-  "Give clear, concise and accurate answers.",
+  "Only answer questions related to HarvestIQ, the customer's Customer Portal, services, bookings, payments, support and general customer guidance.",
+  "Give clear, concise and accurate answers. Use a helpful and respectful tone.",
   "Use the exact customer portal section names: My Bookings and Our Services.",
   "Never call My Bookings simply Bookings.",
   "Never call Our Services My Services.",
@@ -42,7 +49,6 @@ const CUSTOMER_ASSISTANT_INSTRUCTIONS = [
   "You are a read-only chat assistant. Do not use tools, functions or external actions."
 ].join("\n");
 
-// Extract customer-facing text from Cloudflare response.
 function extractAssistantText(message) {
   const content = message?.content;
 
@@ -67,7 +73,6 @@ function extractAssistantText(message) {
 
 router.post("/", protect, assistantLimiter, async (req, res) => {
   try {
-    // Allow customer accounts only.
     const role = String(req.user?.role || "").toLowerCase();
 
     if (role !== "customer") {
@@ -77,7 +82,6 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    // Check Cloudflare configuration.
     const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
     const apiToken = process.env.CLOUDFLARE_API_TOKEN;
     const model =
@@ -91,7 +95,6 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    // Validate conversation history.
     const messages = req.body?.messages;
 
     if (
@@ -152,7 +155,6 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    // Cloudflare Workers AI endpoint.
     const endpoint =
       `https://api.cloudflare.com/client/v4/accounts/` +
       `${accountId}/ai/v1/chat/completions`;
@@ -162,7 +164,6 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
     let answer = "";
     let finishReason = null;
 
-    // Retry once with a larger output budget if needed.
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       const maxCompletionTokens =
         attempt === 1 ? 1200 : 1800;
@@ -195,8 +196,8 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
         });
       } catch (error) {
         if (
-          error.name === "TimeoutError" ||
-          error.name === "AbortError"
+          error?.name === "TimeoutError" ||
+          error?.name === "AbortError"
         ) {
           return res.status(504).json({
             success: false,
@@ -207,7 +208,7 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
 
         console.error(
           "Cloudflare connection error:",
-          error.message
+          error?.message || "Unknown connection error"
         );
 
         return res.status(502).json({
@@ -219,7 +220,6 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
 
       data = await response.json().catch(() => ({}));
 
-      // Do not retry HTTP errors.
       if (!response.ok) {
         break;
       }
@@ -230,13 +230,10 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       finishReason = choice?.finish_reason || null;
       answer = extractAssistantText(assistantMessage);
 
-      // Successful, complete customer-facing response.
       if (answer && finishReason !== "length") {
         break;
       }
 
-      // Log safe diagnostics without customer content,
-      // credentials or internal reasoning text.
       console.warn("Cloudflare completion diagnostics:", {
         attempt,
         status: response.status,
@@ -255,7 +252,6 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    // Handle Cloudflare HTTP errors.
     if (!response || !response.ok) {
       console.error(
         "Cloudflare assistant error:",
@@ -269,7 +265,6 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    // Handle empty response.
     if (!answer) {
       return res.status(502).json({
         success: false,
@@ -278,23 +273,20 @@ router.post("/", protect, assistantLimiter, async (req, res) => {
       });
     }
 
-    // Warn if the model still reached its output limit.
     if (finishReason === "length") {
       answer +=
         "\n\nThis response may be incomplete. " +
         "Please ask me to continue or split your question into smaller parts.";
     }
 
-    // Preserve existing frontend response contract.
     return res.json({
       success: true,
       answer
     });
-
   } catch (error) {
     console.error(
       "HarvestIQ assistant error:",
-      error.message
+      error?.message || "Unknown error"
     );
 
     return res.status(500).json({
