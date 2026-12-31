@@ -6,6 +6,10 @@ const API_URL = (
   import.meta.env.VITE_API_URL || "http://localhost:5000"
 ).replace(/\/+$/, "");
 
+const CHAT_MIN_WIDTH = 259;
+const CHAT_MAX_WIDTH = 555;
+const CHAT_WIDTH_STEP = 37;
+
 function HarvestIQAssistant({ tokenKey, role = "user" }) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState([]);
@@ -13,7 +17,12 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
+  const [chatWidth, setChatWidth] = useState(370);
+  const [launcherPosition, setLauncherPosition] = useState(null);
+
   const bottomRef = useRef(null);
+  const dragRef = useRef(null);
+  const suppressClickRef = useRef(false);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({
@@ -22,8 +31,7 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
   }, [messages, loading, isOpen]);
 
   function createValidRequestHistory(previousMessages, question) {
-    // A failed request leaves its user message in the UI.
-    // Remove that unanswered message before creating the next request.
+    // Remove an unanswered user message left by a failed request.
     const history = [...previousMessages];
 
     if (
@@ -73,7 +81,6 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
     // Keep the most recent complete conversation pairs.
     const recentMessages = validHistory.slice(-8);
 
-    // Add the current user question.
     recentMessages.push({
       role: "user",
       content: question
@@ -181,6 +188,106 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
     }
   }
 
+  // Start dragging the floating assistant button.
+  function handleLauncherPointerDown(event) {
+    if (event.pointerType === "mouse" && event.button !== 0) {
+      return;
+    }
+
+    const wrapper = event.currentTarget.parentElement;
+    const rect = wrapper.getBoundingClientRect();
+
+    dragRef.current = {
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      left: rect.left,
+      top: rect.top,
+      moved: false
+    };
+
+    event.currentTarget.setPointerCapture(event.pointerId);
+  }
+
+  // Move the assistant button while keeping it inside the screen.
+  function handleLauncherPointerMove(event) {
+    const drag = dragRef.current;
+
+    if (!drag || drag.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+
+    if (Math.abs(dx) + Math.abs(dy) > 4) {
+      drag.moved = true;
+    }
+
+    if (!drag.moved) {
+      return;
+    }
+
+    const wrapper = event.currentTarget.parentElement;
+
+    const left = Math.max(
+      0,
+      Math.min(
+        window.innerWidth - wrapper.offsetWidth,
+        drag.left + dx
+      )
+    );
+
+    const top = Math.max(
+      0,
+      Math.min(
+        window.innerHeight - wrapper.offsetHeight,
+        drag.top + dy
+      )
+    );
+
+    setLauncherPosition({ left, top });
+    suppressClickRef.current = true;
+  }
+
+  function handleLauncherPointerUp(event) {
+    if (dragRef.current?.pointerId !== event.pointerId) {
+      return;
+    }
+
+    const wasMoved = dragRef.current.moved;
+    dragRef.current = null;
+
+    if (wasMoved) {
+      window.setTimeout(() => {
+        suppressClickRef.current = false;
+      }, 0);
+    }
+  }
+
+  function toggleAssistant() {
+    // A drag must not accidentally open or close the chat.
+    if (suppressClickRef.current) {
+      return;
+    }
+
+    setIsOpen((previous) => !previous);
+  }
+
+  // Resize the chat in fixed increments.
+  // Both dimensions remain proportional through CSS aspect-ratio.
+  function makeChatSmaller() {
+    setChatWidth((width) =>
+      Math.max(CHAT_MIN_WIDTH, width - CHAT_WIDTH_STEP)
+    );
+  }
+
+  function makeChatLarger() {
+    setChatWidth((width) =>
+      Math.min(CHAT_MAX_WIDTH, width + CHAT_WIDTH_STEP)
+    );
+  }
+
   function clearChat() {
     if (loading) {
       return;
@@ -191,10 +298,25 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
   }
 
   return (
-    <div className="hiq-assistant">
+    <div
+      className={`hiq-assistant ${
+        launcherPosition ? "hiq-assistant-positioned" : ""
+      }`}
+      style={
+        launcherPosition
+          ? {
+              left: `${launcherPosition.left}px`,
+              top: `${launcherPosition.top}px`
+            }
+          : undefined
+      }
+    >
       {isOpen && (
         <section
           className="hiq-chat-window"
+          style={{
+            "--hiq-chat-width": `${chatWidth}px`
+          }}
           aria-label="HarvestIQ AI Assistant"
         >
           <header className="hiq-chat-header">
@@ -208,6 +330,26 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
             </div>
 
             <div className="hiq-chat-actions">
+              <button
+                type="button"
+                onClick={makeChatSmaller}
+                disabled={chatWidth <= CHAT_MIN_WIDTH}
+                title="Make chat smaller"
+                aria-label="Make chat smaller"
+              >
+                −
+              </button>
+
+              <button
+                type="button"
+                onClick={makeChatLarger}
+                disabled={chatWidth >= CHAT_MAX_WIDTH}
+                title="Make chat larger"
+                aria-label="Make chat larger"
+              >
+                +
+              </button>
+
               <button
                 type="button"
                 onClick={clearChat}
@@ -337,7 +479,11 @@ function HarvestIQAssistant({ tokenKey, role = "user" }) {
       <button
         type="button"
         className="hiq-chat-toggle"
-        onClick={() => setIsOpen((previous) => !previous)}
+        onClick={toggleAssistant}
+        onPointerDown={handleLauncherPointerDown}
+        onPointerMove={handleLauncherPointerMove}
+        onPointerUp={handleLauncherPointerUp}
+        onPointerCancel={handleLauncherPointerUp}
         aria-label={
           isOpen ? "Close assistant" : "Open assistant"
         }
