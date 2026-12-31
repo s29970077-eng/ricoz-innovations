@@ -1,3 +1,4 @@
+
 import { useCallback, useEffect, useState } from "react";
 import { getMyBookings } from "./customerApi";
 import StatusBadge from "./StatusBadge";
@@ -94,146 +95,454 @@ const STATUS = [
   { label: "Completed", color: "#36875a" }
 ];
 
-// Calculate real booking activity
-function getMonthlyActivity(bookings) {
-  const now = new Date();
+// Available booking activity date ranges
+const ACTIVITY_RANGES = [
+  { value: "7d", label: "1 Week" },
+  { value: "15d", label: "15 Days" },
+  { value: "1m", label: "1 Month" },
+  { value: "3m", label: "3 Months" },
+  { value: "6m", label: "6 Months" },
+  { value: "1y", label: "1 Year" },
+  { value: "3y", label: "3 Years" },
+  { value: "5y", label: "5 Years" },
+  { value: "all", label: "All Time" }
+];
 
-  const months = Array.from({ length: 6 }, (_, i) => {
-    const date = new Date(
+// Date helpers
+function startOfDay(date) {
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    date.getDate()
+  );
+}
+
+function startOfMonth(date) {
+  return new Date(
+    date.getFullYear(),
+    date.getMonth(),
+    1
+  );
+}
+
+function startOfQuarter(date) {
+  return new Date(
+    date.getFullYear(),
+    Math.floor(date.getMonth() / 3) * 3,
+    1
+  );
+}
+
+function startOfYear(date) {
+  return new Date(
+    date.getFullYear(),
+    0,
+    1
+  );
+}
+
+function startOfWeek(date) {
+  const result = startOfDay(date);
+  result.setDate(result.getDate() - result.getDay());
+  return result;
+}
+
+// Calculate booking activity for the selected date range
+function getActivityBuckets(bookings, range) {
+  const now = new Date();
+  const today = startOfDay(now);
+
+  const datedBookings = bookings
+    .map((booking) => ({
+      booking,
+      date: booking.createdAt
+        ? new Date(booking.createdAt)
+        : null
+    }))
+    .filter(
+      ({ date }) =>
+        date &&
+        !Number.isNaN(date.getTime()) &&
+        date <= now
+    );
+
+  let unit = "month";
+  let startDate;
+
+  // 1 Week
+  if (range === "7d") {
+    unit = "day";
+    startDate = new Date(today);
+    startDate.setDate(startDate.getDate() - 6);
+  }
+
+  // 15 Days
+  else if (range === "15d") {
+    unit = "day";
+    startDate = new Date(today);
+    startDate.setDate(startDate.getDate() - 14);
+  }
+
+  // 1 Month
+  else if (range === "1m") {
+    unit = "week";
+    startDate = new Date(today);
+    startDate.setDate(startDate.getDate() - 29);
+  }
+
+  // 3 Months
+  else if (range === "3m") {
+    unit = "week";
+    startDate = new Date(today);
+    startDate.setDate(startDate.getDate() - 89);
+  }
+
+  // 6 Months
+  else if (range === "6m") {
+    unit = "month";
+    startDate = new Date(
       now.getFullYear(),
-      now.getMonth() - 5 + i,
+      now.getMonth() - 5,
       1
     );
+  }
 
-    return {
-      year: date.getFullYear(),
-      month: date.getMonth(),
-      label: date.toLocaleDateString("en", {
-        month: "short"
-      }),
-      count: 0
-    };
-  });
+  // 1 Year
+  else if (range === "1y") {
+    unit = "month";
+    startDate = new Date(
+      now.getFullYear(),
+      now.getMonth() - 11,
+      1
+    );
+  }
 
-  bookings.forEach((booking) => {
-    if (!booking.createdAt) return;
+  // 3 Years
+  else if (range === "3y") {
+    unit = "quarter";
+    startDate = new Date(
+      now.getFullYear(),
+      now.getMonth() - 35,
+      1
+    );
+  }
 
-    const date = new Date(booking.createdAt);
+  // 5 Years
+  else if (range === "5y") {
+    unit = "quarter";
+    startDate = new Date(
+      now.getFullYear(),
+      now.getMonth() - 59,
+      1
+    );
+  }
 
-    if (Number.isNaN(date.getTime())) return;
+  // All Time
+  else {
+    const earliestDate = datedBookings.reduce(
+      (earliest, item) => {
+        if (!earliest || item.date < earliest) {
+          return item.date;
+        }
 
-    const month = months.find(
-      (item) =>
-        item.year === date.getFullYear() &&
-        item.month === date.getMonth()
+        return earliest;
+      },
+      null
     );
 
-    if (month) month.count += 1;
+    const spanYears = earliestDate
+      ? (
+          now.getTime() - earliestDate.getTime()
+        ) / (365.25 * 24 * 60 * 60 * 1000)
+      : 0;
+
+    // Use yearly buckets for long histories
+    // and quarterly buckets for shorter histories.
+    unit = spanYears > 3 ? "year" : "quarter";
+
+    startDate = earliestDate
+      ? earliestDate
+      : unit === "year"
+        ? new Date(now.getFullYear() - 1, 0, 1)
+        : new Date(now.getFullYear(), now.getMonth() - 9, 1);
+  }
+
+  // Align buckets to calendar boundaries
+  function alignDate(date) {
+    if (unit === "day") {
+      return startOfDay(date);
+    }
+
+    if (unit === "week") {
+      return startOfWeek(date);
+    }
+
+    if (unit === "quarter") {
+      return startOfQuarter(date);
+    }
+
+    if (unit === "year") {
+      return startOfYear(date);
+    }
+
+    return startOfMonth(date);
+  }
+
+  // Move to the next bucket
+  function advanceDate(date) {
+    const next = new Date(date);
+
+    if (unit === "day") {
+      next.setDate(next.getDate() + 1);
+    } else if (unit === "week") {
+      next.setDate(next.getDate() + 7);
+    } else if (unit === "quarter") {
+      next.setMonth(next.getMonth() + 3);
+    } else if (unit === "year") {
+      next.setFullYear(next.getFullYear() + 1);
+    } else {
+      next.setMonth(next.getMonth() + 1);
+    }
+
+    return next;
+  }
+
+  const firstBucket = alignDate(startDate);
+  const buckets = [];
+
+  for (
+    let cursor = firstBucket;
+    cursor <= now && buckets.length < 1000;
+    cursor = advanceDate(cursor)
+  ) {
+    const next = advanceDate(cursor);
+
+    let label;
+
+    if (unit === "day") {
+      label = cursor.toLocaleDateString("en", {
+        day: "numeric",
+        month: "short"
+      });
+    } else if (unit === "week") {
+      label = cursor.toLocaleDateString("en", {
+        day: "numeric",
+        month: "short"
+      });
+    } else if (unit === "quarter") {
+      label = `Q${Math.floor(cursor.getMonth() / 3) + 1} '${String(
+        cursor.getFullYear()
+      ).slice(-2)}`;
+    } else if (unit === "year") {
+      label = String(cursor.getFullYear());
+    } else {
+      label = cursor.toLocaleDateString("en", {
+        month: "short"
+      });
+    }
+
+    buckets.push({
+      start: cursor,
+      end: next,
+      label,
+      count: 0
+    });
+  }
+
+  // Count bookings in their corresponding date buckets
+  datedBookings.forEach(({ date }) => {
+    if (date < startDate || date > now) return;
+
+    const bucket = buckets.find(
+      (item) =>
+        date >= item.start &&
+        date < item.end
+    );
+
+    if (bucket) {
+      bucket.count += 1;
+    }
   });
 
-  return months;
+  return buckets;
 }
 
 // Booking activity chart
 function ActivityChart({ bookings, loading, error }) {
-  const months = getMonthlyActivity(bookings);
-  const max = Math.max(1, ...months.map((m) => m.count));
-  const hasData = months.some((m) => m.count > 0);
+  const [range, setRange] = useState("6m");
+
+  const buckets = getActivityBuckets(bookings, range);
+  const max = Math.max(
+    1,
+    ...buckets.map((item) => item.count)
+  );
+
+  const hasData = buckets.some(
+    (item) => item.count > 0
+  );
+
+  // Allow longer date ranges to scroll horizontally
+  const chartWidth = Math.max(
+    360,
+    45 + buckets.length * 48
+  );
+
+  const plotWidth = chartWidth - 42;
+  const slot = plotWidth / Math.max(buckets.length, 1);
+
+  const barWidth = Math.max(
+    5,
+    Math.min(30, slot * 0.62)
+  );
+
+  const labelStep = Math.max(
+    1,
+    Math.ceil(buckets.length / 15)
+  );
+
+  const selectedRange = ACTIVITY_RANGES.find(
+    (item) => item.value === range
+  )?.label;
 
   return (
     <section className="hq-panel hq-chart-panel">
-      <div className="hq-heading">
+      <div className="hq-heading hq-activity-heading">
         <div>
           <h2>Booking activity</h2>
-          <p>Requests created in the last 6 months</p>
+          <p>Requests created during the selected period</p>
         </div>
-        <span className="hq-chart-tag">6 months</span>
+
+        <label className="hq-activity-range-label">
+          <span className="hq-sr-only">
+            Booking activity date range
+          </span>
+
+          <select
+            className="hq-activity-range"
+            value={range}
+            onChange={(event) => setRange(event.target.value)}
+            aria-label="Booking activity date range"
+          >
+            {ACTIVITY_RANGES.map((item) => (
+              <option
+                key={item.value}
+                value={item.value}
+              >
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       {loading || error ? (
         <div className="hq-chart-message">
-          {loading ? "Loading activity..." : "Activity unavailable"}
+          {loading
+            ? "Loading activity..."
+            : "Activity unavailable"}
         </div>
       ) : (
         <>
-          <svg
-            className="hq-activity-chart"
-            viewBox="0 0 360 190"
-            role="img"
-            aria-label="Monthly booking activity over the last six months"
-          >
-            {[0, 1, 2, 3, 4].map((i) => (
-              <line
-                key={i}
-                x1="25"
-                x2="350"
-                y1={20 + i * 32}
-                y2={20 + i * 32}
-                stroke="#dce6dc"
-                strokeDasharray={i === 4 ? "0" : "4 4"}
-              />
-            ))}
-
-            <text
-              x="18"
-              y="24"
-              textAnchor="end"
-              fontSize="10"
-              fill="currentColor"
+          <div className="hq-activity-chart-scroll">
+            <svg
+              className="hq-activity-chart"
+              viewBox={`0 0 ${chartWidth} 190`}
+              style={
+                buckets.length > 7
+                  ? {
+                      width: `${chartWidth}px`,
+                      minWidth: `${chartWidth}px`
+                    }
+                  : undefined
+              }
+              role="img"
+              aria-label={`Booking activity for ${selectedRange || "selected period"}`}
             >
-              {max}
-            </text>
+              {[0, 1, 2, 3, 4].map((i) => (
+                <line
+                  key={i}
+                  x1="25"
+                  x2={chartWidth - 10}
+                  y1={20 + i * 32}
+                  y2={20 + i * 32}
+                  stroke="#dce6dc"
+                  strokeDasharray={i === 4 ? "0" : "4 4"}
+                />
+              ))}
 
-            <text
-              x="18"
-              y="152"
-              textAnchor="end"
-              fontSize="10"
-              fill="currentColor"
-            >
-              0
-            </text>
+              <text
+                x="18"
+                y="24"
+                textAnchor="end"
+                fontSize="10"
+                fill="currentColor"
+              >
+                {max}
+              </text>
 
-            {months.map((month, i) => {
-              const height = (month.count / max) * 128;
-              const x = 35 + i * 53;
+              <text
+                x="18"
+                y="152"
+                textAnchor="end"
+                fontSize="10"
+                fill="currentColor"
+              >
+                0
+              </text>
 
-              return (
-                <g key={`${month.year}-${month.month}`}>
-                  <rect
-                    x={x}
-                    y={148 - height}
-                    width="30"
-                    height={height}
-                    rx="5"
-                    fill="#39865b"
-                  />
+              {buckets.map((bucket, i) => {
+                const height =
+                  (bucket.count / max) * 128;
 
-                  {month.count > 0 && (
-                    <text
-                      x={x + 15}
-                      y={141 - height}
-                      textAnchor="middle"
-                      fontSize="11"
-                      fill="currentColor"
-                    >
-                      {month.count}
-                    </text>
-                  )}
+                const x =
+                  30 +
+                  i * slot +
+                  (slot - barWidth) / 2;
 
-                  <text
-                    x={x + 15}
-                    y="171"
-                    textAnchor="middle"
-                    fontSize="11"
-                    fill="currentColor"
-                  >
-                    {month.label}
-                  </text>
-                </g>
-              );
-            })}
-          </svg>
+                const showLabel =
+                  i % labelStep === 0 ||
+                  i === buckets.length - 1;
+
+                return (
+                  <g key={bucket.start.toISOString()}>
+                    <rect
+                      x={x}
+                      y={148 - height}
+                      width={barWidth}
+                      height={height}
+                      rx="4"
+                      fill="#39865b"
+                    />
+
+                    {bucket.count > 0 &&
+                      (buckets.length <= 15 || barWidth >= 15) && (
+                        <text
+                          x={x + barWidth / 2}
+                          y={141 - height}
+                          textAnchor="middle"
+                          fontSize="10"
+                          fill="currentColor"
+                        >
+                          {bucket.count}
+                        </text>
+                      )}
+
+                    {showLabel && (
+                      <text
+                        x={x + barWidth / 2}
+                        y="171"
+                        textAnchor="middle"
+                        fontSize={buckets.length > 15 ? "8" : "10"}
+                        fill="currentColor"
+                      >
+                        {bucket.label}
+                      </text>
+                    )}
+                  </g>
+                );
+              })}
+            </svg>
+          </div>
 
           {!hasData && (
             <p className="hq-chart-hint">
@@ -503,85 +812,85 @@ export default function CustomerDashboard({
         </div>
       )}
 
-     {/* Quick actions */}
-<section
-  className="hq-panel"
-  aria-labelledby="hq-quick-actions-title"
->
-  <div className="hq-heading">
-    <div>
-      <h2 id="hq-quick-actions-title">
-        Quick actions
-      </h2>
-
-      <p>
-        Access your frequently used customer features.
-      </p>
-    </div>
-  </div>
-
-  <div className="hq-quick-actions">
-    {[
-      {
-        key: "new",
-        icon: "＋",
-        title: "New Booking",
-        description: "Request a processing service"
-      },
-      {
-        key: "services",
-        icon: "⚙",
-        title: "Our Services",
-        description: "Explore processing options"
-      },
-      {
-        key: "history",
-        icon: "☰",
-        title: "My Bookings",
-        description: "View your booking history"
-      },
-      {
-        key: "tracking",
-        icon: "◎",
-        title: "Track Booking",
-        description: "Access booking status"
-      },
-      {
-        key: "produce",
-        icon: "♧",
-        title: "My Produce",
-        description: "Manage produce information"
-      },
-      {
-        key: "support",
-        icon: "?",
-        title: "Help & Support",
-        description: "Get assistance"
-      }
-    ].map((action) => (
-      <button
-        key={action.key}
-        type="button"
-        className="hq-quick-action"
-        onClick={() => onNavigate(action.key)}
+      {/* Quick actions */}
+      <section
+        className="hq-panel"
+        aria-labelledby="hq-quick-actions-title"
       >
-        <span
-          className="hq-quick-action-icon"
-          aria-hidden="true"
-        >
-          {action.icon}
-        </span>
+        <div className="hq-heading">
+          <div>
+            <h2 id="hq-quick-actions-title">
+              Quick actions
+            </h2>
 
-        <span className="hq-quick-action-text">
-          <strong>{action.title}</strong>
-          <span>{action.description}</span>
-        </span>
+            <p>
+              Access your frequently used customer features.
+            </p>
+          </div>
+        </div>
 
-        <Icon name="arrow" size={18} />
-      </button>
-    ))}
-  </div>
-</section>
+        <div className="hq-quick-actions">
+          {[
+            {
+              key: "new",
+              icon: "＋",
+              title: "New Booking",
+              description: "Request a processing service"
+            },
+            {
+              key: "services",
+              icon: "⚙",
+              title: "Our Services",
+              description: "Explore processing options"
+            },
+            {
+              key: "history",
+              icon: "☰",
+              title: "My Bookings",
+              description: "View your booking history"
+            },
+            {
+              key: "tracking",
+              icon: "◎",
+              title: "Track Booking",
+              description: "Access booking status"
+            },
+            {
+              key: "produce",
+              icon: "♧",
+              title: "My Produce",
+              description: "Manage produce information"
+            },
+            {
+              key: "support",
+              icon: "?",
+              title: "Help & Support",
+              description: "Get assistance"
+            }
+          ].map((action) => (
+            <button
+              key={action.key}
+              type="button"
+              className="hq-quick-action"
+              onClick={() => onNavigate(action.key)}
+            >
+              <span
+                className="hq-quick-action-icon"
+                aria-hidden="true"
+              >
+                {action.icon}
+              </span>
+
+              <span className="hq-quick-action-text">
+                <strong>{action.title}</strong>
+                <span>{action.description}</span>
+              </span>
+
+              <Icon name="arrow" size={18} />
+            </button>
+          ))}
+        </div>
+      </section>
 
       {/* Booking charts */}
       <div className="hq-charts">
