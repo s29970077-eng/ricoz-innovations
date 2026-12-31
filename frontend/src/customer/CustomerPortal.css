@@ -1485,3 +1485,69 @@ html.cp-dark .cp-root .cp-navigation .cp-nav-btn.active {
   background: rgba(167, 215, 173, 0.18);
   border-color: rgba(167, 215, 173, 0.22);
 }
+
+/* =====================================
+   HARVESTIQ CUSTOMER PORTAL BRANDING
+===================================== */
+
+/* Login and registration logo */
+
+.cp-root .cp-auth-brand {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 22px;
+}
+
+.cp-root .cp-auth-brand img {
+  display: block;
+  width: min(100%, 300px);
+  height: auto;
+  object-fit: contain;
+}
+
+/* Sidebar full logo */
+
+.cp-root .cp-brand {
+  justify-content: center;
+  padding: 0 5px;
+}
+
+.cp-root .cp-brand-full {
+  display: block;
+  width: 190px;
+  max-width: 100%;
+  height: auto;
+  object-fit: contain;
+}
+
+/* Top navigation leaf icon */
+
+.cp-root .cp-crumb {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.cp-root .cp-crumb-mark {
+  display: block;
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+}
+
+/* Responsive branding */
+
+@media (max-width: 650px) {
+  .cp-root .cp-auth-brand img {
+    width: min(100%, 250px);
+  }
+
+  .cp-root .cp-brand-full {
+    width: 165px;
+  }
+
+  .cp-root .cp-crumb-mark {
+    width: 18px;
+    height: 18px;
+  }
+}
