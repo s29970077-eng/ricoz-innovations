@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState } from "react";
 import { getMyInvoices } from "./customerApi";
 import "./customerInvoices.css";
@@ -24,20 +23,14 @@ export default function CustomerInvoices() {
         if (!active) return;
 
         setInvoices(
-          Array.isArray(response.invoices)
-            ? response.invoices
-            : []
+          Array.isArray(response?.invoices) ? response.invoices : []
         );
       } catch (loadError) {
         if (active) {
-          setError(
-            loadError.message || "Unable to load your invoices."
-          );
+          setError(loadError.message || "Unable to load your invoices.");
         }
       } finally {
-        if (active) {
-          setLoading(false);
-        }
+        if (active) setLoading(false);
       }
     }
 
@@ -53,9 +46,7 @@ export default function CustomerInvoices() {
 
     return invoices.filter((invoice) => {
       const status = String(invoice.status || "").toLowerCase();
-
-      const matchesStatus =
-        statusFilter === "all" || status === statusFilter;
+      const matchesStatus = statusFilter === "all" || status === statusFilter;
 
       const searchable = [
         invoice.invoiceNumber,
@@ -76,7 +67,6 @@ export default function CustomerInvoices() {
     if (!value) return "—";
 
     const date = new Date(value);
-
     if (Number.isNaN(date.getTime())) return "—";
 
     return date.toLocaleDateString("en-IN", {
@@ -88,31 +78,28 @@ export default function CustomerInvoices() {
 
   function formatAmount(value, currency = "INR") {
     const amount = Number(value);
-
     if (!Number.isFinite(amount)) return "—";
+
+    const normalizedCurrency = String(currency || "INR").toUpperCase();
 
     try {
       return amount.toLocaleString("en-IN", {
         style: "currency",
-        currency: String(currency || "INR").toUpperCase(),
+        currency: normalizedCurrency,
         maximumFractionDigits: 2
       });
     } catch {
-      return `${currency || "INR"} ${amount.toLocaleString("en-IN")}`;
+      return `${normalizedCurrency} ${amount.toLocaleString("en-IN", {
+        maximumFractionDigits: 2
+      })}`;
     }
   }
 
   function statusClass(status) {
     const value = String(status || "").toLowerCase();
 
-    if (value === "paid") {
-      return "cp-invoice-status paid";
-    }
-
-    if (value === "pending") {
-      return "cp-invoice-status pending";
-    }
-
+    if (value === "paid") return "cp-invoice-status paid";
+    if (value === "pending") return "cp-invoice-status pending";
     if (["failed", "refunded", "voided"].includes(value)) {
       return "cp-invoice-status failed";
     }
@@ -126,82 +113,82 @@ export default function CustomerInvoices() {
   }
 
   const paidCount = invoices.filter(
-    (invoice) => invoice.status === "Paid"
+    (invoice) => String(invoice.status || "").toLowerCase() === "paid"
   ).length;
 
   const pendingCount = invoices.filter(
-    (invoice) => invoice.status === "Pending"
+    (invoice) => String(invoice.status || "").toLowerCase() === "pending"
   ).length;
 
   return (
     <section className="cp-invoices-page">
-      <div className="cp-invoices-heading">
-        <div>
-          <span className="cp-invoices-eyebrow">
-            CUSTOMER ACCOUNT
-          </span>
-          <h1>Invoices</h1>
+      <section className="cp-invoice-hero">
+        <div className="cp-invoice-hero-copy">
+          <span className="cp-invoice-hero-eyebrow">CUSTOMER ACCOUNT</span>
+          <h1>Invoice Centre</h1>
           <p>
-            Review invoice records associated with your HarvestIQ payments.
+            A clear record of invoice records associated with your HarvestIQ bookings.
           </p>
         </div>
-
-        <div className="cp-invoices-heading-icon" aria-hidden="true">
-          ▤
+        <div className="cp-invoice-hero-art" aria-hidden="true">
+          <span>▤</span>
         </div>
-      </div>
-
-      <div className="cp-invoice-notice" role="status">
-        <span className="cp-invoice-notice-icon" aria-hidden="true">
-          i
-        </span>
-        <div>
-          <strong>Invoice record information</strong>
-          <p>
-            This page displays invoice records created from recorded
-            HarvestIQ payments. It is not a tax invoice or GST document.
-          </p>
-        </div>
-      </div>
+      </section>
 
       {error && (
         <div className="cp-invoice-error" role="alert">
-          {error}
+          <strong>Unable to load invoices</strong>
+          <p>{error}</p>
         </div>
       )}
 
       <div className="cp-invoice-overview">
-        <div className="cp-invoice-overview-card">
+        <article className="cp-invoice-overview-card">
           <span className="cp-invoice-overview-icon">▤</span>
           <div>
             <small>Total invoices</small>
             <strong>{loading ? "Loading..." : invoices.length}</strong>
           </div>
-        </div>
+        </article>
 
-        <div className="cp-invoice-overview-card">
+        <article className="cp-invoice-overview-card">
           <span className="cp-invoice-overview-icon paid-icon">✓</span>
           <div>
             <small>Paid invoices</small>
             <strong>{loading ? "Loading..." : paidCount}</strong>
           </div>
-        </div>
+        </article>
 
-        <div className="cp-invoice-overview-card">
+        <article className="cp-invoice-overview-card">
           <span className="cp-invoice-overview-icon pending-icon">◷</span>
           <div>
             <small>Pending invoices</small>
             <strong>{loading ? "Loading..." : pendingCount}</strong>
           </div>
+        </article>
+      </div>
+
+      <div className="cp-invoice-notice" role="status">
+        <span className="cp-invoice-notice-icon" aria-hidden="true">i</span>
+        <div>
+          <strong>Invoice record information</strong>
+          <p>
+            These are account records created from recorded HarvestIQ payments.
+            They are not tax invoices or GST documents.
+          </p>
         </div>
       </div>
 
-      <div className="cp-invoice-list">
-        <div className="cp-invoice-list-heading">
+      <section className="cp-invoice-workspace">
+        <div className="cp-invoice-workspace-heading">
           <div>
-            <h2>Invoice history</h2>
-            <p>Find and review your payment invoice records.</p>
+            <span className="cp-invoices-eyebrow">YOUR DOCUMENTS</span>
+            <h2>Invoice records</h2>
+            <p>Search, filter and review your invoice records.</p>
           </div>
+          <span className="cp-invoice-result-count">
+            {loading ? "Loading" : `${filteredInvoices.length} shown`}
+          </span>
         </div>
 
         <div className="cp-invoice-filters">
@@ -232,113 +219,97 @@ export default function CustomerInvoices() {
           </select>
         </div>
 
-        
-{loading ? (
-  <div className="cp-invoice-empty">
-    <div className="cp-invoice-empty-icon" aria-hidden="true">
-      ◷
-    </div>
-    <h3>Loading invoices</h3>
-    <p>Your invoice records are being retrieved securely.</p>
-  </div>
-) : filteredInvoices.length > 0 ? (
-  <div className="cp-invoice-card-grid">
-    {filteredInvoices.map((invoice) => (
-      <article
-        className="cp-invoice-card"
-        key={invoice._id}
-      >
-        <div className="cp-invoice-card-top">
-          <div className="cp-invoice-card-identity">
-            <span className="cp-invoice-card-icon" aria-hidden="true">
-              ▤
-            </span>
-            <div>
-              <small>INVOICE NUMBER</small>
-              <h3>{invoice.invoiceNumber || "Invoice"}</h3>
-            </div>
+        {loading ? (
+          <div className="cp-invoice-empty">
+            <div className="cp-invoice-empty-icon" aria-hidden="true">◷</div>
+            <h3>Loading invoices</h3>
+            <p>Your invoice records are being retrieved securely.</p>
           </div>
+        ) : filteredInvoices.length > 0 ? (
+          <div className="cp-invoice-card-grid">
+            {filteredInvoices.map((invoice, index) => (
+              <article
+                className="cp-invoice-card"
+                key={invoice._id || invoice.invoiceNumber || index}
+              >
+                <div className="cp-invoice-card-top">
+                  <div className="cp-invoice-card-identity">
+                    <span className="cp-invoice-card-icon" aria-hidden="true">▤</span>
+                    <div>
+                      <small>INVOICE NUMBER</small>
+                      <h3>{invoice.invoiceNumber || "Invoice"}</h3>
+                    </div>
+                  </div>
+                  <span className={statusClass(invoice.status)}>
+                    {invoice.status || "Unknown"}
+                  </span>
+                </div>
 
-          <span className={statusClass(invoice.status)}>
-            {invoice.status || "Unknown"}
-          </span>
-        </div>
+                <div className="cp-invoice-card-amount">
+                  <small>Invoice amount</small>
+                  <strong>{formatAmount(invoice.amount, invoice.currency)}</strong>
+                </div>
 
-        <div className="cp-invoice-card-amount">
-          <small>Invoice amount</small>
-          <strong>
-            {formatAmount(invoice.amount, invoice.currency)}
-          </strong>
-        </div>
+                <div className="cp-invoice-card-details">
+                  <div>
+                    <small>Booking ID</small>
+                    <strong>{invoice.bookingId || "—"}</strong>
+                  </div>
+                  <div>
+                    <small>Issue date</small>
+                    <strong>{formatDate(invoice.issueDate)}</strong>
+                  </div>
+                  <div className="cp-invoice-card-service">
+                    <small>Service</small>
+                    <strong>{invoice.service || "—"}</strong>
+                  </div>
+                </div>
 
-        <div className="cp-invoice-card-details">
-          <div>
-            <small>Booking ID</small>
-            <strong>{invoice.bookingId || "—"}</strong>
+                {invoice.reference && (
+                  <div className="cp-invoice-card-reference">
+                    Reference: {invoice.reference}
+                  </div>
+                )}
+
+                <div className="cp-invoice-card-actions">
+                  <button
+                    type="button"
+                    className="cp-invoice-view-btn"
+                    onClick={() => setSelectedInvoice(invoice)}
+                  >
+                    View invoice details
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
-
-          <div>
-            <small>Issue date</small>
-            <strong>{formatDate(invoice.issueDate)}</strong>
-          </div>
-
-          <div className="cp-invoice-card-service">
-            <small>Service</small>
-            <strong>{invoice.service || "—"}</strong>
-          </div>
-        </div>
-
-        {invoice.reference && (
-          <div className="cp-invoice-card-reference">
-            Reference: {invoice.reference}
+        ) : (
+          <div className="cp-invoice-empty">
+            <div className="cp-invoice-empty-icon" aria-hidden="true">▤</div>
+            <h3>
+              {invoices.length ? "No matching invoices" : "No invoices available yet"}
+            </h3>
+            <p>
+              {invoices.length
+                ? "Try another search term or change the status filter."
+                : "When invoice records are generated from your payments, they will appear here."}
+            </p>
+            {invoices.length > 0 && (
+              <button
+                type="button"
+                className="cp-invoice-clear-btn"
+                onClick={() => {
+                  setSearch("");
+                  setStatusFilter("all");
+                }}
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         )}
+      </section>
 
-        <div className="cp-invoice-card-actions">
-          <button
-            type="button"
-            className="cp-invoice-view-btn"
-            onClick={() => setSelectedInvoice(invoice)}
-          >
-            View invoice details
-          </button>
-        </div>
-      </article>
-    ))}
-  </div>
-) : (
-  <div className="cp-invoice-empty">
-    <div className="cp-invoice-empty-icon" aria-hidden="true">
-      ▤
-    </div>
-    <h3>
-      {invoices.length
-        ? "No matching invoices"
-        : "No invoices available yet"}
-    </h3>
-    <p>
-      {invoices.length
-        ? "Try another search term or change the status filter."
-        : "When invoice records are generated from your payments, they will appear here."}
-    </p>
-
-    {invoices.length > 0 && (
-      <button
-        type="button"
-        className="cp-invoice-clear-btn"
-        onClick={() => {
-          setSearch("");
-          setStatusFilter("all");
-        }}
-      >
-        Clear filters
-      </button>
-    )}
-  </div>
-)}
-
-        
-      </div>
       {selectedInvoice && (
         <div
           className="cp-invoice-modal-backdrop"
@@ -357,14 +328,11 @@ export default function CustomerInvoices() {
           >
             <div className="cp-invoice-modal-header">
               <div>
-                <span className="cp-invoices-eyebrow">
-                  INVOICE DETAILS
-                </span>
+                <span className="cp-invoices-eyebrow">INVOICE DETAILS</span>
                 <h2 id="cp-invoice-modal-title">
                   {selectedInvoice.invoiceNumber || "Invoice"}
                 </h2>
               </div>
-
               <button
                 type="button"
                 className="cp-invoice-close-btn"
@@ -395,10 +363,7 @@ export default function CustomerInvoices() {
               <div>
                 <small>Amount</small>
                 <strong>
-                  {formatAmount(
-                    selectedInvoice.amount,
-                    selectedInvoice.currency
-                  )}
+                  {formatAmount(selectedInvoice.amount, selectedInvoice.currency)}
                 </strong>
               </div>
               <div>
