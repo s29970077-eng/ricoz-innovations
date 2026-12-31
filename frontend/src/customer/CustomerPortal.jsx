@@ -1,9 +1,13 @@
-﻿
+
 import { useEffect, useState } from "react";
 import "./CustomerPortal.css";
 import "./customerDarkMode.css";
 
-import { getMe } from "./customerApi";
+import {
+  getMe,
+  getCustomerNotifications,
+  markCustomerNotificationRead
+} from "./customerApi";
 
 import {
   getCustomerToken,
@@ -123,6 +127,14 @@ export default function CustomerPortal() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [logoutPromptOpen, setLogoutPromptOpen] = useState(false);
 
+  // Topbar notification state
+  const [notificationOpen, setNotificationOpen] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
+  const [notificationError, setNotificationError] = useState("");
+  const [notificationBusyId, setNotificationBusyId] = useState("");
+
+  // Existing theme state
   const [dark, setDark] = useState(
     () => getStoredValue(THEME_KEY) === "dark"
   );
@@ -148,7 +160,10 @@ export default function CustomerPortal() {
       setUser(updatedUser);
     }
 
-    window.addEventListener("customer-profile-updated", handleProfileUpdated);
+    window.addEventListener(
+      "customer-profile-updated",
+      handleProfileUpdated
+    );
 
     return () => {
       window.removeEventListener(
@@ -159,12 +174,14 @@ export default function CustomerPortal() {
   }, []);
 
   useEffect(() => {
-    if (!menuOpen && !logoutPromptOpen) return;
+    if (!menuOpen && !logoutPromptOpen && !notificationOpen) return;
 
     function handleKeyDown(event) {
       if (event.key === "Escape") {
         if (logoutPromptOpen) {
           setLogoutPromptOpen(false);
+        } else if (notificationOpen) {
+          setNotificationOpen(false);
         } else {
           setMenuOpen(false);
         }
@@ -176,16 +193,89 @@ export default function CustomerPortal() {
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
     };
-  }, [menuOpen, logoutPromptOpen]);
+  }, [menuOpen, logoutPromptOpen, notificationOpen]);
 
+  // Calculate unread notifications
+  const unreadNotifications = notifications.filter(
+    (item) => !Boolean(item.isRead ?? item.read)
+  ).length;
+
+  // Retrieve notifications from the existing customer API
+  async function loadTopbarNotifications() {
+    setNotificationsLoading(true);
+    setNotificationError("");
+
+    try {
+      const data = await getCustomerNotifications();
+
+      setNotifications(
+        Array.isArray(data?.notifications)
+          ? data.notifications
+          : []
+      );
+    } catch (error) {
+      setNotificationError(
+        error.message || "Unable to load notifications."
+      );
+    } finally {
+      setNotificationsLoading(false);
+    }
+  }
+
+  // Open or close notification panel
+  async function toggleNotificationPanel() {
+    const nextOpen = !notificationOpen;
+
+    setNotificationOpen(nextOpen);
+
+    if (nextOpen) {
+      await loadTopbarNotifications();
+    }
+  }
+
+  // Mark an individual notification as read
+  async function markTopbarNotificationRead(item) {
+    const id = String(item?._id || item?.id || "");
+
+    if (!id || notificationBusyId) return;
+
+    setNotificationBusyId(id);
+    setNotificationError("");
+
+    try {
+      await markCustomerNotificationRead(id);
+
+      setNotifications((current) =>
+        current.map((notification) =>
+          String(notification._id || notification.id || "") === id
+            ? {
+                ...notification,
+                isRead: true,
+                read: true
+              }
+            : notification
+        )
+      );
+    } catch (error) {
+      setNotificationError(
+        error.message || "Unable to update this notification."
+      );
+    } finally {
+      setNotificationBusyId("");
+    }
+  }
+
+  // Existing theme toggle
   function toggleTheme() {
     const next = !dark;
+
     saveValue(THEME_KEY, next ? "dark" : "light");
     setDark(next);
   }
 
   function toggleHideName() {
     const next = !hideName;
+
     saveValue(HIDE_NAME_KEY, next);
     setHideName(next);
   }
@@ -214,7 +304,7 @@ export default function CustomerPortal() {
     setMenuOpen(false);
   }
 
-  // Verify the customer session without deleting it during temporary server errors.
+  // Verify customer session
   useEffect(() => {
     let active = true;
 
@@ -301,6 +391,7 @@ export default function CustomerPortal() {
     setNotice("");
 
     setMenuOpen(false);
+    setNotificationOpen(false);
     setLogoutPromptOpen(false);
   }
 
@@ -352,6 +443,7 @@ export default function CustomerPortal() {
   return (
     <div className="cp-root">
       <div className="cp-layout">
+
         {menuOpen && (
           <button
             type="button"
@@ -375,7 +467,10 @@ export default function CustomerPortal() {
 
           <div className="cp-menu-label">Main menu</div>
 
-          <nav className="cp-navigation" aria-label="Customer navigation">
+          <nav
+            className="cp-navigation"
+            aria-label="Customer navigation"
+          >
             {PAGES.map((item) => (
               <button
                 type="button"
@@ -384,7 +479,9 @@ export default function CustomerPortal() {
                 className={`cp-nav-btn ${
                   page === item.key ? "active" : ""
                 }`}
-                aria-current={page === item.key ? "page" : undefined}
+                aria-current={
+                  page === item.key ? "page" : undefined
+                }
                 onClick={() => navigateToPage(item.key)}
               >
                 <span aria-hidden="true">{item.icon}</span>
@@ -399,19 +496,216 @@ export default function CustomerPortal() {
             className="cp-nav-btn cp-theme-toggle"
             onClick={toggleTheme}
           >
-            <span aria-hidden="true">{dark ? "☀" : "◐"}</span>
+            <span aria-hidden="true">
+              {dark ? "☀" : "◐"}
+            </span>
             {dark ? "Light mode" : "Dark mode"}
           </button>
         </aside>
 
         <div className="cp-main">
           <header className="cp-topbar">
+
             <div className="cp-topbar-title">
-              <div className="cp-crumb">HarvestIQ · Customer Portal</div>
+              <div className="cp-crumb">
+                HarvestIQ · Customer Portal
+              </div>
               <h2>{TITLES[page]}</h2>
             </div>
 
             <div className="cp-account">
+
+              {/* Notification and theme controls */}
+              <div className="cp-topbar-tools">
+
+                {/* Notification button */}
+                <div className="cp-topbar-notification-wrap">
+
+                  <button
+                    type="button"
+                    className="cp-topbar-icon-btn cp-notification-trigger"
+                    onClick={toggleNotificationPanel}
+                    aria-label={`Notifications${
+                      unreadNotifications
+                        ? `, ${unreadNotifications} unread`
+                        : ""
+                    }`}
+                    aria-expanded={notificationOpen}
+                    aria-haspopup="dialog"
+                    title="Notifications"
+                  >
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M18 9a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+                      <path d="M10 21h4" />
+                    </svg>
+
+                    {unreadNotifications > 0 && (
+                      <span className="cp-topbar-notification-badge">
+                        {unreadNotifications > 99
+                          ? "99+"
+                          : unreadNotifications}
+                      </span>
+                    )}
+                  </button>
+
+                  {notificationOpen && (
+                    <>
+                      <button
+                        type="button"
+                        className="cp-notification-dismiss"
+                        aria-label="Close notifications"
+                        onClick={() => setNotificationOpen(false)}
+                      />
+
+                      <section
+                        className="cp-topbar-notification-panel"
+                        role="dialog"
+                        aria-label="Recent notifications"
+                      >
+                        <div className="cp-topbar-notification-heading">
+                          <div>
+                            <strong>Notifications</strong>
+                            <span>
+                              {unreadNotifications} unread
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => setNotificationOpen(false)}
+                            aria-label="Close notification panel"
+                          >
+                            ×
+                          </button>
+                        </div>
+
+                        {notificationsLoading ? (
+                          <p className="cp-topbar-notification-state">
+                            Loading notifications...
+                          </p>
+                        ) : notificationError ? (
+                          <div
+                            className="cp-topbar-notification-state"
+                            role="alert"
+                          >
+                            <p>{notificationError}</p>
+
+                            <button
+                              type="button"
+                              onClick={loadTopbarNotifications}
+                            >
+                              Try again
+                            </button>
+                          </div>
+                        ) : notifications.length === 0 ? (
+                          <p className="cp-topbar-notification-state">
+                            You have no notifications yet.
+                          </p>
+                        ) : (
+                          <div className="cp-topbar-notification-list">
+
+                            {notifications.slice(0, 6).map((item) => {
+                              const id = String(
+                                item._id || item.id || ""
+                              );
+
+                              const isRead = Boolean(
+                                item.isRead ?? item.read
+                              );
+
+                              return (
+                                <article
+                                  key={
+                                    id ||
+                                    item.createdAt ||
+                                    item.title
+                                  }
+                                  className={`cp-topbar-notification-item ${
+                                    isRead ? "is-read" : "is-unread"
+                                  }`}
+                                >
+                                  <span className="cp-topbar-notification-dot" />
+
+                                  <div>
+                                    <strong>
+                                      {item.title || "Notification"}
+                                    </strong>
+
+                                    <p>
+                                      {item.message ||
+                                        "No additional details."}
+                                    </p>
+
+                                    {!isRead && id && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          markTopbarNotificationRead(item)
+                                        }
+                                        disabled={
+                                          notificationBusyId === id
+                                        }
+                                      >
+                                        {notificationBusyId === id
+                                          ? "Updating..."
+                                          : "Mark as read"}
+                                      </button>
+                                    )}
+                                  </div>
+                                </article>
+                              );
+                            })}
+
+                          </div>
+                        )}
+
+                        <button
+                          type="button"
+                          className="cp-topbar-view-all"
+                          onClick={() => {
+                            setNotificationOpen(false);
+                            navigateToPage("notifications");
+                          }}
+                        >
+                          View all notifications
+                        </button>
+                      </section>
+                    </>
+                  )}
+
+                </div>
+
+                {/* Dark mode button */}
+                <button
+                  type="button"
+                  className="cp-topbar-icon-btn cp-topbar-theme-btn"
+                  onClick={toggleTheme}
+                  aria-label={
+                    dark
+                      ? "Switch to light mode"
+                      : "Switch to dark mode"
+                  }
+                  title={
+                    dark
+                      ? "Switch to light mode"
+                      : "Switch to dark mode"
+                  }
+                >
+                  {dark ? (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="4" />
+                      <path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42" />
+                    </svg>
+                  ) : (
+                    <svg viewBox="0 0 24 24" aria-hidden="true">
+                      <path d="M20.5 15.5A8.5 8.5 0 0 1 8.5 3.5 8.5 8.5 0 1 0 20.5 15.5Z" />
+                    </svg>
+                  )}
+                </button>
+
+              </div>
+
+              {/* Existing profile image */}
               <div className="cp-account-avatar">
                 {!hideName && photo ? (
                   <img src={photo} alt="Profile" />
@@ -420,7 +714,9 @@ export default function CustomerPortal() {
                 )}
               </div>
 
-              <span className="cp-account-name">{visibleName}</span>
+              <span className="cp-account-name">
+                {visibleName}
+              </span>
 
               <button
                 type="button"
@@ -429,10 +725,12 @@ export default function CustomerPortal() {
               >
                 Log Out
               </button>
+
             </div>
           </header>
 
           <div className="cp-content">
+
             {page === "dashboard" && (
               <CustomerDashboard
                 onNavigate={navigateToPage}
@@ -493,6 +791,7 @@ export default function CustomerPortal() {
                 onLogout={handleLogout}
               />
             )}
+
           </div>
         </div>
       </div>
@@ -505,7 +804,11 @@ export default function CustomerPortal() {
       <button
         type="button"
         className={`cp-menu-toggle ${menuOpen ? "is-open" : ""}`}
-        aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
+        aria-label={
+          menuOpen
+            ? "Close navigation menu"
+            : "Open navigation menu"
+        }
         aria-expanded={menuOpen}
         aria-controls="customer-sidebar"
         onClick={() => setMenuOpen((current) => !current)}
