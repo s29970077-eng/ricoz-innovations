@@ -1414,3 +1414,29 @@ html.cp-dark .cp-root .cp-topbar-theme-btn:hover {
 html.cp-dark .cp-root .cp-password-toggle {
   color: #91d9a7;
 }
+
+/* =========================================
+   RESTORE NORMAL PAGE SCROLLING
+   Append to frontend/src/customer/CustomerPortal.css
+========================================= */
+
+/* The document, not an inner panel, should scroll. */
+.cp-root .cp-layout {
+  height: auto !important;
+  min-height: 100vh;
+}
+
+.cp-root .cp-main {
+  height: auto !important;
+  min-height: 100vh !important;
+  overflow: visible !important;
+  overscroll-behavior-y: auto !important;
+}
+
+/* The top navigation must move with the page. */
+.cp-root .cp-topbar {
+  position: relative !important;
+  top: auto !important;
+  z-index: 1;
+  flex: 0 0 auto;
+}
