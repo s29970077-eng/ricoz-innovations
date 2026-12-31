@@ -459,9 +459,12 @@ export default function CustomerPortal() {
           aria-hidden={!menuOpen}
         >
           <div className="cp-brand">
-            <span className="cp-brand-icon">🌱</span>
-            <span>HarvestIQ</span>
-          </div>
+  <img
+    className="cp-brand-full"
+    src="/harvestiq-log.webp"
+    alt="HarvestIQ"
+  />
+</div>
 
           <div className="cp-brand-sub">SMART AGRICULTURE</div>
 
@@ -507,9 +510,14 @@ export default function CustomerPortal() {
           <header className="cp-topbar">
 
             <div className="cp-topbar-title">
-              <div className="cp-crumb">
-                HarvestIQ · Customer Portal
-              </div>
+             <div className="cp-crumb">
+  <img
+    className="cp-crumb-mark"
+    src="/harvestiq-logo.webp"
+    alt=""
+  />
+  <span>HarvestIQ · Customer Portal</span>
+</div>
               <h2>{TITLES[page]}</h2>
             </div>
 
