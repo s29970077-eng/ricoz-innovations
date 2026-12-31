@@ -7,15 +7,19 @@
   font-family: Inter, Arial, sans-serif;
 }
 
+/* Floating assistant button */
+
 .hiq-chat-toggle {
-  width: 62px;
-  height: 62px;
+  width: 68.2px;
+  height: 68.2px;
   border: none;
   border-radius: 50%;
   background: linear-gradient(135deg, #166534, #22a06b);
   color: white;
-  font-size: 27px;
-  cursor: pointer;
+  font-size: 29.7px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
   box-shadow: 0 8px 25px rgba(22, 101, 52, 0.3);
   transition: transform 0.2s ease;
 }
@@ -24,41 +28,69 @@
   transform: scale(1.07);
 }
 
+.hiq-chat-toggle:active {
+  cursor: grabbing;
+}
+
+/* Used after the launcher has been dragged */
+
+.hiq-assistant.hiq-assistant-positioned {
+  right: auto;
+  bottom: auto;
+}
+
+/* Chat window */
+
 .hiq-chat-window {
   position: absolute;
   right: 0;
   bottom: 78px;
-  width: 370px;
-  height: 510px;
-  max-height: calc(100vh - 120px);
+
+  width: min(
+    var(--hiq-chat-width, 370px),
+    calc(100vw - 40px),
+    calc((100dvh - 150px) * 37 / 51)
+  );
+
+  height: auto;
+  aspect-ratio: 37 / 51;
+
   background: #fff;
   border: 1px solid #e5e7eb;
   border-radius: 20px;
+
   display: flex;
   flex-direction: column;
   overflow: hidden;
+
   box-shadow: 0 15px 50px rgba(0, 0, 0, 0.18);
 }
+
+/* Header */
 
 .hiq-chat-header {
   min-height: 72px;
   padding: 13px 16px;
   background: linear-gradient(120deg, #14532d, #168653);
   color: white;
+
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 
 .hiq-chat-brand {
   display: flex;
   align-items: center;
   gap: 11px;
+  min-width: 0;
 }
 
 .hiq-chat-avatar {
   width: 42px;
   height: 42px;
+  flex-shrink: 0;
   background: rgba(255, 255, 255, 0.18);
   border-radius: 50%;
   display: grid;
@@ -82,14 +114,19 @@
   text-transform: capitalize;
 }
 
+/* Chat header controls */
+
 .hiq-chat-actions {
   display: flex;
+  align-items: center;
   gap: 5px;
+  flex-shrink: 0;
 }
 
 .hiq-chat-actions button {
-  width: 30px;
+  width: 28px;
   height: 30px;
+  padding: 0;
   border: none;
   border-radius: 8px;
   color: white;
@@ -98,10 +135,16 @@
   cursor: pointer;
 }
 
+.hiq-chat-actions button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.28);
+}
+
 .hiq-chat-actions button:disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Messages */
 
 .hiq-chat-messages {
   flex: 1;
@@ -133,6 +176,8 @@
   line-height: 1.6;
 }
 
+/* Suggested questions */
+
 .hiq-suggestions {
   display: grid;
   gap: 8px;
@@ -153,6 +198,8 @@
 .hiq-suggestions button:hover {
   background: #ecfdf3;
 }
+
+/* Message layout */
 
 .hiq-message {
   display: flex;
@@ -203,6 +250,8 @@
   border-bottom-left-radius: 4px;
 }
 
+/* Typing indicator */
+
 .hiq-typing {
   display: flex;
   align-items: center;
@@ -236,10 +285,13 @@
   from {
     opacity: 0.35;
   }
+
   to {
     opacity: 1;
   }
 }
+
+/* Error message */
 
 .hiq-chat-error {
   margin: 10px 0;
@@ -249,6 +301,8 @@
   color: #b91c1c;
   font-size: 12px;
 }
+
+/* Message input */
 
 .hiq-chat-input {
   display: flex;
@@ -274,6 +328,7 @@
 
 .hiq-chat-input button {
   width: 43px;
+  flex-shrink: 0;
   border: none;
   border-radius: 12px;
   background: #166534;
@@ -287,6 +342,8 @@
   cursor: not-allowed;
 }
 
+/* Footer */
+
 .hiq-chat-footer {
   padding: 8px;
   background: #fff;
@@ -295,11 +352,15 @@
   font-size: 10px;
 }
 
+/* Keyboard focus */
+
 .hiq-assistant button:focus-visible,
 .hiq-assistant input:focus-visible {
   outline: 3px solid #86efac;
   outline-offset: 3px;
 }
+
+/* Mobile layout */
 
 @media (max-width: 480px) {
   .hiq-assistant {
@@ -307,20 +368,33 @@
     bottom: calc(15px + env(safe-area-inset-bottom, 0px));
   }
 
+  .hiq-assistant.hiq-assistant-positioned {
+    right: auto;
+    bottom: auto;
+  }
+
   .hiq-chat-window {
-    position: fixed;
-    right: 10px;
-    bottom: calc(85px + env(safe-area-inset-bottom, 0px));
-    width: calc(100vw - 20px);
-    height: min(510px, calc(100dvh - 110px));
-    max-height: calc(100dvh - 110px);
+    right: 0;
+    bottom: 78px;
+
+    width: min(
+      var(--hiq-chat-width, 370px),
+      calc(100vw - 20px),
+      calc((100dvh - 150px) * 37 / 51)
+    );
+
+    height: auto;
+    aspect-ratio: 37 / 51;
   }
 
   .hiq-chat-toggle {
-    width: 56px;
-    height: 56px;
+    width: 61.6px;
+    height: 61.6px;
+    font-size: 29.7px;
   }
 }
+
+/* Reduced motion accessibility */
 
 @media (prefers-reduced-motion: reduce) {
   .hiq-chat-toggle {
