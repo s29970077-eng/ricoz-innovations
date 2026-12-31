@@ -747,3 +747,73 @@
     padding: 12px;
   }
 }
+
+/* =========================================
+   BOOKING ACTIVITY DATE RANGE SELECTOR
+========================================= */
+
+.hq-dash .hq-activity-heading {
+  align-items: center;
+}
+
+.hq-dash .hq-activity-range-label {
+  display: inline-flex;
+  align-items: center;
+}
+
+.hq-dash .hq-activity-range {
+  min-width: 125px;
+  padding: 9px 32px 9px 12px;
+  border: 1px solid var(--hq-border);
+  border-radius: 9px;
+  background: var(--hq-surface);
+  color: var(--hq-dark);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  outline-offset: 3px;
+}
+
+.hq-dash .hq-activity-range:focus-visible {
+  outline: 2px solid #39865b;
+}
+
+.hq-dash .hq-activity-chart-scroll {
+  width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: 5px;
+  scrollbar-width: thin;
+}
+
+.hq-dash .hq-activity-chart-scroll::-webkit-scrollbar {
+  height: 6px;
+}
+
+.hq-dash .hq-activity-chart-scroll::-webkit-scrollbar-thumb {
+  background: #a8b9aa;
+  border-radius: 10px;
+}
+
+.hq-dash .hq-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+@media (max-width: 480px) {
+  .hq-dash .hq-activity-heading {
+    align-items: flex-start;
+  }
+
+  .hq-dash .hq-activity-range {
+    min-width: 115px;
+  }
+}
