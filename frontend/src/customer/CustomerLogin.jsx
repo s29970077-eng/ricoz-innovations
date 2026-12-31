@@ -1,10 +1,11 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { loginUser } from "./customerApi";
 import { saveCustomerSession } from "./customerAuth";
 
 export default function CustomerLogin({ onLoggedIn, onGoToRegister }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
@@ -99,16 +100,32 @@ export default function CustomerLogin({ onLoggedIn, onGoToRegister }) {
         />
 
         <label htmlFor="customer-login-password">Password</label>
-        <input
-          id="customer-login-password"
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="Your password"
-          required
-          style={{ width: "100%", padding: 11, marginBottom: 20 }}
-        />
+        <div className="cp-password-field">
+          <input
+            id="customer-login-password"
+            type={showPassword ? "text" : "password"}
+            autoComplete="current-password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            placeholder="Your password"
+            required
+            style={{
+              width: "100%",
+              padding: 11,
+              paddingRight: 78,
+              marginBottom: 20
+            }}
+          />
+          <button
+            type="button"
+            className="cp-password-toggle"
+            onClick={() => setShowPassword((current) => !current)}
+            aria-controls="customer-login-password"
+            aria-pressed={showPassword}
+          >
+            {showPassword ? "Hide" : "Show"}
+          </button>
+        </div>
 
         <button
           type="submit"
