@@ -1108,3 +1108,537 @@ html.cp-dark .cp-root .cp-invoice-error {
     width: 100%;
   }
 }
+
+
+
+/* =========================================
+   RESPONSIVE INVOICE LIBRARY
+========================================= */
+
+.cp-root .cp-invoice-library-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  min-height: 158px;
+  padding: 28px 32px;
+  margin-bottom: 22px;
+  border-radius: 18px;
+  color: #fff;
+  background: linear-gradient(
+    115deg,
+    #123d2b 0%,
+    #1d6845 58%,
+    #33875a 100%
+  );
+  box-shadow: 0 10px 25px rgba(18, 61, 43, 0.12);
+}
+
+.cp-root .cp-invoice-library-hero h1 {
+  margin: 5px 0 8px;
+  font-size: 29px;
+  color: #fff;
+}
+
+.cp-root .cp-invoice-library-hero p {
+  margin: 0;
+  max-width: 520px;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.cp-root .cp-invoice-library-hero-mark {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  flex: 0 0 auto;
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.12);
+  font-size: 39px;
+  color: #fff;
+}
+
+.cp-root .cp-invoice-library {
+  display: grid;
+  grid-template-columns: 190px minmax(0, 1fr) 220px;
+  gap: 17px;
+  align-items: start;
+}
+
+.cp-root .cp-invoice-library-sidebar,
+.cp-root .cp-invoice-library-main,
+.cp-root .cp-invoice-library-recent {
+  min-width: 0;
+  border: 1px solid var(--cp-border, #e5e7eb);
+  border-radius: 15px;
+  background: var(--cp-card, #fff);
+}
+
+.cp-root .cp-invoice-library-sidebar {
+  padding: 16px 12px;
+}
+
+.cp-root .cp-invoice-library-sidebar-heading {
+  padding: 3px 7px 13px;
+}
+
+.cp-root .cp-invoice-library-sidebar-heading span,
+.cp-root .cp-invoice-recent-heading span {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--cp-muted, #6b7280);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: 1.1px;
+}
+
+.cp-root .cp-invoice-library-sidebar-heading strong {
+  font-size: 14px;
+  color: var(--cp-text, #1f2937);
+}
+
+.cp-root .cp-invoice-filter-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 9px;
+  margin: 3px 0;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--cp-text, #374151);
+  text-align: left;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.cp-root .cp-invoice-filter-link > span:last-child {
+  margin-left: auto;
+  color: var(--cp-muted, #6b7280);
+  font-size: 11px;
+}
+
+.cp-root .cp-invoice-filter-link:hover,
+.cp-root .cp-invoice-filter-link.active {
+  border-color: var(--cp-border, #e5e7eb);
+  background: rgba(35, 128, 76, 0.07);
+}
+
+.cp-root .cp-invoice-filter-link.active {
+  color: #16834b;
+  font-weight: 750;
+}
+
+.cp-root .cp-invoice-filter-dot {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: #80909a;
+}
+
+.cp-root .cp-invoice-filter-dot.paid-dot {
+  background: #23965a;
+}
+
+.cp-root .cp-invoice-filter-dot.pending-dot {
+  background: #d89a29;
+}
+
+.cp-root .cp-invoice-filter-dot.other-dot {
+  background: #c46b64;
+}
+
+.cp-root .cp-invoice-library-sidebar-note {
+  padding: 12px 10px;
+  margin-top: 15px;
+  border: 1px solid rgba(35, 128, 76, 0.12);
+  border-radius: 9px;
+  background: rgba(35, 128, 76, 0.045);
+}
+
+.cp-root .cp-invoice-library-sidebar-note strong {
+  font-size: 11px;
+}
+
+.cp-root .cp-invoice-library-sidebar-note p {
+  margin: 5px 0 0;
+  color: var(--cp-muted, #6b7280);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.cp-root .cp-invoice-library-main {
+  overflow: hidden;
+}
+
+.cp-root .cp-invoice-library-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 18px;
+  border-bottom: 1px solid var(--cp-border, #e5e7eb);
+}
+
+.cp-root .cp-invoice-library-toolbar h2 {
+  margin: 0;
+  color: var(--cp-text, #1f2937);
+  font-size: 17px;
+}
+
+.cp-root .cp-invoice-library-toolbar p {
+  margin: 5px 0 0;
+  color: var(--cp-muted, #6b7280);
+  font-size: 11px;
+}
+
+.cp-root .cp-invoice-library-search {
+  flex: 0 1 220px;
+  min-height: 39px;
+}
+
+.cp-root .cp-invoice-document-list {
+  padding: 5px 15px;
+}
+
+.cp-root .cp-invoice-document {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 15px 2px;
+  border-bottom: 1px solid var(--cp-border, #edf0f2);
+}
+
+.cp-root .cp-invoice-document:last-child {
+  border-bottom: 0;
+}
+
+.cp-root .cp-invoice-document-symbol,
+.cp-root .cp-invoice-recent-icon {
+  display: grid;
+  place-items: center;
+  width: 39px;
+  height: 43px;
+  flex: 0 0 auto;
+  border-radius: 9px;
+  background: #eaf4ee;
+  color: #21804b;
+  font-size: 20px;
+}
+
+.cp-root .cp-invoice-document-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-root .cp-invoice-document-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+
+.cp-root .cp-invoice-document-title h3 {
+  margin: 0;
+  color: var(--cp-text, #1f2937);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.cp-root .cp-invoice-document-info p {
+  margin: 5px 0;
+  color: var(--cp-muted, #6b7280);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+
+.cp-root .cp-invoice-document-info p span {
+  padding: 0 3px;
+}
+
+.cp-root .cp-invoice-document-info small,
+.cp-root .cp-invoice-document-amount small {
+  color: var(--cp-muted, #6b7280);
+  font-size: 9px;
+}
+
+.cp-root .cp-invoice-document-amount {
+  min-width: 95px;
+  text-align: right;
+}
+
+.cp-root .cp-invoice-document-amount small {
+  display: block;
+  margin-bottom: 4px;
+  letter-spacing: 0.5px;
+}
+
+.cp-root .cp-invoice-document-amount strong {
+  color: var(--cp-text, #1f2937);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.cp-root .cp-invoice-document-actions {
+  flex: 0 0 auto;
+}
+
+.cp-root .cp-invoice-library-recent {
+  padding: 16px 12px;
+}
+
+.cp-root .cp-invoice-recent-heading h3 {
+  margin: 0 0 12px;
+  color: var(--cp-text, #1f2937);
+  font-size: 14px;
+}
+
+.cp-root .cp-invoice-recent-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 9px 2px;
+  border: 0;
+  border-bottom: 1px solid var(--cp-border, #edf0f2);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.cp-root .cp-invoice-recent-icon {
+  width: 29px;
+  height: 32px;
+  font-size: 14px;
+}
+
+.cp-root .cp-invoice-recent-item > span:nth-child(2) {
+  min-width: 0;
+  flex: 1;
+}
+
+.cp-root .cp-invoice-recent-item strong,
+.cp-root .cp-invoice-recent-item small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.cp-root .cp-invoice-recent-item strong {
+  color: var(--cp-text, #1f2937);
+  font-size: 10px;
+}
+
+.cp-root .cp-invoice-recent-item small {
+  margin-top: 3px;
+  color: var(--cp-muted, #6b7280);
+  font-size: 9px;
+}
+
+.cp-root .cp-invoice-recent-arrow {
+  color: var(--cp-muted, #6b7280);
+}
+
+.cp-root .cp-invoice-recent-empty {
+  color: var(--cp-muted, #6b7280);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.cp-root .cp-invoice-help-card {
+  padding: 12px;
+  margin-top: 17px;
+  border: 1px solid rgba(35, 128, 76, 0.15);
+  border-radius: 10px;
+  background: rgba(35, 128, 76, 0.055);
+}
+
+.cp-root .cp-invoice-help-card > span {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-bottom: 8px;
+  border-radius: 50%;
+  background: #dcefe2;
+  color: #18743b;
+  font-weight: 800;
+}
+
+.cp-root .cp-invoice-help-card strong {
+  font-size: 11px;
+  color: var(--cp-text, #1f2937);
+}
+
+.cp-root .cp-invoice-help-card p {
+  margin: 5px 0 0;
+  color: var(--cp-muted, #6b7280);
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.cp-root .cp-invoice-library-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 38px 16px;
+  text-align: center;
+}
+
+.cp-root .cp-invoice-library-state h3 {
+  margin: 0;
+  color: var(--cp-text, #1f2937);
+  font-size: 14px;
+}
+
+.cp-root .cp-invoice-library-state p {
+  max-width: 360px;
+  color: var(--cp-muted, #6b7280);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+/* Dark mode */
+html.cp-dark .cp-root .cp-invoice-library-sidebar-note,
+html.cp-dark .cp-root .cp-invoice-help-card {
+  background: rgba(70, 150, 95, 0.1);
+  border-color: rgba(120, 190, 140, 0.2);
+}
+
+html.cp-dark .cp-root .cp-invoice-document-symbol,
+html.cp-dark .cp-root .cp-invoice-recent-icon {
+  background: #203b2b;
+  color: #91d9a7;
+}
+
+html.cp-dark .cp-root .cp-invoice-filter-link.active {
+  color: #91d9a7;
+  background: rgba(90, 170, 115, 0.12);
+}
+
+/* Tablet */
+@media (max-width: 1150px) {
+  .cp-root .cp-invoice-library {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+
+  .cp-root .cp-invoice-library-recent {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 15px;
+  }
+
+  .cp-root .cp-invoice-recent-heading,
+  .cp-root .cp-invoice-help-card {
+    grid-column: 1 / -1;
+  }
+}
+
+/* Mobile */
+@media (max-width: 760px) {
+  .cp-root .cp-invoice-library-hero {
+    min-height: 130px;
+    padding: 22px 18px;
+  }
+
+  .cp-root .cp-invoice-library-hero h1 {
+    font-size: 23px;
+  }
+
+  .cp-root .cp-invoice-library-hero-mark {
+    width: 55px;
+    height: 55px;
+    font-size: 27px;
+  }
+
+  .cp-root .cp-invoice-library {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .cp-root .cp-invoice-library-sidebar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 12px;
+  }
+
+  .cp-root .cp-invoice-library-sidebar-heading {
+    width: 100%;
+    padding-bottom: 7px;
+  }
+
+  .cp-root .cp-invoice-filter-link {
+    width: auto;
+    flex: 1 1 auto;
+    justify-content: center;
+    padding: 9px 8px;
+  }
+
+  .cp-root .cp-invoice-filter-link > span:last-child {
+    margin-left: 2px;
+  }
+
+  .cp-root .cp-invoice-library-sidebar-note {
+    display: none;
+  }
+
+  .cp-root .cp-invoice-library-toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .cp-root .cp-invoice-library-search {
+    width: 100%;
+    flex-basis: auto;
+  }
+
+  .cp-root .cp-invoice-document {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .cp-root .cp-invoice-document-info {
+    flex-basis: calc(100% - 52px);
+  }
+
+  .cp-root .cp-invoice-document-amount {
+    margin-left: 51px;
+    text-align: left;
+    flex: 1;
+  }
+
+  .cp-root .cp-invoice-document-actions {
+    margin-left: auto;
+  }
+
+  .cp-root .cp-invoice-library-recent {
+    display: block;
+  }
+}
+
+/* Small mobile screens */
+@media (max-width: 420px) {
+  .cp-root .cp-invoice-library-hero-mark {
+    display: none;
+  }
+
+  .cp-root .cp-invoice-document-actions {
+    width: 100%;
+    margin-left: 51px;
+  }
+
+  .cp-root .cp-invoice-document-actions .cp-invoice-view-btn {
+    width: 100%;
+  }
+
+  .cp-root .cp-invoice-filter-link {
+    font-size: 10px;
+  }
+}
