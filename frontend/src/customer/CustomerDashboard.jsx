@@ -369,7 +369,7 @@ function getActivityBuckets(bookings, range) {
 
 // Booking activity chart
 function ActivityChart({ bookings, loading, error }) {
-  const [range, setRange] = useState("6m");
+  const [range, setRange] = useState("1m");
 
   const buckets = getActivityBuckets(bookings, range);
   const max = Math.max(
