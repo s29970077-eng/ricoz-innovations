@@ -1268,3 +1268,104 @@ html.cp-dark .cp-root .cp-topbar-theme-btn {
     height: 23px;
   }
 }
+
+/* =========================================
+   KEEP CUSTOMER PORTAL HEADER VISIBLE
+   Append to frontend/src/customer/CustomerPortal.css
+========================================= */
+
+/* Make the portal main area the scrolling region. */
+.cp-root .cp-layout {
+  height: 100vh;
+  min-height: 100vh;
+}
+
+.cp-root .cp-main {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
+/* Keep the top navigation pinned to the top of that scrolling region. */
+.cp-root .cp-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 900;
+  flex: 0 0 auto;
+  align-self: stretch;
+}
+
+.cp-root .cp-content {
+  flex: 1 0 auto;
+}
+
+/* Larger, coloured notification and theme controls. */
+.cp-root .cp-topbar-icon-btn {
+  width: 46px;
+  height: 46px;
+}
+
+.cp-root .cp-topbar-icon-btn svg {
+  width: 25px;
+  height: 25px;
+  stroke-width: 2.1;
+}
+
+.cp-root .cp-notification-trigger {
+  color: #16834b;
+  background: #eaf6ee;
+  border-color: #c9e8d2;
+}
+
+.cp-root .cp-topbar-theme-btn {
+  color: #b98218;
+  background: #fff7e5;
+  border-color: #f0dcae;
+}
+
+.cp-root .cp-notification-trigger:hover {
+  color: #116b3c;
+  background: #dff1e5;
+  border-color: #9ed0ad;
+}
+
+.cp-root .cp-topbar-theme-btn:hover {
+  color: #96650d;
+  background: #fff0c9;
+  border-color: #e7c77d;
+}
+
+html.cp-dark .cp-root .cp-notification-trigger {
+  color: #91d9a7;
+  background: #203b2b;
+  border-color: #385b42;
+}
+
+html.cp-dark .cp-root .cp-topbar-theme-btn {
+  color: #f3c96a;
+  background: #3a3020;
+  border-color: #6b562d;
+}
+
+html.cp-dark .cp-root .cp-notification-trigger:hover {
+  background: #294b35;
+}
+
+html.cp-dark .cp-root .cp-topbar-theme-btn:hover {
+  background: #4a3b25;
+}
+
+@media (max-width: 650px) {
+  .cp-root .cp-topbar-icon-btn {
+    width: 43px;
+    height: 43px;
+  }
+
+  .cp-root .cp-topbar-icon-btn svg {
+    width: 23px;
+    height: 23px;
+  }
+}
