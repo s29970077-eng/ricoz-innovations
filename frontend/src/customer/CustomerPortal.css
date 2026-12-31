@@ -1196,3 +1196,75 @@ html.cp-dark .cp-root .cp-topbar-view-all {
     width: min(350px, calc(100vw - 24px));
   }
 }
+
+/* Sticky customer portal navigation */
+.cp-root .cp-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1080;
+}
+
+/* Larger top navigation icons */
+.cp-root .cp-topbar-icon-btn {
+  width: 46px;
+  height: 46px;
+}
+
+.cp-root .cp-topbar-icon-btn svg {
+  width: 25px;
+  height: 25px;
+  stroke-width: 2.1;
+}
+
+/* Notification icon */
+.cp-root .cp-notification-trigger {
+  color: #16834b;
+  background: #eaf6ee;
+  border-color: #c9e8d2;
+}
+
+/* Dark mode icon */
+.cp-root .cp-topbar-theme-btn {
+  color: #b98218;
+  background: #fff7e5;
+  border-color: #f0dcae;
+}
+
+/* Hover effects */
+.cp-root .cp-notification-trigger:hover {
+  color: #116b3c;
+  background: #dff1e5;
+  border-color: #9ed0ad;
+}
+
+.cp-root .cp-topbar-theme-btn:hover {
+  color: #96650d;
+  background: #fff0c9;
+  border-color: #e7c77d;
+}
+
+/* Dark theme */
+html.cp-dark .cp-root .cp-notification-trigger {
+  color: #91d9a7;
+  background: #203b2b;
+  border-color: #385b42;
+}
+
+html.cp-dark .cp-root .cp-topbar-theme-btn {
+  color: #f3c96a;
+  background: #3a3020;
+  border-color: #6b562d;
+}
+
+/* Mobile sizing */
+@media (max-width: 650px) {
+  .cp-root .cp-topbar-icon-btn {
+    width: 43px;
+    height: 43px;
+  }
+
+  .cp-root .cp-topbar-icon-btn svg {
+    width: 23px;
+    height: 23px;
+  }
+}
