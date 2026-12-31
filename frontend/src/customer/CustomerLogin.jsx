@@ -65,6 +65,12 @@ export default function CustomerLogin({ onLoggedIn, onGoToRegister }) {
         style={{ width: "100%", maxWidth: 420 }}
       >
         <h2 style={{ margin: "0 0 6px", color: "var(--cp-forest)" }}>
+          <div className="cp-auth-brand">
+  <img
+    src="/harvestiq-log.webp"
+    alt="HarvestIQ"
+  />
+</div>
           Welcome back
         </h2>
 
