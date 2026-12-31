@@ -232,89 +232,113 @@ export default function CustomerInvoices() {
           </select>
         </div>
 
-        {loading ? (
-          <div className="cp-invoice-empty">
-            <div className="cp-invoice-empty-icon" aria-hidden="true">
-              ◷
-            </div>
-            <h3>Loading invoices</h3>
-            <p>Your invoice records are being retrieved securely.</p>
-          </div>
-        ) : filteredInvoices.length > 0 ? (
-          <div className="cp-invoice-table-wrap">
-            <table className="cp-invoice-table">
-              <thead>
-                <tr>
-                  <th>Invoice number</th>
-                  <th>Booking ID</th>
-                  <th>Service</th>
-                  <th>Issue date</th>
-                  <th>Amount</th>
-                  <th>Status</th>
-                  <th>Details</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredInvoices.map((invoice) => (
-                  <tr key={invoice._id}>
-                    <td>{invoice.invoiceNumber || "—"}</td>
-                    <td>{invoice.bookingId || "—"}</td>
-                    <td>{invoice.service || "—"}</td>
-                    <td>{formatDate(invoice.issueDate)}</td>
-                    <td className="cp-invoice-amount">
-                      {formatAmount(invoice.amount, invoice.currency)}
-                    </td>
-                    <td>
-                      <span className={statusClass(invoice.status)}>
-                        {invoice.status || "Unknown"}
-                      </span>
-                    </td>
-                    <td>
-                      <button
-                        type="button"
-                        className="cp-invoice-view-btn"
-                        onClick={() => setSelectedInvoice(invoice)}
-                      >
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <div className="cp-invoice-empty">
-            <div className="cp-invoice-empty-icon" aria-hidden="true">
+        
+{loading ? (
+  <div className="cp-invoice-empty">
+    <div className="cp-invoice-empty-icon" aria-hidden="true">
+      ◷
+    </div>
+    <h3>Loading invoices</h3>
+    <p>Your invoice records are being retrieved securely.</p>
+  </div>
+) : filteredInvoices.length > 0 ? (
+  <div className="cp-invoice-card-grid">
+    {filteredInvoices.map((invoice) => (
+      <article
+        className="cp-invoice-card"
+        key={invoice._id}
+      >
+        <div className="cp-invoice-card-top">
+          <div className="cp-invoice-card-identity">
+            <span className="cp-invoice-card-icon" aria-hidden="true">
               ▤
+            </span>
+            <div>
+              <small>INVOICE NUMBER</small>
+              <h3>{invoice.invoiceNumber || "Invoice"}</h3>
             </div>
-            <h3>
-              {invoices.length
-                ? "No matching invoices"
-                : "No invoices available yet"}
-            </h3>
-            <p>
-              {invoices.length
-                ? "Try another search term or change the status filter."
-                : "When invoice records are generated from your payments, they will appear here."}
-            </p>
+          </div>
 
-            {invoices.length > 0 && (
-              <button
-                type="button"
-                className="cp-invoice-clear-btn"
-                onClick={() => {
-                  setSearch("");
-                  setStatusFilter("all");
-                }}
-              >
-                Clear filters
-              </button>
-            )}
+          <span className={statusClass(invoice.status)}>
+            {invoice.status || "Unknown"}
+          </span>
+        </div>
+
+        <div className="cp-invoice-card-amount">
+          <small>Invoice amount</small>
+          <strong>
+            {formatAmount(invoice.amount, invoice.currency)}
+          </strong>
+        </div>
+
+        <div className="cp-invoice-card-details">
+          <div>
+            <small>Booking ID</small>
+            <strong>{invoice.bookingId || "—"}</strong>
+          </div>
+
+          <div>
+            <small>Issue date</small>
+            <strong>{formatDate(invoice.issueDate)}</strong>
+          </div>
+
+          <div className="cp-invoice-card-service">
+            <small>Service</small>
+            <strong>{invoice.service || "—"}</strong>
+          </div>
+        </div>
+
+        {invoice.reference && (
+          <div className="cp-invoice-card-reference">
+            Reference: {invoice.reference}
           </div>
         )}
-      </div>
 
+        <div className="cp-invoice-card-actions">
+          <button
+            type="button"
+            className="cp-invoice-view-btn"
+            onClick={() => setSelectedInvoice(invoice)}
+          >
+            View invoice details
+          </button>
+        </div>
+      </article>
+    ))}
+  </div>
+) : (
+  <div className="cp-invoice-empty">
+    <div className="cp-invoice-empty-icon" aria-hidden="true">
+      ▤
+    </div>
+    <h3>
+      {invoices.length
+        ? "No matching invoices"
+        : "No invoices available yet"}
+    </h3>
+    <p>
+      {invoices.length
+        ? "Try another search term or change the status filter."
+        : "When invoice records are generated from your payments, they will appear here."}
+    </p>
+
+    {invoices.length > 0 && (
+      <button
+        type="button"
+        className="cp-invoice-clear-btn"
+        onClick={() => {
+          setSearch("");
+          setStatusFilter("all");
+        }}
+      >
+        Clear filters
+      </button>
+    )}
+  </div>
+)}
+
+        
+      </div>
       {selectedInvoice && (
         <div
           className="cp-invoice-modal-backdrop"
