@@ -192,7 +192,7 @@ function Payments() {
   }, [canView, loadData])
 
   const formatCurrency = amount =>
-    `â‚¹${Number(amount || 0).toLocaleString('en-IN', {
+    `₹${Number(amount || 0).toLocaleString('en-IN', {
       maximumFractionDigits: 2,
     })}`
 
@@ -462,10 +462,10 @@ if (!editingId) {
       <div className="payments-header">
         <div>
           <span className="payments-eyebrow">
-            HARVESTIQ Â· FINANCE
+            HARVESTIQ · FINANCE
           </span>
 
-          <h1>Revenue & Payments ðŸ’°</h1>
+          <h1>Revenue & Payments 💰</h1>
 
           <p>
             Monitor farmer service payments, collections and outstanding balances.
@@ -478,7 +478,7 @@ if (!editingId) {
             className="payment-export-btn"
             onClick={exportPayments}
           >
-            â†“ Export Excel
+            ↓ Export Excel
           </button>
 
           {canAdd && (
@@ -512,25 +512,25 @@ if (!editingId) {
       <div className="payments-summary">
 
         <div className="payment-stat-card">
-          <span>ðŸ“‹ Total Records</span>
+          <span>📋 Total Records</span>
           <h2>{payments.length}</h2>
           <small>All recorded transactions</small>
         </div>
 
         <div className="payment-stat-card">
-          <span>ðŸ’š Total Collected</span>
+          <span>💚 Total Collected</span>
           <h2>{formatCurrency(totalCollected)}</h2>
           <small>{completedCount} completed payments</small>
         </div>
 
         <div className="payment-stat-card">
-          <span>ðŸŸ¡ Pending Amount</span>
+          <span>🟡 Pending Amount</span>
           <h2>{formatCurrency(pendingAmount)}</h2>
           <small>{pendingCount} awaiting collection</small>
         </div>
 
         <div className="payment-stat-card">
-          <span>ðŸ”´ Failed Amount</span>
+          <span>🔴 Failed Amount</span>
           <h2>{formatCurrency(failedAmount)}</h2>
           <small>{failedCount} failed transactions</small>
         </div>
@@ -558,7 +558,7 @@ if (!editingId) {
       </div>
 
       <div className="payment-insight-card">
-        <div className="payment-insight-icon">ðŸŒ»</div>
+        <div className="payment-insight-icon">🌻</div>
 
         <div>
           <span>HARVESTIQ TOLL-PROCESSING MODEL</span>
@@ -580,7 +580,7 @@ if (!editingId) {
               <h2>{editingId ? 'Edit Payment' : 'Record New Payment'}</h2>
             </div>
 
-            <button type="button" onClick={resetForm}>âœ•</button>
+            <button type="button" onClick={resetForm}>✕</button>
           </div>
 
           <form onSubmit={handleSubmit}>
@@ -624,7 +624,7 @@ if (!editingId) {
               </label>
 
               <label>
-                Amount (â‚¹) *
+                Amount (₹) *
                 <input
                   type="number"
                   min="0.01"
@@ -720,7 +720,7 @@ if (!editingId) {
             className="payment-export-btn"
             onClick={exportPayments}
           >
-            â†“ Export Filtered Records
+            ↓ Export Filtered Records
           </button>
         </div>
 
@@ -729,7 +729,7 @@ if (!editingId) {
           <input
             type="text"
             className="payment-search"
-            placeholder="ðŸ” Search farmer, payment or booking..."
+            placeholder="🔍 Search farmer, payment or booking..."
             value={search}
             onChange={event => setSearch(event.target.value)}
           />
@@ -791,7 +791,7 @@ if (!editingId) {
         <div className="payment-filter-result">
           {loading
             ? 'Loading payment records and bookings...'
-            : `Showing ${filteredPayments.length} of ${payments.length} payment records Â· ${bookings.length} bookings loaded`}
+            : `Showing ${filteredPayments.length} of ${payments.length} payment records · ${bookings.length} bookings loaded`}
         </div>
 
         <div className="payment-table-wrap">
@@ -816,23 +816,23 @@ if (!editingId) {
                     <strong>{payment.paymentId || payment.id}</strong>
                   </td>
 
-                  <td>{payment.farmer || 'â€”'}</td>
+                  <td>{payment.farmer || '—'}</td>
 
                   <td>
-                    {payment.bookingDisplay || payment.bookingId || 'â€”'}
+                    {payment.bookingDisplay || payment.bookingId || '—'}
                   </td>
 
                   <td className="payment-amount">
                     {formatCurrency(payment.amount)}
                   </td>
 
-                  <td>{payment.paymentMethod || payment.method || 'â€”'}</td>
+                  <td>{payment.paymentMethod || payment.method || '—'}</td>
 
                   <td>
                     {payment.createdAt &&
                     !Number.isNaN(new Date(payment.createdAt).getTime())
                       ? new Date(payment.createdAt).toLocaleDateString('en-IN')
-                      : 'â€”'}
+                      : '—'}
                   </td>
 
                   <td>

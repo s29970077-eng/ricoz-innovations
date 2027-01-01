@@ -7,6 +7,10 @@ const {
 } = require("../middleware/authMiddleware");
 
 const Payment = require("../models/Payment");
+const Booking = require("../models/Booking");
+const razorpayGateway = require("../razorpayGateway");
+const invoiceService = require("../invoiceService");
+const { createCustomerNotification } = require("../notificationService");
 const User = require("../models/User");
 const Notification = require("../models/Notification");
 const NotificationPreference = require("../models/NotificationPreference");
@@ -27,6 +31,18 @@ const passwordChangeLimiter = rateLimit({
   }
 });
 
+
+// Limit repeated checkout-order creation attempts.
+const razorpayOrderLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: "draft-8",
+  legacyHeaders: false,
+  message: {
+    success: false,
+    message: "Too many payment attempts. Please try again later."
+  }
+});
 const feedbackSubmissionLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: 5,
@@ -226,6 +242,427 @@ router.post(
 );
 
 // =====================================
+// =====================================
+// CREATE RAZORPAY ORDER FOR OWN BOOKING
+// =====================================
+
+router.post(
+  "/payments/razorpay/order",
+  razorpayOrderLimiter,
+  async (req, res) => {
+    try {
+      const { bookingId } = req.body;
+
+      if (
+        typeof bookingId !== "string" ||
+        !/^[a-f\d]{24}$/i.test(bookingId)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "A valid booking ID is required."
+        });
+      }
+
+      const booking = await Booking.findOne({
+        _id: bookingId,
+        customerId: req.user._id
+      });
+
+      if (!booking) {
+        return res.status(404).json({
+          success: false,
+          message: "Booking not found."
+        });
+      }
+
+      if (booking.paymentStatus === "Paid") {
+        return res.status(409).json({
+          success: false,
+          message: "This booking has already been paid."
+        });
+      }
+
+      if (booking.status === "Cancelled") {
+        return res.status(400).json({
+          success: false,
+          message: "A cancelled booking cannot be paid."
+        });
+      }
+
+      const validPriceUnits = ["kg", "quintal", "batch"];
+      const amount = Number(booking.totalAmount);
+      const rate = Number(booking.pricePerUnit);
+
+      if (
+        !Number.isFinite(amount) ||
+        amount <= 0 ||
+        !Number.isFinite(rate) ||
+        rate <= 0 ||
+        !validPriceUnits.includes(booking.priceUnit) ||
+        booking.currency !== "INR"
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "This booking does not have valid approved pricing. Please contact support."
+        });
+      }
+
+      const amountInPaise = Math.round(
+        (amount + Number.EPSILON) * 100
+      );
+
+      if (
+        !Number.isSafeInteger(amountInPaise) ||
+        amountInPaise <= 0
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "The booking amount is invalid."
+        });
+      }
+
+      const existingPayment = await Payment.findOne({
+        booking: booking._id,
+        customer: req.user._id,
+        gateway: "Razorpay",
+        status: "Pending"
+      });
+
+      if (
+        existingPayment &&
+        existingPayment.gatewayOrderId &&
+        Math.round(Number(existingPayment.amount) * 100) === amountInPaise
+      ) {
+        return res.status(200).json({
+          success: true,
+          message: "Existing payment order retrieved.",
+          keyId: razorpayGateway.getRazorpayKeyId(),
+          order: {
+            id: existingPayment.gatewayOrderId,
+            amount: amountInPaise,
+            currency: "INR"
+          },
+          paymentId: existingPayment._id,
+          bookingId: booking._id
+        });
+      }
+
+      const client = razorpayGateway.getRazorpayClient();
+
+      if (!client) {
+        return res.status(503).json({
+          success: false,
+          message: "Online payments are not configured yet."
+        });
+      }
+
+      const order = await client.orders.create({
+        amount: amountInPaise,
+        currency: "INR",
+        receipt: `HI-${Date.now()}-${String(booking._id).slice(-8)}`,
+        notes: {
+          bookingId: String(booking._id),
+          customerId: String(req.user._id)
+        }
+      });
+
+      if (
+        !order ||
+        typeof order.id !== "string" ||
+        order.amount !== amountInPaise ||
+        order.currency !== "INR"
+      ) {
+        console.error("Razorpay returned an invalid order response.");
+
+        return res.status(502).json({
+          success: false,
+          message: "Unable to create a valid payment order."
+        });
+      }
+
+      const payment = await Payment.create({
+        paymentId: `RZP_${order.id}`,
+        gateway: "Razorpay",
+        gatewayOrderId: order.id,
+        gatewayPaymentId: "",
+        gatewaySignatureVerified: false,
+        booking: booking._id,
+        customer: req.user._id,
+        farmer: booking.farmer || "",
+        amount,
+        currency: "INR",
+        paymentMethod: "Other",
+        transactionId: "",
+        status: "Pending",
+        paymentDate: null,
+        notes: `Razorpay checkout for booking ${booking.bookingId || booking._id}`
+      });
+
+      return res.status(201).json({
+        success: true,
+        message: "Payment order created successfully.",
+        keyId: razorpayGateway.getRazorpayKeyId(),
+        order: {
+          id: order.id,
+          amount: order.amount,
+          currency: order.currency
+        },
+        paymentId: payment._id,
+        bookingId: booking._id
+      });
+    } catch (error) {
+      console.error("Razorpay order creation error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to create the payment order."
+      });
+    }
+  }
+);
+
+// =====================================
+// VERIFY RAZORPAY PAYMENT
+// =====================================
+
+router.post(
+  "/payments/razorpay/verify",
+  razorpayOrderLimiter,
+  async (req, res) => {
+    try {
+      const { razorpay_order_id, razorpay_payment_id, razorpay_signature } =
+        req.body;
+
+      if (
+        typeof razorpay_order_id !== "string" ||
+        !razorpay_order_id.trim() ||
+        typeof razorpay_payment_id !== "string" ||
+        !razorpay_payment_id.trim() ||
+        typeof razorpay_signature !== "string" ||
+        !/^[a-f0-9]{64}$/i.test(razorpay_signature)
+      ) {
+        return res.status(400).json({
+          success: false,
+          message: "Valid Razorpay payment verification details are required."
+        });
+      }
+
+      const payment = await Payment.findOne({
+        gateway: "Razorpay",
+        gatewayOrderId: razorpay_order_id,
+        customer: req.user._id
+      });
+
+      if (!payment) {
+        return res.status(404).json({
+          success: false,
+          message: "Payment order not found."
+        });
+      }
+
+      if (
+        payment.gatewayPaymentId &&
+        payment.gatewayPaymentId !== razorpay_payment_id
+      ) {
+        return res.status(409).json({
+          success: false,
+          message: "This order is already linked to another payment."
+        });
+      }
+
+      const client = razorpayGateway.getRazorpayClient();
+
+      if (!client) {
+        return res.status(503).json({
+          success: false,
+          message: "Online payments are not configured yet."
+        });
+      }
+
+      if (!razorpayGateway.verifyPaymentSignature(
+        razorpay_order_id,
+        razorpay_payment_id,
+        razorpay_signature
+      )) {
+        return res.status(400).json({
+          success: false,
+          message: "Payment signature verification failed."
+        });
+      }
+
+      const gatewayPayment = await client.payments.fetch(
+        razorpay_payment_id
+      );
+
+      const expectedAmount = Math.round(
+        (Number(payment.amount) + Number.EPSILON) * 100
+      );
+
+      if (
+        !gatewayPayment ||
+        gatewayPayment.status !== "captured" ||
+        gatewayPayment.order_id !== razorpay_order_id ||
+        gatewayPayment.amount !== expectedAmount ||
+        gatewayPayment.currency !== String(payment.currency).toUpperCase()
+      ) {
+        return res.status(409).json({
+          success: false,
+          message: "The payment has not been captured with the expected order amount and currency."
+        });
+      }
+
+      const booking = await Booking.findOne({
+        _id: payment.booking,
+        customerId: req.user._id
+      });
+
+      if (!booking) {
+        return res.status(404).json({
+          success: false,
+          message: "The booking linked to this payment was not found."
+        });
+      }
+
+      if (booking.status === "Cancelled") {
+        return res.status(409).json({
+          success: false,
+          message: "The booking is cancelled. Please contact support."
+        });
+      }
+
+      let completedPayment = payment;
+
+      if (payment.status !== "Completed") {
+        if (payment.status !== "Pending") {
+          return res.status(409).json({
+            success: false,
+            message: "This payment is not in a verifiable pending state."
+          });
+        }
+
+        completedPayment = await Payment.findOneAndUpdate(
+          {
+            _id: payment._id,
+            gateway: "Razorpay",
+            status: "Pending"
+          },
+          {
+            $set: {
+              status: "Completed",
+              gatewayPaymentId: razorpay_payment_id,
+              gatewaySignatureVerified: true,
+              transactionId: razorpay_payment_id,
+              paymentDate: gatewayPayment.created_at
+                ? new Date(gatewayPayment.created_at * 1000)
+                : new Date()
+            }
+          },
+          {
+            new: true,
+            runValidators: true
+          }
+        );
+
+        if (!completedPayment) {
+          completedPayment = await Payment.findById(payment._id);
+
+          if (
+            !completedPayment ||
+            completedPayment.status !== "Completed" ||
+            completedPayment.gatewayPaymentId !== razorpay_payment_id
+          ) {
+            return res.status(409).json({
+              success: false,
+              message: "Payment status changed concurrently. Please refresh and check your payment history."
+            });
+          }
+        }
+      } else if (
+        payment.gatewayPaymentId !== razorpay_payment_id ||
+        payment.gatewaySignatureVerified !== true
+      ) {
+        return res.status(409).json({
+          success: false,
+          message: "The saved payment does not match the verified gateway transaction."
+        });
+      }
+
+      let updatedBooking = booking;
+
+      if (booking.paymentStatus !== "Paid") {
+        updatedBooking = await Booking.findOneAndUpdate(
+          {
+            _id: booking._id,
+            customerId: req.user._id,
+            paymentStatus: { $ne: "Paid" }
+          },
+          {
+            $set: {
+              paymentStatus: "Paid"
+            }
+          },
+          {
+            new: true,
+            runValidators: true
+          }
+        );
+
+        if (!updatedBooking) {
+          updatedBooking = await Booking.findOne({
+            _id: booking._id,
+            customerId: req.user._id
+          });
+
+          if (!updatedBooking || updatedBooking.paymentStatus !== "Paid") {
+            return res.status(409).json({
+              success: false,
+              message: "Payment was verified, but booking status needs reconciliation. Please contact support."
+            });
+          }
+        }
+      }
+
+      await invoiceService.syncInvoiceForPayment(
+        completedPayment,
+        updatedBooking
+      );
+
+      await createCustomerNotification({
+        customerId: req.user._id,
+        type: "payment",
+        title: "Payment received",
+        message: `Your payment for booking ${updatedBooking.bookingId || updatedBooking._id} has been verified successfully.`,
+        relatedBooking: updatedBooking._id,
+        relatedPayment: completedPayment._id
+      });
+
+      return res.status(200).json({
+        success: true,
+        message: "Payment verified successfully.",
+        payment: {
+          id: completedPayment._id,
+          status: completedPayment.status,
+          amount: completedPayment.amount,
+          currency: completedPayment.currency,
+          transactionId: completedPayment.transactionId
+        },
+        booking: {
+          id: updatedBooking._id,
+          paymentStatus: updatedBooking.paymentStatus
+        }
+      });
+    } catch (error) {
+      console.error("Razorpay payment verification error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to verify the payment. Please check your payment history before retrying."
+      });
+    }
+  }
+);
+
 // GET CUSTOMER'S OWN PAYMENTS
 // =====================================
 

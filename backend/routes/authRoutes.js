@@ -6,7 +6,8 @@ const User = require("../models/User");
 const { protect } = require("../middleware/authMiddleware");
 const {
   sendEmailChangeOtp,
-  sendCustomerWelcomeEmail
+  sendCustomerWelcomeEmail,
+  sendPasswordResetEmail
 } = require("../utils/emailService");
 
 const router = express.Router();
@@ -471,6 +472,116 @@ router.post("/email/change/verify", protect, async (req, res) => {
     return res.status(500).json({
       success: false,
       message: "Unable to verify email address."
+    });
+  }
+});
+
+
+// =====================================
+// REQUEST PASSWORD RESET
+// =====================================
+
+router.post("/forgot-password", async (req, res) => {
+  const genericMessage =
+    "If an account exists for that email, a password reset link will be sent.";
+
+  try {
+    const email =
+      typeof req.body.email === "string"
+        ? req.body.email.trim().toLowerCase()
+        : "";
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return res.status(400).json({
+        success: false,
+        message: "Enter a valid email address."
+      });
+    }
+
+    const user = await User.findOne({ email });
+
+    if (user) {
+      const token = crypto.randomBytes(32).toString("hex");
+      const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+
+      user.passwordResetTokenHash = tokenHash;
+      user.passwordResetExpires = new Date(Date.now() + 15 * 60 * 1000);
+      await user.save();
+
+      try {
+        await sendPasswordResetEmail(user.email, user.name, token);
+      } catch (emailError) {
+        user.passwordResetTokenHash = null;
+        user.passwordResetExpires = null;
+        await user.save();
+        console.error("Password reset email delivery failed:", emailError.message);
+      }
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: genericMessage
+    });
+  } catch (error) {
+    console.error("Password reset request failed:", error.message);
+
+    return res.status(200).json({
+      success: true,
+      message: genericMessage
+    });
+  }
+});
+
+// =====================================
+// RESET PASSWORD USING ONE-TIME TOKEN
+// =====================================
+
+router.post("/reset-password", async (req, res) => {
+  try {
+    const { token, password } = req.body;
+
+    if (
+      typeof token !== "string" ||
+      !/^[a-f0-9]{64}$/i.test(token) ||
+      typeof password !== "string" ||
+      password.length < 8
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "A valid reset link and a password of at least 8 characters are required."
+      });
+    }
+
+    const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+
+    const user = await User.findOne({
+      passwordResetTokenHash: tokenHash,
+      passwordResetExpires: { $gt: new Date() }
+    }).select("+passwordResetTokenHash +passwordResetExpires");
+
+    if (!user) {
+      return res.status(400).json({
+        success: false,
+        message: "This password reset link is invalid or has expired. Request a new one."
+      });
+    }
+
+    user.password = password;
+    user.passwordResetTokenHash = null;
+    user.passwordResetExpires = null;
+
+    await user.save();
+
+    return res.status(200).json({
+      success: true,
+      message: "Your password has been reset. You can now log in."
+    });
+  } catch (error) {
+    console.error("Password reset failed:", error.message);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to reset password. Please try again."
     });
   }
 });

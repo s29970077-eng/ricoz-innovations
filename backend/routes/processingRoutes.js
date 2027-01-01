@@ -7,6 +7,9 @@ const Booking = require("../models/Booking");
 const Farmer = require("../models/Farmer");
 const Unit = require("../models/Unit");
 const User = require("../models/User");
+const {
+  createCustomerNotification
+} = require("../notificationService");
 
 const {
   protect,
@@ -49,7 +52,6 @@ function createError(message, status = 400) {
 }
 
 function validateStatusTransition(currentStatus, nextStatus) {
-  // Unchanged status is allowed.
   if (currentStatus === nextStatus) return;
 
   const allowed = allowedStatusTransitions[currentStatus] || [];
@@ -139,6 +141,47 @@ async function validateBooking(bookingId) {
   }
 
   return booking;
+}
+
+// Send processing notifications through the existing booking
+// notification category. Notification failures must never interrupt
+// processing operations.
+async function notifyProcessingCustomer(job, event = "status") {
+  try {
+    if (!job?.booking) return;
+
+    const bookingId = job.booking._id || job.booking;
+    const booking = await Booking.findById(bookingId);
+
+    if (!booking?.customerId) return;
+
+    const statusMessages = {
+      Pending: "Your processing job has been created and is pending.",
+      "In Progress": "Your produce processing is now in progress.",
+      Completed: "Your produce processing has been completed.",
+      Cancelled: "Your processing job has been cancelled."
+    };
+
+    const message =
+      event === "created"
+        ? `Your ${job.serviceType} processing job has been created. Current status: ${job.status}.`
+        : statusMessages[job.status];
+
+    if (!message) return;
+
+    await createCustomerNotification({
+      customerId: booking.customerId,
+      type: "booking",
+      title: "Processing update",
+      message,
+      relatedBooking: booking._id
+    });
+  } catch (error) {
+    console.error(
+      "Processing customer notification error:",
+      error.message
+    );
+  }
 }
 
 async function validateVendor(vendorId) {
@@ -393,11 +436,28 @@ router.post(
 
       const linkedBooking = await validateBooking(booking);
 
-      const finalFarmer = validateText(
-        farmer || linkedBooking?.farmer,
-        "Farmer",
-        true
-      );
+      const bookingFarmer = linkedBooking
+        ? validateText(linkedBooking.farmer, "Farmer", true)
+        : null;
+
+      const suppliedFarmer =
+        farmer === undefined || farmer === null
+          ? null
+          : validateText(farmer, "Farmer", true);
+
+      if (
+        linkedBooking &&
+        suppliedFarmer !== null &&
+        suppliedFarmer !== bookingFarmer
+      ) {
+        throw createError(
+          "Farmer name must match the linked booking"
+        );
+      }
+
+      const finalFarmer = linkedBooking
+        ? bookingFarmer
+        : validateText(farmer, "Farmer", true);
 
       const finalService =
         serviceType || linkedBooking?.service;
@@ -501,6 +561,8 @@ router.post(
             : null,
         notes: finalNotes
       });
+
+      await notifyProcessingCustomer(job, "created");
 
       return res.status(201).json({
         success: true,
@@ -672,6 +734,28 @@ router.put(
           "Farmer",
           true
         );
+
+        const bookingForFarmerValidation = bookingWasProvided
+          ? linkedBooking
+          : existingJob.booking
+            ? await validateBooking(existingJob.booking)
+            : null;
+
+        if (bookingForFarmerValidation) {
+          const bookingFarmer = validateText(
+            bookingForFarmerValidation.farmer,
+            "Farmer",
+            true
+          );
+
+          if (updates.farmer !== bookingFarmer) {
+            throw createError(
+              "Farmer name must match the linked booking"
+            );
+          }
+
+          updates.farmer = bookingFarmer;
+        }
       }
 
       if (updates.farmerId !== undefined) {
@@ -785,8 +869,6 @@ router.put(
           updates.status
         );
 
-        // Set completion date only on first completion.
-        // Preserve an existing completion date.
         if (
           updates.status === "Completed" &&
           existingJob.status !== "Completed"
@@ -859,6 +941,13 @@ router.put(
         });
       }
 
+      if (
+        updates.status !== undefined &&
+        updates.status !== existingJob.status
+      ) {
+        await notifyProcessingCustomer(job, "status");
+      }
+
       return res.status(200).json({
         success: true,
         message: "Processing job updated successfully",
@@ -910,7 +999,6 @@ router.patch(
         });
       }
 
-      // Enforce the processing lifecycle.
       validateStatusTransition(
         existingJob.status,
         status
@@ -936,8 +1024,6 @@ router.patch(
 
       const statusUpdate = { status };
 
-      // Only set completionDate on first completion.
-      // Never clear or overwrite an existing date.
       if (
         status === "Completed" &&
         existingJob.status !== "Completed"
@@ -962,6 +1048,10 @@ router.patch(
           success: false,
           message: "Processing job not found"
         });
+      }
+
+      if (status !== existingJob.status) {
+        await notifyProcessingCustomer(job, "status");
       }
 
       return res.status(200).json({

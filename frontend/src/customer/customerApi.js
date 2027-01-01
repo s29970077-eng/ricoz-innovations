@@ -61,6 +61,19 @@ export function loginUser(email, password) {
   });
 }
 
+export function requestPasswordReset(email) {
+  return request("/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email: email.trim().toLowerCase() })
+  });
+}
+
+export function resetPassword(token, password) {
+  return request("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, password })
+  });
+}
 export function getMe() {
   return request("/auth/me");
 }
@@ -153,6 +166,39 @@ export function getServices() {
 
 // CUSTOMER PAYMENT HISTORY
 
+export function createRazorpayOrder(bookingId) {
+  if (!bookingId) {
+    return Promise.reject(new Error("Booking ID is required."));
+  }
+
+  return request("/customer/payments/razorpay/order", {
+    method: "POST",
+    body: JSON.stringify({ bookingId })
+  });
+}
+
+export function verifyRazorpayPayment(paymentDetails) {
+  const {
+    razorpay_order_id,
+    razorpay_payment_id,
+    razorpay_signature
+  } = paymentDetails || {};
+
+  if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature) {
+    return Promise.reject(
+      new Error("Complete Razorpay payment verification details are required.")
+    );
+  }
+
+  return request("/customer/payments/razorpay/verify", {
+    method: "POST",
+    body: JSON.stringify({
+      razorpay_order_id,
+      razorpay_payment_id,
+      razorpay_signature
+    })
+  });
+}
 export function getMyPayments() {
   return request("/customer/payments");
 }

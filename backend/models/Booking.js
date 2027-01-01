@@ -129,6 +129,32 @@ const bookingSchema = new mongoose.Schema(
       default: "kg"
     },
 
+    // Immutable pricing snapshot captured when a customer booking is created.
+    pricePerUnit: {
+      type: Number,
+      default: null,
+      min: 0
+    },
+
+    priceUnit: {
+      type: String,
+      enum: ["kg", "quintal", "batch"],
+      default: null
+    },
+
+    totalAmount: {
+      type: Number,
+      default: null,
+      min: 0
+    },
+
+    currency: {
+      type: String,
+      default: "INR",
+      uppercase: true,
+      trim: true
+    },
+
     crop: {
       type: String,
       default: ""

@@ -11,6 +11,7 @@ const {
 
 const {
   protect,
+  adminOnly,
   moduleAccess,
   allowRoles,
   permissionForRequest
@@ -58,9 +59,7 @@ async function notifyAffectedCustomers(previousService, updatedService) {
 
     const changedFields = [];
 
-    if (oldName !== newName) {
-      changedFields.push("name");
-    }
+    if (oldName !== newName) changedFields.push("name");
 
     if (previousService.description !== updatedService.description) {
       changedFields.push("description");
@@ -145,11 +144,35 @@ router.get(
   allowRoles("customer"),
   async (req, res) => {
     try {
-      const services = await Service.find({
+      const records = await Service.find({
         status: { $in: ["Active", "Upcoming"] }
       })
-        .select("id name description rate unit status")
+        .select(
+          "id name description rate unit status pricingApprovalStatus approvedRate approvedUnit"
+        )
         .sort({ name: 1 });
+
+      const services = records.map((service) => {
+        const item = service.toObject
+          ? service.toObject()
+          : { ...service };
+
+        // Keep the last approved rate visible even if a newer
+        // proposal is pending or rejected.
+        const hasApprovedRate =
+          item.approvedRate !== null &&
+          item.approvedRate !== undefined;
+
+        return {
+          ...item,
+          rate: hasApprovedRate ? item.approvedRate : null,
+          unit: hasApprovedRate
+            ? (item.approvedUnit || item.unit)
+            : item.unit,
+          pricingApprovalStatus:
+            item.pricingApprovalStatus || "unverified"
+        };
+      });
 
       return res.status(200).json({
         success: true,
@@ -310,9 +333,252 @@ router.post("/", permissionForRequest("services"), async (req, res) => {
 });
 
 // =====================================
-// UPDATE SERVICE
+// PRICING PROPOSAL
 // =====================================
 
+router.post(
+  "/:id/pricing/proposal",
+  permissionForRequest("services"),
+  async (req, res) => {
+    try {
+      const { rate, unit } = req.body;
+      const serviceId = req.params.id;
+
+      if (!/^SRV[A-Za-z0-9_-]+$/.test(serviceId)) {
+        return res.status(400).json({
+          success: false,
+          message: "Invalid service ID"
+        });
+      }
+
+      if (!validateRate(rate) || !ALLOWED_UNITS.includes(unit)) {
+        return res.status(400).json({
+          success: false,
+          message: "Provide a valid rate and unit"
+        });
+      }
+
+      const service = await Service.findOne({ id: serviceId });
+
+      if (!service) {
+        return res.status(404).json({
+          success: false,
+          message: "Service not found"
+        });
+      }
+
+      if (service.rateLocked) {
+        return res.status(409).json({
+          success: false,
+          message: "Pricing is locked. Super Admin must unlock it first."
+        });
+      }
+
+      service.proposedRate = Number(rate);
+      service.proposedUnit = unit;
+      service.proposalSubmittedBy = req.user._id;
+      service.proposalSubmittedAt = new Date();
+      service.pricingApprovalStatus = "pending";
+      service.pricingRejectionReason = "";
+
+      await service.save();
+
+      return res.status(200).json({
+        success: true,
+        message: "Pricing proposal submitted for Super Admin approval",
+        service
+      });
+    } catch (error) {
+      console.error("Pricing proposal error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to submit pricing proposal"
+      });
+    }
+  }
+);
+
+// =====================================
+// APPROVE PRICING — SUPER ADMIN ONLY
+// =====================================
+
+router.post(
+  "/:id/pricing/approve",
+  adminOnly,
+  async (req, res) => {
+    try {
+      const service = await Service.findOne({ id: req.params.id });
+
+      if (!service) {
+        return res.status(404).json({
+          success: false,
+          message: "Service not found"
+        });
+      }
+
+      if (
+        service.pricingApprovalStatus !== "pending" ||
+        service.proposedRate === null ||
+        !service.proposedUnit
+      ) {
+        return res.status(409).json({
+          success: false,
+          message: "No pending pricing proposal to approve"
+        });
+      }
+
+      const previousService = {
+        name: service.name,
+        description: service.description,
+        rate: service.rate,
+        unit: service.unit,
+        status: service.status
+      };
+
+      service.rate = service.proposedRate;
+      service.unit = service.proposedUnit;
+      service.approvedRate = service.proposedRate;
+      service.approvedUnit = service.proposedUnit;
+      service.approvedBy = req.user._id;
+      service.approvedAt = new Date();
+      service.rateLocked = true;
+      service.pricingApprovalStatus = "approved";
+
+      service.proposedRate = null;
+      service.proposedUnit = null;
+      service.proposalSubmittedBy = null;
+      service.proposalSubmittedAt = null;
+      service.pricingRejectionReason = "";
+
+      await service.save();
+
+      await notifyAffectedCustomers(previousService, service);
+
+      return res.status(200).json({
+        success: true,
+        message: "Pricing approved and locked successfully",
+        service
+      });
+    } catch (error) {
+      console.error("Pricing approval error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to approve pricing"
+      });
+    }
+  }
+);
+
+// =====================================
+// REJECT PRICING — SUPER ADMIN ONLY
+// =====================================
+
+router.post(
+  "/:id/pricing/reject",
+  adminOnly,
+  async (req, res) => {
+    try {
+      const service = await Service.findOne({ id: req.params.id });
+
+      if (!service) {
+        return res.status(404).json({
+          success: false,
+          message: "Service not found"
+        });
+      }
+
+      if (service.pricingApprovalStatus !== "pending") {
+        return res.status(409).json({
+          success: false,
+          message: "No pending pricing proposal to reject"
+        });
+      }
+
+      const reason = req.body.reason;
+
+      if (reason !== undefined && typeof reason !== "string") {
+        return res.status(400).json({
+          success: false,
+          message: "Rejection reason must be text"
+        });
+      }
+
+      service.pricingApprovalStatus = "rejected";
+      service.pricingRejectionReason = reason?.trim() || "";
+
+      service.proposedRate = null;
+      service.proposedUnit = null;
+      service.proposalSubmittedBy = null;
+      service.proposalSubmittedAt = null;
+
+      await service.save();
+
+      return res.status(200).json({
+        success: true,
+        message: "Pricing proposal rejected",
+        service
+      });
+    } catch (error) {
+      console.error("Pricing rejection error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to reject pricing proposal"
+      });
+    }
+  }
+);
+
+// =====================================
+// UNLOCK PRICING — SUPER ADMIN ONLY
+// =====================================
+
+router.post(
+  "/:id/pricing/unlock",
+  adminOnly,
+  async (req, res) => {
+    try {
+      const service = await Service.findOne({ id: req.params.id });
+
+      if (!service) {
+        return res.status(404).json({
+          success: false,
+          message: "Service not found"
+        });
+      }
+
+      if (!service.rateLocked) {
+        return res.status(409).json({
+          success: false,
+          message: "Pricing is already unlocked"
+        });
+      }
+
+      service.rateLocked = false;
+
+      await service.save();
+
+      return res.status(200).json({
+        success: true,
+        message: "Pricing unlocked. A new proposal can now be submitted.",
+        service
+      });
+    } catch (error) {
+      console.error("Pricing unlock error:", error);
+
+      return res.status(500).json({
+        success: false,
+        message: "Unable to unlock pricing"
+      });
+    }
+  }
+);
+
+// =====================================
+// UPDATE SERVICE
+// =====================================
 
 router.put("/:id", permissionForRequest("services"), async (req, res) => {
   try {
@@ -328,11 +594,21 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       });
     }
 
+    const pricingFieldsSubmitted =
+      req.body.rate !== undefined ||
+      req.body.unit !== undefined;
+
+    if (pricingFieldsSubmitted) {
+      return res.status(403).json({
+        success: false,
+        message:
+          "Direct rate or unit updates are disabled. Submit a pricing proposal for Super Admin approval."
+      });
+    }
+
     const allowedFields = [
       "name",
       "description",
-      "rate",
-      "unit",
       "status"
     ];
 
@@ -351,7 +627,6 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       });
     }
 
-    // Validate request fields before database access.
     if (updates.name !== undefined) {
       if (
         typeof updates.name !== "string" ||
@@ -375,27 +650,6 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       }
 
       updates.description = updates.description.trim();
-    }
-
-    if (updates.rate !== undefined) {
-      if (!validateRate(updates.rate)) {
-        return res.status(400).json({
-          success: false,
-          message: "Please provide a valid non-negative service rate"
-        });
-      }
-
-      updates.rate = Number(updates.rate);
-    }
-
-    if (
-      updates.unit !== undefined &&
-      !ALLOWED_UNITS.includes(updates.unit)
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Unit must be kg, quintal or batch"
-      });
     }
 
     if (
@@ -452,6 +706,8 @@ router.put("/:id", permissionForRequest("services"), async (req, res) => {
       });
     }
 
+    await notifyAffectedCustomers(existingService, service);
+
     return res.json({
       success: true,
       message: "Service updated successfully",
@@ -497,7 +753,8 @@ router.delete("/:id", permissionForRequest("services"), async (req, res) => {
     if (isCoreService(service.name)) {
       return res.status(403).json({
         success: false,
-        message: "The core Cold-Press Oil Extraction service cannot be deleted."
+        message:
+          "The core Cold-Press Oil Extraction service cannot be deleted."
       });
     }
 

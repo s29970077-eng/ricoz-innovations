@@ -12,9 +12,9 @@
   "author": "",
   "license": "ISC",
   "type": "commonjs",
-"engines": {
-  "node": ">=22.0.0"
-},
+  "engines": {
+    "node": ">=22.0.0"
+  },
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cors": "^2.8.6",
@@ -23,7 +23,8 @@
     "express-rate-limit": "^8.7.6",
     "helmet": "^9.0.0",
     "jsonwebtoken": "^9.0.3",
-    "mongoose": "^9.13.3",
-    "nodemailer": "^10.6.10"
+    "mongoose": "^9.13.5",
+    "nodemailer": "^10.6.10",
+    "razorpay": "^2.9.9"
   }
 }

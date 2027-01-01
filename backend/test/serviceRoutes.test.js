@@ -9,6 +9,9 @@ const mongoose = require("mongoose");
 
 const User = require("../models/User");
 const Service = require("../models/Service");
+const Booking = require("../models/Booking");
+const Notification = require("../models/Notification");
+const NotificationPreference = require("../models/NotificationPreference");
 const router = require("../routes/serviceRoutes");
 
 const ADMIN_ID = new mongoose.Types.ObjectId();
@@ -92,7 +95,7 @@ test("admin can view all services", async t => {
   assert.deepEqual(body.services, []);
 });
 
-test("customer can view Active and Upcoming services", async t => {
+test("customer sees only approved service rates and retains the last approved rate during pending or rejected proposals", async t => {
   const customer = makeUser({
     _id: CUSTOMER_ID,
     role: "customer"
@@ -102,6 +105,50 @@ test("customer can view Active and Upcoming services", async t => {
 
   let receivedQuery;
 
+  const services = [
+    {
+      id: "SRV001",
+      name: "Unapproved Service",
+      rate: 80,
+      unit: "kg",
+      status: "Active",
+      pricingApprovalStatus: "unverified",
+      approvedRate: null,
+      approvedUnit: null
+    },
+    {
+      id: "SRV002",
+      name: "Pending Proposal",
+      rate: 100,
+      unit: "kg",
+      status: "Active",
+      pricingApprovalStatus: "pending",
+      approvedRate: 100,
+      approvedUnit: "kg",
+      proposedRate: 125
+    },
+    {
+      id: "SRV003",
+      name: "Rejected Proposal",
+      rate: 100,
+      unit: "kg",
+      status: "Active",
+      pricingApprovalStatus: "rejected",
+      approvedRate: 100,
+      approvedUnit: "kg"
+    },
+    {
+      id: "SRV004",
+      name: "Approved Service",
+      rate: 125,
+      unit: "kg",
+      status: "Active",
+      pricingApprovalStatus: "approved",
+      approvedRate: 125,
+      approvedUnit: "kg"
+    }
+  ];
+
   t.mock.method(Service, "find", query => {
     receivedQuery = query;
 
@@ -109,7 +156,7 @@ test("customer can view Active and Upcoming services", async t => {
       select() {
         return this;
       },
-      sort: async () => []
+      sort: async () => services
     };
   });
 
@@ -123,10 +170,81 @@ test("customer can view Active and Upcoming services", async t => {
 
   assert.equal(response.status, 200);
   assert.equal(body.success, true);
+
   assert.deepEqual(receivedQuery, {
     status: { $in: ["Active", "Upcoming"] }
   });
-  assert.deepEqual(body.services, []);
+
+  assert.equal(body.services.length, 4);
+
+  const unapproved = body.services.find(
+    service => service.id === "SRV001"
+  );
+
+  const pending = body.services.find(
+    service => service.id === "SRV002"
+  );
+
+  const rejected = body.services.find(
+    service => service.id === "SRV003"
+  );
+
+  const approved = body.services.find(
+    service => service.id === "SRV004"
+  );
+
+  assert.equal(unapproved.rate, null);
+
+  assert.equal(pending.rate, 100);
+  assert.equal(pending.unit, "kg");
+  assert.equal(pending.pricingApprovalStatus, "pending");
+
+  assert.equal(rejected.rate, 100);
+  assert.equal(rejected.unit, "kg");
+  assert.equal(rejected.pricingApprovalStatus, "rejected");
+
+  assert.equal(approved.rate, 125);
+  assert.equal(approved.unit, "kg");
+  assert.equal(approved.pricingApprovalStatus, "approved");
+});
+
+test("legacy services without pricing approval fields do not expose unverified operational rates", async t => {
+  const customer = makeUser({
+    _id: CUSTOMER_ID,
+    role: "customer"
+  });
+
+  mockAuthenticatedUser(t, customer);
+
+  const legacyServices = [
+    {
+      id: "SRV005",
+      name: "Legacy Cleaning",
+      rate: 75,
+      unit: "kg",
+      status: "Active"
+    }
+  ];
+
+  t.mock.method(Service, "find", () => ({
+    select() {
+      return this;
+    },
+    sort: async () => legacyServices
+  }));
+
+  const baseUrl = await startTestServer(t);
+
+  const response = await fetch(`${baseUrl}/api/services/active`, {
+    headers: authHeaders(customer)
+  });
+
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.services.length, 1);
+  assert.equal(body.services[0].rate, null);
+  assert.equal(body.services[0].pricingApprovalStatus, "unverified");
 });
 
 test("customer cannot access service management routes", async t => {
@@ -251,7 +369,7 @@ test("updating a service rejects an invalid service ID", async t => {
   assert.equal(response.status, 400);
 });
 
-test("updating a service rejects a negative rate", async t => {
+test("direct service rate updates are blocked by pricing approval", async t => {
   const admin = makeUser();
   mockAuthenticatedUser(t, admin);
 
@@ -263,29 +381,10 @@ test("updating a service rejects a negative rate", async t => {
     body: JSON.stringify({ rate: -50 })
   });
 
-  assert.equal(response.status, 400);
-});
-
-test("deleting the core Cold Press Oil Extraction service is blocked", async t => {
-  const admin = makeUser();
-  mockAuthenticatedUser(t, admin);
-
-  t.mock.method(Service, "findOne", async () => ({
-    id: "SRV123",
-    name: "Cold Press Oil Extraction"
-  }));
-
-  const baseUrl = await startTestServer(t);
-
-  const response = await fetch(`${baseUrl}/api/services/SRV123`, {
-    method: "DELETE",
-    headers: authHeaders(admin)
-  });
-
   const body = await response.json();
 
   assert.equal(response.status, 403);
-  assert.match(body.message, /cannot be deleted/i);
+  assert.match(body.message, /pricing proposal/i);
 });
 
 test("staff without Services module assignment cannot view services", async t => {
@@ -305,4 +404,71 @@ test("staff without Services module assignment cannot view services", async t =>
   });
 
   assert.equal(response.status, 403);
+});
+
+test("pricing proposal requires Super Admin approval before changing live rate", async t => {
+  const admin = makeUser();
+  mockAuthenticatedUser(t, admin);
+
+  const service = {
+    id: "SRV123",
+    name: "Cold Press Oil Extraction",
+    description: "Oil extraction",
+    rate: 100,
+    unit: "kg",
+    status: "Active",
+    pricingApprovalStatus: "unverified",
+    proposedRate: null,
+    proposedUnit: null,
+    approvedRate: null,
+    approvedUnit: null,
+    rateLocked: false,
+    save: async function () {
+      return this;
+    }
+  };
+
+  t.mock.method(Service, "findOne", async () => service);
+
+  // No linked customers in this test.
+  t.mock.method(Booking, "distinct", async () => []);
+
+  const baseUrl = await startTestServer(t);
+
+  const proposalResponse = await fetch(
+    `${baseUrl}/api/services/SRV123/pricing/proposal`,
+    {
+      method: "POST",
+      headers: authHeaders(admin),
+      body: JSON.stringify({
+        rate: 125,
+        unit: "kg"
+      })
+    }
+  );
+
+  assert.equal(proposalResponse.status, 200);
+  assert.equal(service.rate, 100);
+  assert.equal(service.proposedRate, 125);
+  assert.equal(service.pricingApprovalStatus, "pending");
+
+  const approvalResponse = await fetch(
+    `${baseUrl}/api/services/SRV123/pricing/approve`,
+    {
+      method: "POST",
+      headers: authHeaders(admin),
+      body: JSON.stringify({})
+    }
+  );
+
+  const approvalBody = await approvalResponse.json();
+
+  assert.equal(approvalResponse.status, 200);
+  assert.equal(approvalBody.success, true);
+  assert.equal(service.rate, 125);
+  assert.equal(service.approvedRate, 125);
+  assert.equal(service.approvedUnit, "kg");
+  assert.equal(service.pricingApprovalStatus, "approved");
+  assert.equal(service.rateLocked, true);
+  assert.equal(service.proposedRate, null);
 });

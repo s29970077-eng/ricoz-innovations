@@ -61,6 +61,17 @@ notificationSchema.index({
   createdAt: -1
 });
 
+notificationSchema.index(
+  { relatedPayment: 1 },
+  {
+    unique: true,
+    partialFilterExpression: {
+      type: "payment",
+      relatedPayment: { $type: "objectId" }
+    },
+    name: "unique_payment_notification_per_payment"
+  }
+);
 module.exports = mongoose.model(
   "Notification",
   notificationSchema

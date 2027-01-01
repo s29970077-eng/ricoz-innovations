@@ -396,6 +396,7 @@
 }
 
 .processing-report-heading > span {
+  flex: 0 0 55px;
   width: 55px;
   height: 55px;
   display: flex;

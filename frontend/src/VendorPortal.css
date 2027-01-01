@@ -1324,3 +1324,121 @@ grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
   }
 }
+
+/* Vendor Portal hamburger sidebar */
+.vendor-topbar-heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-width: 0;
+}
+
+.vendor-hamburger {
+  display: none;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  border: 1px solid #dce8dd;
+  border-radius: 10px;
+  background: #f3f8f3;
+  cursor: pointer;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.vendor-hamburger span {
+  display: block;
+  width: 19px;
+  height: 2px;
+  border-radius: 2px;
+  background: #174b32;
+}
+
+.vendor-sidebar-backdrop {
+  display: none;
+}
+
+@media (max-width: 900px) {
+  .vendor-app-shell {
+    flex-direction: row !important;
+  }
+
+  .vendor-sidebar {
+    position: fixed !important;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 260px !important;
+    min-width: 260px !important;
+    height: 100vh !important;
+    min-height: 100vh !important;
+    overflow-y: auto;
+    z-index: 1002;
+    transform: translateX(-105%);
+    transition: transform 0.25s ease;
+    box-shadow: 8px 0 30px #102d1d30;
+  }
+
+  .vendor-sidebar.is-open {
+    transform: translateX(0);
+  }
+
+  .vendor-sidebar-backdrop.is-visible {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 1001;
+    border: 0;
+    background: #07180f75;
+    cursor: pointer;
+  }
+
+  .vendor-main-area {
+    width: 100% !important;
+    min-width: 0;
+  }
+
+  .vendor-hamburger {
+    display: flex;
+  }
+
+  .vendor-dashboard-topbar {
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: space-between;
+    min-height: 82px;
+    padding: 14px 20px;
+  }
+
+  .vendor-topbar-heading {
+    flex: 1 1 auto;
+  }
+
+  .vendor-header-actions {
+    width: auto !important;
+    flex: 0 0 auto;
+  }
+}
+
+@media (max-width: 420px) {
+  .vendor-dashboard-topbar {
+    padding: 12px;
+    gap: 8px;
+  }
+
+  .vendor-topbar-heading {
+    gap: 9px;
+  }
+
+  .vendor-hamburger {
+    width: 40px;
+    height: 40px;
+    flex-basis: 40px;
+  }
+
+  .vendor-dashboard-topbar h2 {
+    font-size: 17px;
+  }
+}

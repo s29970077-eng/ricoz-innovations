@@ -2,7 +2,7 @@ import { useState } from "react";
 import { loginUser } from "./customerApi";
 import { saveCustomerSession } from "./customerAuth";
 
-export default function CustomerLogin({ onLoggedIn, onGoToRegister }) {
+export default function CustomerLogin({ onLoggedIn, onGoToRegister, onForgotPassword }) {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
@@ -133,9 +133,37 @@ export default function CustomerLogin({ onLoggedIn, onGoToRegister }) {
           </button>
         </div>
 
-        <button
-          type="submit"
-          className="cp-btn"
+        <p style={{ textAlign: "right", margin: "0 0 14px" }}>
+
+          <button
+
+            type="button"
+
+            onClick={onForgotPassword}
+
+            style={{
+
+              background: "none",
+
+              border: 0,
+
+              color: "var(--cp-green)",
+
+              fontWeight: 600,
+
+              cursor: "pointer"
+
+            }}
+
+          >
+
+            Forgot password?
+
+          </button>
+
+        </p>
+
+        <button type="submit" className="cp-btn"
           disabled={loading}
           style={{ width: "100%" }}
         >

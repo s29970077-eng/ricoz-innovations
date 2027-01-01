@@ -2,7 +2,8 @@
 import { useEffect, useState } from 'react'
 import StaffLogin from './StaffLogin'
 import StaffDashboard from './StaffDashboard'
-import HarvestIQAssistant from "./components/HarvestIQAssistant";
+import { AppProvider } from './context/AppContext'
+
 
 const API_URL = (
   import.meta.env.VITE_API_URL || 'http://localhost:5000'
@@ -118,16 +119,12 @@ function StaffPortal() {
   }
 
    return profile ? (
-    <>
+    <AppProvider>
       <StaffDashboard
         profile={profile}
         onLogout={handleLogout}
       />
-      <HarvestIQAssistant
-        tokenKey="harvestiq_staff_token"
-        role="staff"
-      />
-    </>
+    </AppProvider>
   ) : (
     <StaffLogin onLogin={handleLogin} />
   )

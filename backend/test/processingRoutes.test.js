@@ -9,6 +9,7 @@ const mongoose = require("mongoose");
 
 const User = require("../models/User");
 const Unit = require("../models/Unit");
+const Booking = require("../models/Booking");
 const ProcessingJob = require("../models/ProcessingJob");
 const router = require("../routes/processingRoutes");
 
@@ -89,6 +90,10 @@ async function updateProcessingStatus(
     assert.equal(String(id), String(jobId));
     return job;
   });
+  t.mock.method(Booking, "findById", async id => ({
+  _id: id,
+  customerId: null
+}));
 
   t.mock.method(Unit, "findById", async id => {
     assert.equal(String(id), String(unitId));
@@ -366,4 +371,93 @@ test("processing job deletion returns 404 when the job does not exist", async t 
   assert.equal(body.success, false);
   assert.match(body.message, /not found/i);
   assert.equal(deleteCalled, false);
+});
+
+// --------------------------------------------------
+// FARMER IDENTITY REGRESSION TESTS
+// --------------------------------------------------
+
+test("processing job creation rejects a farmer name that differs from the linked booking", async t => {
+  const admin = makeUser();
+  const bookingId = new mongoose.Types.ObjectId();
+
+  const booking = {
+    _id: bookingId,
+    farmer: "Canonical Farmer",
+    farmerId: null,
+    service: "Cold Press Oil Extraction",
+    crop: "Groundnut",
+    quantity: 100,
+    quantityUnit: "kg"
+  };
+
+  t.mock.method(User, "findById", async () => admin);
+  t.mock.method(Booking, "findById", async id => {
+    assert.equal(String(id), String(bookingId));
+    return booking;
+  });
+
+  const baseUrl = await startTestServer(t);
+
+  const response = await fetch(`${baseUrl}/api/processing`, {
+    method: "POST",
+    headers: authHeaders(admin),
+    body: JSON.stringify({
+      booking: String(bookingId),
+      farmer: "Different Farmer"
+    })
+  });
+
+  const body = await response.json();
+
+  assert.equal(response.status, 400);
+  assert.match(body.message, /Farmer name must match the linked booking/i);
+});
+
+test("processing job update rejects a farmer name that differs from the linked booking", async t => {
+  const admin = makeUser();
+  const jobId = new mongoose.Types.ObjectId();
+  const bookingId = new mongoose.Types.ObjectId();
+
+  const job = {
+    _id: jobId,
+    booking: bookingId,
+    farmer: "Canonical Farmer",
+    farmerId: null,
+    status: "Pending"
+  };
+
+  const booking = {
+    _id: bookingId,
+    farmer: "Canonical Farmer",
+    farmerId: null
+  };
+
+  t.mock.method(User, "findById", async () => admin);
+  t.mock.method(ProcessingJob, "findById", async id => {
+    assert.equal(String(id), String(jobId));
+    return job;
+  });
+  t.mock.method(Booking, "findById", async id => {
+    assert.equal(String(id), String(bookingId));
+    return booking;
+  });
+
+  const baseUrl = await startTestServer(t);
+
+  const response = await fetch(
+    `${baseUrl}/api/processing/${jobId}`,
+    {
+      method: "PUT",
+      headers: authHeaders(admin),
+      body: JSON.stringify({
+        farmer: "Different Farmer"
+      })
+    }
+  );
+
+  const body = await response.json();
+
+  assert.equal(response.status, 400);
+  assert.match(body.message, /Farmer name must match the linked booking/i);
 });

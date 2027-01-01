@@ -769,6 +769,22 @@ router.patch(
 
       const currentStatus = currentPayment.status;
 
+      // Razorpay statuses can only change through verified gateway processing.
+      if (currentPayment.gateway === "Razorpay") {
+        if (status === currentStatus) {
+          return res.status(200).json({
+            success: true,
+            message: "Payment status is already set.",
+            payment: currentPayment
+          });
+        }
+
+        return res.status(403).json({
+          success: false,
+          message: "Razorpay payment statuses can only be changed through server-side gateway verification."
+        });
+      }
+
       // Repeating the same status is idempotent.
       if (status === currentStatus) {
         return res.status(200).json({

@@ -107,6 +107,18 @@ emailChangeOtpAttempts: {
   select: false,
 },
 
+passwordResetTokenHash: {
+  type: String,
+  default: null,
+  select: false,
+},
+
+passwordResetExpires: {
+  type: Date,
+  default: null,
+  select: false,
+},
+
     isActive: {
       type: Boolean,
       default: true

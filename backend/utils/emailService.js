@@ -46,6 +46,51 @@ const sendEmailChangeOtp = async (recipient, otp) => {
   });
 };
 
+const sendPasswordResetEmail = async (recipient, name, token) => {
+  const frontendUrl = process.env.FRONTEND_URL;
+
+  if (!frontendUrl) {
+    throw new Error("FRONTEND_URL is not configured.");
+  }
+
+  const parsedUrl = new URL(frontendUrl);
+
+  if (
+    parsedUrl.protocol !== "https:" &&
+    !(parsedUrl.protocol === "http:" && ["localhost", "127.0.0.1"].includes(parsedUrl.hostname))
+  ) {
+    throw new Error("FRONTEND_URL must use HTTPS outside local development.");
+  }
+
+  const resetUrl = `${parsedUrl.origin}/customer?resetToken=${encodeURIComponent(token)}`;
+  const safeName = String(name || "Customer").replace(/[&<>"']/g, "");
+
+  return sendEmail({
+    to: recipient,
+    subject: "Reset your HarvestIQ password",
+    text: `Hello ${safeName},
+
+We received a request to reset your HarvestIQ password.
+
+Open this link to choose a new password:
+${resetUrl}
+
+This link expires in 15 minutes and can only be used once. If you did not request this, you can ignore this email.
+
+HarvestIQ Team`,
+    html: `
+      <div style="font-family:Arial,sans-serif;max-width:500px;margin:auto">
+        <h2 style="color:#246b45">Reset your HarvestIQ password</h2>
+        <p>Hello ${safeName},</p>
+        <p>We received a request to reset your password.</p>
+        <p><a href="${resetUrl}" style="display:inline-block;background:#246b45;color:#fff;padding:12px 20px;text-decoration:none;border-radius:6px">Reset Password</a></p>
+        <p>This link expires in 15 minutes and can only be used once.</p>
+        <p>If you did not request this, ignore this email.</p>
+        <p>HarvestIQ Team</p>
+      </div>
+    `
+  });
+};
 const sendCustomerWelcomeEmail = async (recipient, name) => {
   const safeName = String(name || "Customer").replace(/[&<>"']/g, "");
 
@@ -123,6 +168,7 @@ HarvestIQ Team`,
 
 module.exports = {
   sendEmailChangeOtp,
+  sendPasswordResetEmail,
   sendCustomerWelcomeEmail,
   sendBookingConfirmationEmail,
 };

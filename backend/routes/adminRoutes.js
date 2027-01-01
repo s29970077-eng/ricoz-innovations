@@ -1,4 +1,4 @@
-﻿
+
 const express = require("express");
 const mongoose = require("mongoose");
 const User = require("../models/User");
@@ -25,7 +25,8 @@ const allowedModules = [
   "notifications",
   "map",
   "investor",
-  "support"
+  "support",
+  "websiteCMS"
 ];
 
 const allowedStaffRoles = ["Manager", "Operator", "Viewer"];
@@ -36,6 +37,7 @@ const noAccess = { view: false, add: false, edit: false, delete: false };
 
 const moduleRoleDefaults = {
   Manager: {
+    websiteCMS: fullAccess,
     units: viewOnly,
     payments: fullAccess,
     reports: fullAccess,
@@ -44,6 +46,7 @@ const moduleRoleDefaults = {
     investor: viewOnly
   },
   Operator: {
+    websiteCMS: { view: true, add: true, edit: true, delete: false },
     farmers: fullAccess,
     bookings: fullAccess,
     units: viewOnly,
@@ -51,6 +54,7 @@ const moduleRoleDefaults = {
     notifications: viewOnly
   },
   Viewer: {
+    websiteCMS: viewOnly,
     farmers: viewOnly,
     bookings: viewOnly,
     services: viewOnly,

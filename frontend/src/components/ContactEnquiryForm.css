@@ -1,0 +1,147 @@
+﻿.contact-enquiry-card {
+  margin: 30px 0;
+  padding: clamp(24px, 4vw, 42px);
+  border: 1px solid #e1ebdf;
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 12px 35px rgba(25,75,50,.055);
+}
+
+.contact-enquiry-heading {
+  max-width: 680px;
+  margin-bottom: 28px;
+}
+
+.contact-enquiry-heading > span {
+  color: #82a541;
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: 2px;
+}
+
+.contact-enquiry-heading h2 {
+  margin: 12px 0;
+  color: #194b32;
+  font-size: clamp(25px, 3vw, 32px);
+  font-weight: 850;
+}
+
+.contact-enquiry-heading p {
+  color: #586d5d;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.contact-enquiry-form {
+  display: grid;
+  gap: 22px;
+}
+
+.contact-enquiry-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.contact-enquiry-form label {
+  display: grid;
+  gap: 9px;
+  color: #315b3e;
+  font-size: 13px;
+  font-weight: 750;
+}
+
+.contact-enquiry-form input,
+.contact-enquiry-form textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 13px 15px;
+  border: 1px solid #dce7da;
+  border-radius: 9px;
+  outline: none;
+  background: #fbfdf9;
+  color: #193b2b;
+  font: inherit;
+  font-size: 14px;
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.contact-enquiry-form input:focus,
+.contact-enquiry-form textarea:focus {
+  border-color: #82a541;
+  box-shadow: 0 0 0 3px rgba(130,165,65,.13);
+}
+
+.contact-enquiry-form textarea {
+  min-height: 145px;
+  resize: vertical;
+  line-height: 1.7;
+}
+
+.contact-enquiry-message > span {
+  justify-self: end;
+  color: #849286;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.contact-enquiry-form button {
+  justify-self: start;
+  min-width: 165px;
+  padding: 14px 23px;
+  border: 0;
+  border-radius: 9px;
+  background: #194b32;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: background .2s ease, transform .2s ease;
+}
+
+.contact-enquiry-form button:hover:not(:disabled) {
+  background: #276641;
+  transform: translateY(-2px);
+}
+
+.contact-enquiry-form button:disabled {
+  cursor: not-allowed;
+  opacity: .65;
+}
+
+.contact-enquiry-success,
+.contact-enquiry-error {
+  margin: 0;
+  padding: 13px 16px;
+  border-radius: 9px;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.contact-enquiry-success {
+  border: 1px solid #cce5cf;
+  background: #f0f8ef;
+  color: #28613b;
+}
+
+.contact-enquiry-error {
+  border: 1px solid #f0d0cb;
+  background: #fff5f3;
+  color: #a13d32;
+}
+
+@media (max-width: 600px) {
+  .contact-enquiry-grid {
+    grid-template-columns: 1fr;
+    gap: 17px;
+  }
+
+  .contact-enquiry-card {
+    padding: 22px;
+    border-radius: 14px;
+  }
+
+  .contact-enquiry-form button {
+    width: 100%;
+  }
+}

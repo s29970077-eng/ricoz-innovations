@@ -431,7 +431,17 @@ function ProcessingManagement() {
       ? unit.vehicleNumber || unit.name || 'Assigned'
       : 'Not Assigned';
   };
+const eligibleUnits = units.filter((unit) => {
+  const supportsService =
+    Array.isArray(unit.services) &&
+    unit.services.includes(form.service);
 
+  const isAvailable =
+    unit.status === 'Available' ||
+    (editingId && getId(unit) === form.unitId);
+
+  return getId(unit) && supportsService && isAvailable;
+});
   const totalJobs = processingJobs.length;
 
   const pendingJobs = processingJobs.filter(
@@ -705,11 +715,11 @@ function ProcessingManagement() {
                   onChange={handleChange}
                 >
                   <option value="">Not Assigned</option>
-                  {units.filter(unit => getId(unit)).map(unit => (
-                    <option key={getId(unit)} value={getId(unit)}>
-                      {unit.vehicleNumber || unit.name || getId(unit)}
-                    </option>
-                  ))}
+                  {eligibleUnits.map(unit => (
+  <option key={getId(unit)} value={getId(unit)}>
+    {unit.vehicleNumber || unit.name || getId(unit)}
+  </option>
+))}
                 </select>
               </div>
 

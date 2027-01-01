@@ -1,4 +1,3 @@
-﻿
 const express = require("express");
 const mongoose = require("mongoose");
 
@@ -32,7 +31,11 @@ const ALLOWED_BOOKING_STATUSES = [
   "Cancelled"
 ];
 
-const ALLOWED_QUANTITY_UNITS = ["kg", "quintal", "batch"];
+const ALLOWED_QUANTITY_UNITS = [
+  "kg",
+  "quintal",
+  "batch"
+];
 
 function isValidQuantity(value) {
   if (
@@ -326,12 +329,23 @@ router.post(
 
       const farmerRecord = await Farmer.findById(
         farmerId
-      ).select("_id");
+      ).select("_id name");
 
       if (!farmerRecord) {
         return res.status(404).json({
           success: false,
           message: "Farmer profile not found."
+        });
+      }
+
+      if (
+        farmer.trim().toLowerCase() !==
+        String(farmerRecord.name || "").trim().toLowerCase()
+      ) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Farmer name does not match the selected farmer profile."
         });
       }
 
@@ -341,7 +355,7 @@ router.post(
         farmerId: String(farmerId),
         service: selectedService.name,
         quantity: Number(quantity),
-quantityUnit: selectedService.unit || "kg",
+        quantityUnit: selectedService.unit || "kg",
         crop: crop?.trim() || "",
         village: village.trim(),
         farmLocation: farmLocation || {},
@@ -482,6 +496,27 @@ router.post(
         });
       }
 
+      const hasApprovedPricing =
+        activeService.pricingApprovalStatus === "approved" &&
+        Number.isFinite(Number(activeService.approvedRate)) &&
+        Number(activeService.approvedRate) > 0 &&
+        ["kg", "quintal", "batch"].includes(activeService.approvedUnit);
+
+      const bookingQuantity = Number(quantity);
+      const bookingPriceUnit = hasApprovedPricing
+        ? activeService.approvedUnit
+        : (activeService.unit || "kg");
+
+      const bookingPricePerUnit = hasApprovedPricing
+        ? Number(activeService.approvedRate)
+        : null;
+
+      const bookingTotalAmount = hasApprovedPricing
+        ? Math.round(
+            (bookingPricePerUnit * bookingQuantity + Number.EPSILON) * 100
+          ) / 100
+        : null;
+
       const legacyVillage =
         buildLegacyVillage(farmLocation) ||
         farmLocation.address.trim();
@@ -493,8 +528,12 @@ router.post(
         farmer: req.user.name,
         farmerId: req.user._id.toString(),
         service: activeService.name,
-        quantity: Number(quantity),
-        quantityUnit: activeService.unit || "kg",
+        quantity: bookingQuantity,
+        quantityUnit: bookingPriceUnit,
+        pricePerUnit: bookingPricePerUnit,
+        priceUnit: hasApprovedPricing ? bookingPriceUnit : null,
+        totalAmount: bookingTotalAmount,
+        currency: "INR",
         crop: typeof crop === "string" ? crop.trim() : "",
         village: legacyVillage,
         farmLocation: {
@@ -1051,29 +1090,143 @@ router.put(
         }
       }
 
-      if (updates.farmerId !== undefined) {
-        if (existingBooking.customerId) {
-          const expectedCustomerId =
-            existingBooking.customerId.toString();
+      // -------------------------------------
+      // -------------------------------------
+      // VALIDATE SERVICE / QUANTITY UNIT
+      // -------------------------------------
 
-          if (updates.farmerId !== expectedCustomerId) {
-            return res.status(400).json({
-              success: false,
-              message:
-                "Customer booking farmer reference cannot be changed."
-            });
-          }
-        } else {
-          const farmerRecord = await Farmer.findById(
-            updates.farmerId
-          ).select("_id");
+      const serviceChanged =
+        updates.service !== undefined &&
+        updates.service !== existingBooking.service;
 
-          if (!farmerRecord) {
-            return res.status(404).json({
-              success: false,
-              message: "Farmer profile not found."
-            });
+      const quantityUnitChanged =
+        updates.quantityUnit !== undefined;
+
+      if (serviceChanged || quantityUnitChanged) {
+        const selectedServiceName =
+          updates.service !== undefined
+            ? updates.service
+            : existingBooking.service;
+
+        const selectedService = await Service.findOne({
+          name: selectedServiceName
+        });
+
+        if (!selectedService) {
+          return res.status(400).json({
+            success: false,
+            message: "Selected service was not found."
+          });
+        }
+
+        if (serviceChanged && selectedService.status !== "Active") {
+          return res.status(400).json({
+            success: false,
+            message: "Only active services can be assigned to bookings."
+          });
+        }
+
+        const configuredUnit = selectedService.unit || "kg";
+
+        if (
+          quantityUnitChanged &&
+          updates.quantityUnit !== configuredUnit
+        ) {
+          return res.status(400).json({
+            success: false,
+            message: `Selected service uses ${configuredUnit} as its quantity unit.`
+          });
+        }
+
+        if (serviceChanged) {
+          updates.service = selectedService.name;
+
+          if (updates.quantityUnit === undefined) {
+            updates.quantityUnit = configuredUnit;
           }
+        }
+      }
+      // VALIDATE FARMER / CUSTOMER REFERENCE
+      // -------------------------------------
+
+      const isCustomerBooking = Boolean(
+        existingBooking.customerId
+      );
+
+      if (isCustomerBooking) {
+        const expectedCustomerId =
+          existingBooking.customerId.toString();
+
+        if (
+          updates.farmerId !== undefined &&
+          updates.farmerId !== expectedCustomerId
+        ) {
+          return res.status(400).json({
+            success: false,
+            message:
+              "Customer booking farmer reference cannot be changed."
+          });
+        }
+
+        if (
+          updates.farmer !== undefined &&
+          updates.farmer.trim().toLowerCase() !==
+            String(existingBooking.farmer || "")
+              .trim()
+              .toLowerCase()
+        ) {
+          return res.status(400).json({
+            success: false,
+            message:
+              "Customer booking farmer name cannot be changed."
+          });
+        }
+      } else if (
+        updates.farmer !== undefined ||
+        updates.farmerId !== undefined
+      ) {
+        const targetFarmerId =
+          updates.farmerId !== undefined
+            ? updates.farmerId
+            : existingBooking.farmerId;
+
+        if (!mongoose.isValidObjectId(targetFarmerId)) {
+          return res.status(400).json({
+            success: false,
+            message: "Invalid farmer ID."
+          });
+        }
+
+        const farmerRecord = await Farmer.findById(
+          targetFarmerId
+        ).select("_id name");
+
+        if (!farmerRecord) {
+          return res.status(404).json({
+            success: false,
+            message: "Farmer profile not found."
+          });
+        }
+
+        if (
+          updates.farmer !== undefined &&
+          updates.farmer.trim().toLowerCase() !==
+            String(farmerRecord.name || "")
+              .trim()
+              .toLowerCase()
+        ) {
+          return res.status(400).json({
+            success: false,
+            message:
+              "Farmer name does not match the selected farmer profile."
+          });
+        }
+
+        if (
+          updates.farmerId !== undefined &&
+          updates.farmer === undefined
+        ) {
+          updates.farmer = farmerRecord.name;
         }
       }
 
@@ -1142,8 +1295,6 @@ router.delete(
         });
       }
 
-      // Preserve processing history.
-      // A booking with linked processing jobs cannot be deleted.
       const linkedProcessingJob = await ProcessingJob.exists({
         booking: req.params.id
       });

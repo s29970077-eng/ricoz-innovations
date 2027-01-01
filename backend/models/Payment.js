@@ -10,6 +10,29 @@ const paymentSchema = new mongoose.Schema(
       trim: true
     },
 
+    gateway: {
+      type: String,
+      enum: ["Manual", "Razorpay"],
+      default: "Manual",
+      index: true
+    },
+
+    gatewayOrderId: {
+      type: String,
+      default: "",
+      trim: true
+    },
+
+    gatewayPaymentId: {
+      type: String,
+      default: "",
+      trim: true
+    },
+
+    gatewaySignatureVerified: {
+      type: Boolean,
+      default: false
+    },
     booking: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "Booking",
@@ -83,5 +106,7 @@ const paymentSchema = new mongoose.Schema(
     timestamps: true
   }
 );
+
+paymentSchema.index({ gatewayOrderId: 1 }, { unique: true, partialFilterExpression: { gatewayOrderId: { $type: "string", $gt: "" } } });
 
 module.exports = mongoose.model("Payment", paymentSchema);

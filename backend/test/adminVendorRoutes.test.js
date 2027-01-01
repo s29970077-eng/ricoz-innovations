@@ -1,4 +1,4 @@
-﻿process.env.JWT_SECRET = "harvestiq-admin-vendor-test-secret";
+process.env.JWT_SECRET = "harvestiq-admin-vendor-test-secret";
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -611,4 +611,219 @@ test("admin can assign a Confirmed booking to an approved active vendor", async 
   const body = await response.json();
   assert.equal(body.success, true);
   assert.equal(body.booking.status, "Confirmed");
+});
+
+const STAFF_TEST_ID = new mongoose.Types.ObjectId();
+
+function staffAdmin() {
+  return makeUser({
+    _id: new mongoose.Types.ObjectId()
+  });
+}
+
+async function staffAdminRequest(t, path, options = {}) {
+  const admin = staffAdmin();
+  mockAuthenticatedUser(t, admin);
+  const baseUrl = await startTestServer(t);
+
+  return fetch(`${baseUrl}${path}`, {
+    ...options,
+    headers: {
+      ...authHeaders(admin),
+      ...(options.headers || {})
+    }
+  });
+}
+
+test("staff creation enforces staff role and designation permission limits", async t => {
+  let createdData;
+
+  t.mock.method(User, "findOne", async () => null);
+
+  t.mock.method(User, "create", async data => {
+    createdData = data;
+    return {
+      _id: STAFF_TEST_ID,
+      ...data,
+      createdAt: new Date()
+    };
+  });
+
+  const response = await staffAdminRequest(t, "/api/admin/staff", {
+    method: "POST",
+    body: JSON.stringify({
+      name: "Test Staff",
+      email: "staff@example.com",
+      password: "SecurePass123",
+      role: "admin",
+      staffRole: "Manager",
+      assignedModules: ["units", "support", "payments"],
+      permissions: {
+        units: { edit: true, delete: true },
+        support: { view: true, add: true, edit: true, delete: true },
+        payments: { view: false }
+      }
+    })
+  });
+
+  const body = await response.json();
+
+  assert.equal(response.status, 201);
+  assert.equal(body.success, true);
+  assert.equal(createdData.role, "staff");
+  assert.equal(createdData.staffRole, "Manager");
+  assert.deepEqual(createdData.permissions.units, {
+    view: true, add: false, edit: false, delete: false
+  });
+  assert.deepEqual(createdData.permissions.support, {
+    view: true, add: true, edit: true, delete: false
+  });
+  assert.equal(createdData.permissions.payments.view, false);
+});
+
+test("staff creation rejects invalid modules without creating an account", async t => {
+  const createMock = t.mock.method(User, "create", async () => {
+    assert.fail("Invalid modules must not create a staff account");
+  });
+
+  const response = await staffAdminRequest(t, "/api/admin/staff", {
+    method: "POST",
+    body: JSON.stringify({
+      name: "Test Staff",
+      email: "staff@example.com",
+      password: "SecurePass123",
+      staffRole: "Manager",
+      assignedModules: ["admin"]
+    })
+  });
+
+  assert.equal(response.status, 400);
+  assert.equal(createMock.mock.callCount(), 0);
+});
+
+test("staff profile update cannot change account role, password or active status", async t => {
+  const staff = {
+    _id: STAFF_TEST_ID,
+    name: "Original Name",
+    email: "staff@example.com",
+    role: "staff",
+    staffRole: "Viewer",
+    assignedModules: ["farmers"],
+    permissions: {},
+    isActive: true,
+    save: async function () {}
+  };
+
+  t.mock.method(User, "findOne", async query => {
+    assert.deepEqual(query, {
+      _id: String(STAFF_TEST_ID),
+      role: "staff"
+    });
+    return staff;
+  });
+
+  const response = await staffAdminRequest(
+    t,
+    `/api/admin/staff/${STAFF_TEST_ID}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        name: "Updated Staff",
+        role: "admin",
+        password: "ChangedPass123",
+        isActive: false
+      })
+    }
+  );
+
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.success, true);
+  assert.equal(staff.name, "Updated Staff");
+  assert.equal(staff.role, "staff");
+  assert.equal(staff.isActive, true);
+  assert.equal(staff.password, undefined);
+});
+
+test("staff permission update cannot grant support delete permission", async t => {
+  const staff = {
+    _id: STAFF_TEST_ID,
+    role: "staff",
+    staffRole: "Manager",
+    assignedModules: ["support"],
+    permissions: {
+      support: { view: false, add: false, edit: false, delete: false }
+    },
+    save: async function () {}
+  };
+
+  t.mock.method(User, "findOne", async () => staff);
+
+  const response = await staffAdminRequest(
+    t,
+    `/api/admin/staff/${STAFF_TEST_ID}/permissions`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({
+        permissions: {
+          support: {
+            view: true,
+            add: true,
+            edit: true,
+            delete: true
+          }
+        }
+      })
+    }
+  );
+
+  const body = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(body.success, true);
+  assert.equal(staff.permissions.support.view, true);
+  assert.equal(staff.permissions.support.add, true);
+  assert.equal(staff.permissions.support.edit, true);
+  assert.equal(staff.permissions.support.delete, false);
+});
+
+test("staff status and deletion operations cannot target admin accounts", async t => {
+  const statusMock = t.mock.method(
+    User,
+    "findOneAndUpdate",
+    async query => {
+      assert.equal(query.role, "staff");
+      return null;
+    }
+  );
+
+  const statusResponse = await staffAdminRequest(
+    t,
+    `/api/admin/staff/${STAFF_TEST_ID}/status`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ isActive: false })
+    }
+  );
+
+  assert.equal(statusResponse.status, 404);
+  assert.equal(statusMock.mock.callCount(), 1);
+
+  const deleteMock = t.mock.method(User, "findOneAndDelete", async query => {
+    assert.deepEqual(query, {
+      _id: String(STAFF_TEST_ID),
+      role: "staff"
+    });
+    return null;
+  });
+
+  const deleteResponse = await staffAdminRequest(
+    t,
+    `/api/admin/staff/${STAFF_TEST_ID}`,
+    { method: "DELETE" }
+  );
+
+  assert.equal(deleteResponse.status, 404);
+  assert.equal(deleteMock.mock.callCount(), 1);
 });

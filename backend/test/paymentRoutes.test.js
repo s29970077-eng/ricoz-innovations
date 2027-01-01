@@ -1,4 +1,4 @@
-
+﻿
 process.env.JWT_SECRET = "harvestiq-payment-test-secret";
 
 const { test } = require("node:test");
@@ -316,3 +316,40 @@ test("delete returns 404 for a missing payment", async t => {
   assert.equal(response.status, 404);
   assert.match(body.message, /not found/i);
 });
+
+// =====================================
+// RAZORPAY STATUS PROTECTION
+// =====================================
+
+for (const targetStatus of ["Completed", "Failed", "Refunded"]) {
+  test(`Razorpay payment cannot be manually changed to ${targetStatus}`, async t => {
+    const payment = makePayment({
+      gateway: "Razorpay",
+      gatewayOrderId: "order_test_123",
+      status: "Pending"
+    });
+
+    t.mock.method(Payment, "findById", async () => payment);
+
+    const updateSpy = t.mock.method(
+      Payment,
+      "findByIdAndUpdate",
+      async () => {
+        throw new Error("Razorpay payment must not be manually updated.");
+      }
+    );
+
+    const { response, body } = await makeRequest(
+      t,
+      `/api/payments/${payment._id}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status: targetStatus })
+      }
+    );
+
+    assert.equal(response.status, 403);
+    assert.match(body.message, /server-side gateway verification/i);
+    assert.equal(updateSpy.mock.calls.length, 0);
+  });
+}

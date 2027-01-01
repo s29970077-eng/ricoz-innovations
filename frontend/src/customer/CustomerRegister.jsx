@@ -53,6 +53,12 @@ export default function CustomerRegister({ onRegistered, onGoToLogin }) {
         throw new Error("Customer registration could not be verified.");
       }
 
+      if (typeof window.gtag === "function") {
+        window.gtag("event", "sign_up", {
+          method: "email"
+        });
+      }
+
       saveCustomerSession(data.token, data.user);
       onRegistered(data.user);
     } catch (err) {

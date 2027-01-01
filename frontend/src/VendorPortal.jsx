@@ -1,7 +1,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './VendorPortal.css'
-import HarvestIQAssistant from "./components/HarvestIQAssistant";
+
 import VendorSupport from "./VendorSupport";
 
 const API_URL = (
@@ -21,6 +21,7 @@ function VendorPortal() {
   const [messageType, setMessageType] = useState('error')
   const [filter, setFilter] = useState('All')
   const [activeSection, setActiveSection] = useState('overview')
+  const [sidebarOpen, setSidebarOpen] = useState(false)
 
   const showMessage = (text, type = 'error') => {
     setMessage(text)
@@ -246,6 +247,7 @@ function VendorPortal() {
 
   const navigateTo = (section) => {
     setActiveSection(section)
+  setSidebarOpen(false)
     document.getElementById(`vendor-${section}`)?.scrollIntoView({
       behavior: 'smooth',
       block: 'start'
@@ -255,7 +257,7 @@ function VendorPortal() {
   if (vendor) {
     return (
       <div className="vendor-page vendor-app-shell">
-        <aside className="vendor-sidebar">
+        <aside className={`vendor-sidebar ${sidebarOpen ? "is-open" : ""}`}>
           <a className="vendor-sidebar-brand" href="/">
             <img src="/harvestiq-logo.webp" alt="HarvestIQ" />
             <span>
@@ -271,28 +273,28 @@ function VendorPortal() {
               className={activeSection === 'overview' ? 'active' : ''}
               onClick={() => navigateTo('overview')}
             >
-              <span>⌂</span> Overview
+          <span aria-hidden="true">&#8962;</span> Overview
             </button>
 
             <button
               className={activeSection === 'bookings' ? 'active' : ''}
               onClick={() => navigateTo('bookings')}
             >
-              <span>▤</span> Assigned Bookings
+          <span aria-hidden="true">&#9635;</span> Assigned Bookings
             </button>
 
             <button
               className={activeSection === 'profile' ? 'active' : ''}
               onClick={() => navigateTo('profile')}
             >
-              <span>♙</span> Vendor Profile
+          <span aria-hidden="true">&#9829;</span> Vendor Profile
             </button>
 
             <button
               className={activeSection === 'support' ? 'active' : ''}
               onClick={() => navigateTo('support')}
             >
-              <span>✉</span> Help &amp; Support
+          <span aria-hidden="true">&#9993;</span> Help &amp; Support
             </button>
           </nav>
 
@@ -308,24 +310,22 @@ function VendorPortal() {
             </div>
 
             <button className="vendor-sidebar-logout" onClick={logout}>
-              ↪ Logout
+          &#8617; Logout
             </button>
           </div>
         </aside>
 
+        <button type="button" className={`vendor-sidebar-backdrop ${sidebarOpen ? "is-visible" : ""}`} aria-label="Close navigation" onClick={() => setSidebarOpen(false)} tabIndex={sidebarOpen ? 0 : -1} />
         <div className="vendor-main-area">
           <header className="vendor-topbar vendor-dashboard-topbar">
-            <div>
+            <div className="vendor-topbar-heading"><button type="button" className="vendor-hamburger" aria-label={sidebarOpen ? "Close navigation" : "Open navigation"} aria-expanded={sidebarOpen} onClick={() => setSidebarOpen(!sidebarOpen)}><span></span><span></span><span></span></button>
               <span className="vendor-topbar-kicker">HARVESTIQ / VENDOR</span>
               <h2>Vendor Workspace</h2>
             </div>
 
             <div className="vendor-header-actions">
               <button onClick={loadDashboard} disabled={loading}>
-                ↻ Refresh
-              </button>
-              <button className="vendor-logout" onClick={logout}>
-                Logout
+          &#8635; Refresh
               </button>
             </div>
           </header>
@@ -347,7 +347,7 @@ function VendorPortal() {
 
               <div className="vendor-account-status">
                 <span>Account status</span>
-                <strong>{vendor.isActive ? '● Active' : '● Inactive'}</strong>
+              <strong>{vendor.isActive ? '● Active' : '● Inactive'}</strong>
                 <small>Approval: {vendor.approvalStatus}</small>
               </div>
             </section>
@@ -393,7 +393,7 @@ function VendorPortal() {
                 <p><strong>Account type:</strong> Vendor</p>
               </div>
 
-              <div className="vendor-profile-mark">🌾</div>
+          <div className="vendor-profile-mark">&#127806;</div>
             </section>
 
             <section
@@ -431,7 +431,7 @@ function VendorPortal() {
                 <p className="vendor-empty">Loading bookings...</p>
               ) : filteredBookings.length === 0 ? (
                 <div className="vendor-empty">
-                  <span>📋</span>
+              <span>&#128203;</span>
                   <h3>No bookings found</h3>
                   <p>
                     Bookings assigned to your vendor account will appear here.
@@ -468,7 +468,7 @@ function VendorPortal() {
 
                         <p>
                           <span>Crop</span>
-                          <strong>{booking.crop || '—'}</strong>
+                  <strong>{booking.crop || '\u2014'}</strong>
                         </p>
 
                         <p>
@@ -483,7 +483,7 @@ function VendorPortal() {
 
                         <p>
                           <span>Scheduled date</span>
-                          <strong>{booking.date || '—'}</strong>
+                  <strong>{booking.date || '\u2014'}</strong>
                         </p>
 
                         <p>
@@ -557,10 +557,6 @@ function VendorPortal() {
           </main>
         </div>
 
-        <HarvestIQAssistant
-          tokenKey={TOKEN_KEY}
-          role="vendor"
-        />
       </div>
     )
   }
@@ -595,9 +591,9 @@ function VendorPortal() {
           </p>
 
           <div className="vendor-intro-points">
-            <p>🌾 Agricultural service network</p>
-            <p>🚛 Mobile processing operations</p>
-            <p>🫒 Cold-press oil extraction opportunities</p>
+          <p>&#127806; Agricultural service network</p>
+          <p>&#128666; Mobile processing operations</p>
+          <p>&#129362; Cold-press oil extraction opportunities</p>
           </div>
         </section>
 

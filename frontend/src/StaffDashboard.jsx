@@ -1,4 +1,4 @@
-﻿
+
 import { lazy, Suspense, useState } from 'react'
 import './StaffDashboard.css'
 import farmBanner from './customer/harvestiq-farm-banner-v2.jpg'
@@ -14,6 +14,7 @@ const ProcessingManagement = lazy(() => import('./components/ProcessingManagemen
 const InvestorOverview = lazy(() => import('./components/InvestorOverview'))
 const NotificationPanel = lazy(() => import('./components/NotificationPanel'))
 const MapView = lazy(() => import('./components/MapView'))
+const WebsiteCMS = lazy(() => import('./components/WebsiteCMS'))
 
 const logo = '/harvestiq-logo.webp'
 
@@ -28,21 +29,23 @@ const moduleNames = {
   notifications: 'Notifications',
   map: 'Village Map',
   investor: 'Investor Overview',
-  support: 'Customer Support'
+  support: 'Customer Support',
+  websiteCMS: 'Website CMS'
 }
 
 const moduleIcons = {
-  farmers: '🌾',
-  bookings: '📋',
-  services: '⚙️',
-  units: '🚚',
-  processing: '🛠️',
-  payments: '₹',
-  reports: '📊',
-  notifications: '🔔',
-  map: '🗺️',
-  investor: '📈',
-  support: '🎧'
+  farmers: '\u{1F33E}',
+  bookings: '\u{1F4CB}',
+  services: '\u2699\uFE0F',
+  units: '\u{1F69A}',
+  processing: '\u{1F6E0}\uFE0F',
+  payments: '\u20B9',
+  reports: '\u{1F4CA}',
+  notifications: '\u{1F514}',
+  map: '\u{1F5FA}\uFE0F',
+  investor: '\u{1F4C8}',
+  support: '\u{1F3A7}',
+  websiteCMS: '\u{1F310}'
 }
 
 function StaffDashboard({ profile, onLogout }) {
@@ -113,6 +116,8 @@ function StaffDashboard({ profile, onLogout }) {
         )
       case 'notifications':
         return <NotificationPanel />
+      case 'websiteCMS':
+        return <WebsiteCMS profile={profile} />
       case 'map':
         return <MapView />
       default:
@@ -603,7 +608,7 @@ function StaffDashboard({ profile, onLogout }) {
             className={!activeModule ? 'active' : ''}
             onClick={() => setActiveModule('')}
           >
-            <span className="hiq-staff-nav-icon">⌂</span>
+            <span className="hiq-staff-nav-icon">[O]</span>
             Overview
           </button>
 
@@ -659,7 +664,7 @@ function StaffDashboard({ profile, onLogout }) {
                 className="hiq-staff-back"
                 onClick={() => setActiveModule('')}
               >
-                ← Back to overview
+                Back to overview
               </button>
             )}
 

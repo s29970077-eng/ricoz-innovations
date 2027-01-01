@@ -1,7 +1,9 @@
-﻿
+
 import { useEffect, useState } from "react";
 import {
   createCustomerBooking,
+  createRazorpayOrder,
+  verifyRazorpayPayment,
   getServices
 } from "./customerApi";
 import "./customerBooking.css";
@@ -165,6 +167,41 @@ const paymentOptions = [
   }
 ];
 
+function loadRazorpayCheckout() {
+  return new Promise((resolve, reject) => {
+    if (typeof window === "undefined" || typeof document === "undefined") {
+      reject(new Error("Online checkout is unavailable in this browser."));
+      return;
+    }
+
+    if (window.Razorpay) {
+      resolve(true);
+      return;
+    }
+
+    const scriptUrl = "https://checkout.razorpay.com/v1/checkout.js";
+    let script = document.querySelector(`script[src="${scriptUrl}"]`);
+
+    if (!script) {
+      script = document.createElement("script");
+      script.src = scriptUrl;
+      script.async = true;
+      document.body.appendChild(script);
+    }
+
+    script.addEventListener("load", () => {
+      if (window.Razorpay) {
+        resolve(true);
+      } else {
+        reject(new Error("Razorpay Checkout could not be initialized."));
+      }
+    }, { once: true });
+
+    script.addEventListener("error", () => {
+      reject(new Error("Unable to load secure payment checkout. Please try again."));
+    }, { once: true });
+  });
+}
 export default function NewBooking({ onBooked }) {
   const [form, setForm] = useState(emptyForm);
   const [pendingRequest, setPendingRequest] = useState(
@@ -181,6 +218,9 @@ export default function NewBooking({ onBooked }) {
   const [gpsMessage, setGpsMessage] = useState("");
   const [gpsLoading, setGpsLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [pendingPaymentBooking, setPendingPaymentBooking] = useState(null);
+  const [paymentProcessing, setPaymentProcessing] = useState(false);
+  const [paymentMessage, setPaymentMessage] = useState("");
 
   const selectedService = services.find(
     (item) => item.name === form.service
@@ -301,13 +341,128 @@ export default function NewBooking({ onBooked }) {
     );
   }
 
+  async function startRazorpayPayment(booking) {
+    if (!booking?._id || paymentProcessing) return;
+
+    setError("");
+    setPaymentMessage("Preparing secure payment checkout...");
+    setPaymentProcessing(true);
+
+    try {
+      await loadRazorpayCheckout();
+
+      const orderData = await createRazorpayOrder(booking._id);
+
+      if (
+        !orderData?.keyId ||
+        !orderData?.order?.id ||
+        !Number.isFinite(Number(orderData.order.amount)) ||
+        !orderData?.order?.currency
+      ) {
+        throw new Error(
+          orderData?.message || "Unable to create a valid payment order."
+        );
+      }
+
+      const checkout = new window.Razorpay({
+        key: orderData.keyId,
+        amount: orderData.order.amount,
+        currency: orderData.order.currency,
+        order_id: orderData.order.id,
+        name: "HarvestIQ",
+        description: `Processing service booking ${booking.bookingId}`,
+        handler: async (response) => {
+          setPaymentProcessing(true);
+          setPaymentMessage("Verifying your payment securely...");
+
+          try {
+            const verification = await verifyRazorpayPayment(response);
+
+            if (!verification?.success) {
+              throw new Error(
+                verification?.message ||
+                "Payment verification could not be completed. Please check payment history."
+              );
+            }
+
+            setPendingPaymentBooking(null);
+            setPaymentMessage("Payment successfully verified.");
+            setSuccess(
+              `Booking ${booking.bookingId} submitted and payment confirmed.`
+            );
+
+            if (onBooked) {
+              try {
+                onBooked();
+              } catch {
+                // Payment and booking are already confirmed.
+              }
+            }
+          } catch (err) {
+            setError(
+              err.message ||
+              "Payment verification failed. Please contact support before retrying."
+            );
+            setPaymentMessage(
+              "Payment verification needs attention. Check your payment history before making another attempt."
+            );
+          } finally {
+            setPaymentProcessing(false);
+          }
+        },
+        modal: {
+          ondismiss: () => {
+            setPaymentProcessing(false);
+            setPaymentMessage(
+              "Checkout closed. Your booking is saved, but payment is still pending. You can retry below."
+            );
+          }
+        },
+        theme: {
+          color: "#218838"
+        }
+      });
+
+      checkout.on("payment.failed", (response) => {
+        setPaymentProcessing(false);
+        setError(
+          response?.error?.description ||
+          "Payment could not be completed. Please try again."
+        );
+        setPaymentMessage(
+          "Your booking remains saved with payment pending. You can retry below."
+        );
+      });
+
+      checkout.open();
+      setPaymentMessage("Complete payment in the secure Razorpay window.");
+    } catch (err) {
+      setPaymentProcessing(false);
+      setError(
+        err.message ||
+        "Unable to start online payment. Your booking is saved and can be retried."
+      );
+      setPaymentMessage(
+        "Payment is pending. You can retry checkout without creating another booking."
+      );
+    }
+  }
+
   async function handleSubmit(event) {
     event.preventDefault();
 
-    if (submitting) return;
+    if (submitting || paymentProcessing) return;
+
+    if (pendingPaymentBooking) {
+      setError(
+        "You already have a booking awaiting payment. Retry its payment below instead of creating another booking."
+      );
+      return;
+    }
 
     setError("");
     setSuccess("");
+    setPaymentMessage("");
 
     if (!selectedService || servicesLoading || servicesError) {
       setError("Please select an available service.");
@@ -373,7 +528,6 @@ export default function NewBooking({ onBooked }) {
       date: form.date,
       crop: form.crop.trim(),
       paymentMethod: form.paymentMethod,
-
       farmLocation: {
         farmName: form.farmName.trim(),
         state: form.state.trim(),
@@ -383,12 +537,8 @@ export default function NewBooking({ onBooked }) {
         address: form.address.trim(),
         landmark: form.landmark.trim(),
         directions: form.directions.trim(),
-        latitude: hasCoordinates
-          ? Number(form.latitude)
-          : null,
-        longitude: hasCoordinates
-          ? Number(form.longitude)
-          : null,
+        latitude: hasCoordinates ? Number(form.latitude) : null,
+        longitude: hasCoordinates ? Number(form.longitude) : null,
         mapsLink: form.mapsLink.trim()
       }
     };
@@ -424,10 +574,8 @@ export default function NewBooking({ onBooked }) {
       };
     }
 
-    // Save the request key before sending the API request.
     persistPendingRequest(request);
     setPendingRequest(request);
-
     setSubmitting(true);
 
     try {
@@ -436,11 +584,40 @@ export default function NewBooking({ onBooked }) {
         request.key
       );
 
-      if (!data?.success || !data?.booking?.bookingId) {
+      if (
+        !data?.success ||
+        !data?.booking?.bookingId ||
+        !data?.booking?._id
+      ) {
         throw new Error(
           data?.message ||
           "Check My Bookings before retrying."
         );
+      }
+
+      const bookingTrackingKey =
+        `harvestiq_ga4_booking_${data.booking.bookingId}`;
+
+      let bookingAlreadyTracked = false;
+
+      try {
+        bookingAlreadyTracked =
+          sessionStorage.getItem(bookingTrackingKey) === "1";
+      } catch {}
+
+      if (
+        !bookingAlreadyTracked &&
+        typeof window.gtag === "function"
+      ) {
+        window.gtag("event", "booking_created", {
+          booking_id: data.booking.bookingId,
+          service: data.booking.service || bookingData.service,
+          quantity: data.booking.quantity ?? bookingData.quantity
+        });
+
+        try {
+          sessionStorage.setItem(bookingTrackingKey, "1");
+        } catch {}
       }
 
       setSuccess(
@@ -450,9 +627,7 @@ export default function NewBooking({ onBooked }) {
       setForm(emptyForm);
       setGpsMessage("");
 
-      // A successful booking gets a fresh key for the next booking.
       const nextRequest = createFreshRequest();
-
       clearPendingBookingRequest();
 
       if (nextRequest.key) {
@@ -461,12 +636,24 @@ export default function NewBooking({ onBooked }) {
 
       setPendingRequest(nextRequest);
 
-      if (onBooked) {
-        try {
-          onBooked();
-        } catch {
-          // Booking creation has already succeeded.
+      if (bookingData.paymentMethod === "Cash on Delivery") {
+        if (onBooked) {
+          try {
+            onBooked();
+          } catch {
+            // Booking creation has already succeeded.
+          }
         }
+      } else {
+        const paymentBooking = {
+          _id: data.booking._id,
+          bookingId: data.booking.bookingId,
+          service: data.booking.service || bookingData.service,
+          quantity: data.booking.quantity ?? bookingData.quantity
+        };
+
+        setPendingPaymentBooking(paymentBooking);
+        await startRazorpayPayment(paymentBooking);
       }
     } catch (err) {
       setError(
@@ -477,7 +664,6 @@ export default function NewBooking({ onBooked }) {
       setSubmitting(false);
     }
   }
-
   return (
     <div className="booking-page">
       <div className="booking-intro">
@@ -492,10 +678,33 @@ export default function NewBooking({ onBooked }) {
         </div>
       )}
 
+      {paymentMessage && (
+        <div className="booking-alert booking-alert-success" role="status">
+          {paymentMessage}
+        </div>
+      )}
+
+      {pendingPaymentBooking && (
+        <div className="booking-alert booking-alert-error" role="group">
+          <strong>Payment pending</strong>
+          <p>
+            Booking {pendingPaymentBooking.bookingId} is saved.
+            Complete online payment to confirm it.
+          </p>
+          <button
+            type="button"
+            className="cp-btn"
+            disabled={paymentProcessing || submitting}
+            onClick={() => startRazorpayPayment(pendingPaymentBooking)}
+          >
+            {paymentProcessing ? "Processing payment..." : "Retry online payment"}
+          </button>
+        </div>
+      )}
       {success && (
         <div className="booking-alert booking-alert-success" role="status">
           <strong>{success}</strong>
-          {onBooked && (
+          {onBooked && !pendingPaymentBooking && (
             <button
               type="button"
               className="cp-btn"

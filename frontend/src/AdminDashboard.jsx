@@ -1,12 +1,20 @@
 
 import farmBanner from './customer/harvestiq-farm-banner-v2.jpg'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import AdminSupportTickets from './AdminSupportTickets'
-import Reports from './Reports'
+import Payments from './Payments'
+import WebsiteCMS from './components/WebsiteCMS'
+import WebsiteEnquiriesManager from './components/WebsiteEnquiriesManager'
+
 import MobileUnits from './MobileUnits'
 import ProcessingManagement from './components/ProcessingManagement'
-import MapView from './components/MapView'
+
 import InvestorOverview from './components/InvestorOverview'
+import NotificationPanel from './components/NotificationPanel'
+import { useApp } from './context/AppContext'
+
+const Reports = lazy(() => import('./Reports'))
+const MapView = lazy(() => import('./components/MapView'))
 
 const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/$/, '')
 const BACKUP_KEYS = [
@@ -27,7 +35,7 @@ const BACKUP_KEYS = [
 ]
 const availableModules = [
   'farmers', 'bookings', 'services', 'units', 'processing',
-  'payments', 'reports', 'notifications', 'map', 'investor', 'support'
+  'payments', 'reports', 'notifications', 'map', 'investor', 'support', 'websiteCMS'
 ]
 
 const actions = ['view', 'add', 'edit', 'delete']
@@ -39,6 +47,7 @@ const noAccess = { view: false, add: false, edit: false, delete: false }
 
 const moduleRoleDefaults = {
   Manager: {
+    websiteCMS: fullAccess,
     units: viewOnly,
     payments: fullAccess,
     reports: fullAccess,
@@ -47,6 +56,7 @@ const moduleRoleDefaults = {
     investor: viewOnly
   },
   Operator: {
+    websiteCMS: { view: true, add: true, edit: true, delete: false },
     farmers: fullAccess,
     bookings: fullAccess,
     units: viewOnly,
@@ -54,6 +64,7 @@ const moduleRoleDefaults = {
     notifications: viewOnly
   },
   Viewer: {
+    websiteCMS: viewOnly,
     farmers: viewOnly,
     bookings: viewOnly,
     services: viewOnly,
@@ -112,6 +123,18 @@ const createDefaultPermissions = (modules, role, existing = {}) => {
 }
 
 function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
+  const appData = useApp()
+
+  const {
+    farmers = [],
+    services = [],
+    units = [],
+    payments = [],
+    processingJobs = [],
+    loadingBackendData,
+    backendDataError,
+    refreshBackendData
+  } = appData
   const [staff, setStaff] = useState([])
   const [vendors, setVendors] = useState([])
   const [availableVendors, setAvailableVendors] = useState([])
@@ -130,7 +153,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   const [message, setMessage] = useState('')
 
   const [activeAdminSection, setActiveAdminSection] = useState('admin-overview')
-
+  const [adminMenuOpen, setAdminMenuOpen] = useState(false)
   const [showEmailChange, setShowEmailChange] = useState(false)
   const [newEmail, setNewEmail] = useState('')
   const [emailOtp, setEmailOtp] = useState('')
@@ -147,20 +170,22 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   const [deletingId, setDeletingId] = useState('')
   const [vendorActionId, setVendorActionId] = useState('')
   const [assigningId, setAssigningId] = useState('')
+  const [pendingVendorAssignments, setPendingVendorAssignments] = useState({})
 
   const [vendorFilter, setVendorFilter] = useState('all')
   const [form, setForm] = useState(emptyForm)
   const [editingStaff, setEditingStaff] = useState(null)
 
   const token = localStorage.getItem('harvestiq_admin_token')
+const navigateAdminSection = sectionId => {
+  setActiveAdminSection(sectionId)
+  setAdminMenuOpen(false)
 
-  const navigateAdminSection = sectionId => {
-    setActiveAdminSection(sectionId)
-    document.getElementById(sectionId)?.scrollIntoView({
-      behavior: 'smooth',
-      block: 'start'
-    })
-  }
+  document.getElementById(sectionId)?.scrollIntoView({
+    behavior: 'smooth',
+    block: 'start'
+  })
+}
 
   // API REQUEST HELPER
   const request = async (url, options = {}) => {
@@ -599,6 +624,11 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
       })
 
       setMessage('Booking assigned to vendor successfully.')
+      setPendingVendorAssignments(prev => {
+        const next = { ...prev }
+        delete next[bookingId]
+        return next
+      })
       await fetchBookings()
     } catch (err) {
       setError(err.message)
@@ -836,6 +866,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
   const navigationItems = [
     ['admin-overview', '🏠', 'Dashboard'],
     ['admin-reports', '📊', 'Reports & Analytics'],
+    ['admin-payments', '💳', 'Payments'],
     ['admin-staff', '👥', 'Staff Management'],
     ['admin-vendors', '🚜', 'Vendor Management'],
     ['admin-bookings', '📋', 'Booking Assignment'],
@@ -844,7 +875,10 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
     ['admin-processing', '⚙️', 'Processing Management'],
     ['admin-settings', '⚙️', 'Account Settings'],
     ['admin-investor', '\u{1F4C8}', 'Investor Overview'],
-    ['admin-support', '🎧', 'Support Tickets']
+    ['admin-support', '🎧', 'Support Tickets'],
+    ['admin-notifications', '🔔', 'Notifications'],
+    ['admin-website-cms', '🌐', 'Website CMS'],
+    ['admin-website-enquiries', '📩', 'Website Enquiries']
   ]
 
   // DASHBOARD UI
@@ -951,45 +985,107 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
           }
         }
 
-        @media (max-width: 760px) {
-          .hiq-admin-sidebar {
-            position: sticky;
-            top: 0;
-            bottom: auto;
-            width: 100%;
-            padding: 10px;
-            display: flex;
-            flex-wrap: wrap;
-            gap: 5px;
-          }
+      .hiq-admin-menu-toggle {
+  display: none;
+  position: fixed;
+  top: 15px;
+  left: 15px;
+  z-index: 1002;
+  width: 44px;
+  height: 44px;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  border-radius: 10px;
+  background: #194f34;
+  color: white;
+  font-size: 25px;
+  cursor: pointer;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.2);
+}
 
-          .hiq-admin-brand,
-          .hiq-admin-nav-label {
-            display: none;
-          }
+.hiq-admin-backdrop {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  border: none;
+  padding: 0;
+  background: rgba(0, 0, 0, 0.45);
+}
 
-          .hiq-admin-sidebar button {
-            width: auto;
-            flex: 1 1 135px;
-            justify-content: center;
-            margin: 0;
-            padding: 11px 8px;
-            font-size: 12px;
-          }
+@media (max-width: 760px) {
+  .hiq-admin-menu-toggle {
+    display: flex;
+  }
 
-          .hiq-admin-sidebar button.active {
-            box-shadow: inset 0 -3px #b8e1bd;
-          }
+  .hiq-admin-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: min(290px, 85vw);
+    height: 100dvh;
+    padding: 75px 15px 25px;
+    display: block;
+    overflow-y: auto;
+    z-index: 1000;
+    transform: translateX(-105%);
+    transition: transform 0.25s ease;
+    box-shadow: 5px 0 25px rgba(0, 0, 0, 0.2);
+  }
 
-          .hiq-admin-content {
-            margin-left: 0;
-            width: 100%;
-            padding: 14px;
-          }
-        }
+  .hiq-admin-sidebar.open {
+    transform: translateX(0);
+  }
+
+  .hiq-admin-brand,
+  .hiq-admin-nav-label {
+    display: flex;
+  }
+
+  .hiq-admin-sidebar button {
+    display: flex;
+    width: 100%;
+    justify-content: flex-start;
+    flex: none;
+    margin: 5px 0;
+    padding: 13px 14px;
+    font-size: 13px;
+  }
+
+  .hiq-admin-content {
+    margin-left: 0;
+    width: 100%;
+    padding: 14px;
+  }
+
+  .hiq-admin-backdrop {
+    display: block;
+  }
+}
       `}</style>
 
-      <aside className="hiq-admin-sidebar">
+      <button
+        type="button"
+        className="hiq-admin-menu-toggle"
+        aria-label={adminMenuOpen ? "Close admin menu" : "Open admin menu"}
+        aria-expanded={adminMenuOpen}
+        onClick={() => setAdminMenuOpen(open => !open)}
+      >
+        {adminMenuOpen ? "×" : "☰"}
+      </button>
+
+      {adminMenuOpen && (
+        <button
+          type="button"
+          className="hiq-admin-backdrop"
+          aria-label="Close admin menu"
+          onClick={() => setAdminMenuOpen(false)}
+        />
+      )}
+
+      <aside className={`hiq-admin-sidebar ${adminMenuOpen ? 'open' : ''}`}>
         <div className="hiq-admin-brand">
           <span style={{ fontSize: 27 }}>🌿</span>
           <span>HarvestIQ</span>
@@ -1117,7 +1213,116 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
               </article>
             ))}
           </section>
+                      {/* PLATFORM PERFORMANCE OVERVIEW */}
+          <section style={{ marginTop: 24 }}>
+            <div style={sectionHeader}>
+              <div>
+                <p style={sectionEyebrow}>PLATFORM MONITORING</p>
+                <h2 style={sectionTitle}>Platform Performance Overview</h2>
+                <p style={mutedText}>
+                  Live operational records across the HarvestIQ platform.
+                </p>
+              </div>
 
+              <button
+                type="button"
+                onClick={refreshBackendData}
+                disabled={loadingBackendData}
+                style={{ ...secondaryButton, opacity: loadingBackendData ? 0.6 : 1 }}
+              >
+                {loadingBackendData ? 'Refreshing...' : '↻ Refresh Data'}
+              </button>
+            </div>
+
+            {backendDataError && (
+              <div style={errorBox}>
+                Some platform data could not be loaded: {backendDataError}
+              </div>
+            )}
+
+            <section style={summaryGrid}>
+              {[
+                {
+                  title: 'Total Farmers',
+                  value: loadingBackendData ? '...' : farmers.length,
+                  description: 'Registered farmer records',
+                  accent: '#377b51'
+                },
+                {
+                  title: 'Total Bookings',
+                  value: bookingsLoading ? '...' : bookings.length,
+                  description: 'Platform booking records',
+                  accent: '#3977a5'
+                },
+                {
+                  title: 'Approved Active Vendors',
+                  value: vendorsLoading
+                    ? '...'
+                    : vendors.filter(
+                        vendor =>
+                          vendor.vendorApprovalStatus === 'approved' &&
+                          vendor.isActive
+                      ).length,
+                  description: 'Approved and active vendors',
+                  accent: '#25945b'
+                },
+                {
+                  title: 'Active Services',
+                  value: loadingBackendData
+                    ? '...'
+                    : services.filter(
+                        service =>
+                          String(service.status || '').toLowerCase() === 'active'
+                      ).length,
+                  description: 'Available service catalog entries',
+                  accent: '#8b783c'
+                },
+                {
+                  title: 'Mobile Units',
+                  value: loadingBackendData ? '...' : units.length,
+                  description: 'Registered mobile units',
+                  accent: '#3977a5'
+                },
+                {
+                  title: 'Processing Jobs',
+                  value: loadingBackendData ? '...' : processingJobs.length,
+                  description: 'Recorded processing jobs',
+                  accent: '#8158a5'
+                },
+                {
+                  title: 'Completed Payments',
+                  value: loadingBackendData
+                    ? '...'
+                    : payments.filter(
+                        payment =>
+                          String(payment.status || payment.paymentStatus || '')
+                            .toLowerCase() === 'completed'
+                      ).length,
+                  description: 'Payment records marked completed',
+                  accent: '#25945b'
+                }
+              ].map(item => (
+                <article key={item.title} style={summaryCard}>
+                  <div style={summaryTop}>
+                    <span style={summaryIcon}>●</span>
+                    <span style={summaryAccent(item.accent)} />
+                  </div>
+
+                  <p style={summaryLabel}>{item.title}</p>
+                  <h2 style={summaryValue}>{item.value}</h2>
+                  <p style={summaryFooter}>{item.description}</p>
+                </article>
+              ))}
+            </section>
+
+            <div style={{ marginTop: 12 }}>
+              <p style={summaryFooter}>
+                Metrics represent records returned by the connected application
+                APIs. They are operational indicators, not independently
+                verified financial or production statements.
+              </p>
+            </div>
+          </section>
           {/* REPORTS */}
           <section
             id="admin-reports"
@@ -1135,9 +1340,26 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
               <span style={sectionIcon}>📊</span>
             </div>
 
-            <Reports />
+            <Suspense fallback={<p>Loading reports...</p>}><Reports /></Suspense>
           </section>
 
+          {/* ADMIN PAYMENTS */}
+          <section
+            id="admin-payments"
+            style={{ ...sectionStyle, scrollMarginTop: 25 }}
+          >
+            <div style={sectionHeader}>
+              <div>
+                <p style={sectionEyebrow}>FINANCIAL MANAGEMENT</p>
+                <h2 style={sectionTitle}>Payments & Transactions</h2>
+                <p style={mutedText}>
+                  Monitor platform payment records, collections and outstanding balances.
+                </p>
+              </div>
+              <span style={sectionIcon}>💳</span>
+            </div>
+            <Payments />
+          </section>
           {/* CREATE STAFF */}
           <section style={sectionStyle}>
             <div style={sectionHeader}>
@@ -1666,27 +1888,75 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
                     <label style={fieldLabel}>Assign or Reassign Vendor</label>
 
                     <select
-                      value=""
-                      disabled={
-                        assigningId === booking._id ||
-                        availableVendors.length === 0 ||
-                        Boolean(availableVendorsError)
-                      }
-                      onChange={e => assignBooking(booking._id, e.target.value)}
-                      style={inputStyle}
-                    >
-                      <option value="">Select a vendor</option>
+  value={pendingVendorAssignments[booking._id] || ''}
+  disabled={
+    assigningId === booking._id ||
+    availableVendors.length === 0 ||
+    Boolean(availableVendorsError)
+  }
+  onChange={e =>
+    setPendingVendorAssignments(prev => ({
+      ...prev,
+      [booking._id]: e.target.value
+    }))
+  }
+  style={inputStyle}
+>
+  <option value="">Select a vendor</option>
+  {availableVendors.map(vendor => (
+    <option key={vendor._id} value={vendor._id}>
+      {vendor.name} ({vendor.email})
+    </option>
+  ))}
+</select>
 
-                      {availableVendors.map(vendor => (
-                        <option key={vendor._id} value={vendor._id}>
-                          {vendor.name} ({vendor.email})
-                        </option>
-                      ))}
-                    </select>
+<div style={{ display: 'flex', gap: 10, marginTop: 10, flexWrap: 'wrap' }}>
+  <button
+    type="button"
+    disabled={!pendingVendorAssignments[booking._id] || assigningId === booking._id}
+    onClick={() => assignBooking(booking._id, pendingVendorAssignments[booking._id])}
+    style={{
+      ...inputStyle,
+      width: 'auto',
+      background: '#166534',
+      color: '#fff',
+      border: 'none',
+      cursor: 'pointer',
+      opacity: !pendingVendorAssignments[booking._id] ? 0.5 : 1
+    }}
+  >
+    {assigningId === booking._id
+      ? 'Submitting...'
+      : assignedVendorId
+        ? 'Submit Reassignment'
+        : 'Submit Assignment'}
+  </button>
 
-                    {assigningId === booking._id && (
-                      <p style={mutedText}>Assigning booking...</p>
-                    )}
+  <button
+    type="button"
+    disabled={!pendingVendorAssignments[booking._id] || assigningId === booking._id}
+    onClick={() =>
+      setPendingVendorAssignments(prev => {
+        const next = { ...prev }
+        delete next[booking._id]
+        return next
+      })
+    }
+    style={{
+      ...inputStyle,
+      width: 'auto',
+      background: '#f3f4f6',
+      color: '#374151',
+      cursor: 'pointer'
+    }}
+  >
+    Cancel
+  </button>
+</div>
+
+{assigningId === booking._id && (
+  <p style={mutedText}>Assigning booking...</p>
+)}
 
                     {!availableVendorsError && availableVendors.length === 0 && (
                       <p style={mutedText}>
@@ -1921,7 +2191,7 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
               <span style={sectionIcon}>🗺️</span>
             </div>
 
-            <MapView />
+            <Suspense fallback={<p>Loading village map...</p>}><MapView /></Suspense>
           </section>
 
           {/* PROCESSING MANAGEMENT */}
@@ -1987,6 +2257,74 @@ function AdminDashboard({ profile, onLogout, onProfileUpdate }) {
             </div>
 
             <AdminSupportTickets staff={staff} />
+          </section>
+
+          {/* ADMIN NOTIFICATIONS */}
+          <section
+            id="admin-notifications"
+            style={{
+              ...sectionStyle,
+              marginBottom: 30,
+              scrollMarginTop: 25
+            }}
+          >
+            <div style={sectionHeader}>
+              <div>
+                <p style={sectionEyebrow}>SYSTEM ACTIVITY</p>
+                <h2 style={sectionTitle}>Notifications</h2>
+                <p style={mutedText}>
+                  Review booking, farmer, payment, processing and unit activity.
+                </p>
+              </div>
+              <span style={sectionIcon}>🔔</span>
+            </div>
+
+            <NotificationPanel />
+          </section>
+          {/* WEBSITE CMS */}
+          <section
+            id="admin-website-cms"
+            style={{
+              ...sectionStyle,
+              marginBottom: 30,
+              scrollMarginTop: 25
+            }}
+          >
+            <div style={sectionHeader}>
+              <div>
+                <p style={sectionEyebrow}>PUBLIC WEBSITE</p>
+                <h2 style={sectionTitle}>Website Content Management</h2>
+                <p style={mutedText}>
+                  Create, edit, organise and publish HarvestIQ website content.
+                </p>
+              </div>
+              <span style={sectionIcon}>🌐</span>
+            </div>
+
+            <WebsiteCMS profile={profile} />
+          </section>
+
+          {/* WEBSITE ENQUIRIES */}
+          <section
+            id="admin-website-enquiries"
+            style={{
+              ...sectionStyle,
+              marginBottom: 30,
+              scrollMarginTop: 25
+            }}
+          >
+            <div style={sectionHeader}>
+              <div>
+                <p style={sectionEyebrow}>PUBLIC WEBSITE</p>
+                <h2 style={sectionTitle}>Website Enquiries</h2>
+                <p style={mutedText}>
+                  Review contact form submissions, update statuses and record internal notes.
+                </p>
+              </div>
+              <span style={sectionIcon}>📩</span>
+            </div>
+
+            <WebsiteEnquiriesManager profile={profile} />
           </section>
 
           <footer style={footerStyle}>
@@ -2480,3 +2818,4 @@ const footerStyle = {
 }
 
 export default AdminDashboard
+

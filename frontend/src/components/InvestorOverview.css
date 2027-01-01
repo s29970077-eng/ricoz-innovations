@@ -5,6 +5,9 @@
 }
 
 .investor-hero {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
   position: relative;
   overflow: hidden;
   display: flex;
@@ -21,6 +24,8 @@
   position: relative;
   z-index: 1;
   max-width: 650px;
+  min-width: 0;
+  flex: 1 1 0;
 }
 
 .investor-hero-content span {
@@ -33,7 +38,8 @@
 .investor-hero h1 {
   margin: 18px 0;
   color: white;
-  font-size: clamp(30px, 5vw, 48px);
+  font-size: clamp(27px, 3.8vw, 44px);
+  overflow-wrap: break-word;
   line-height: 1.15;
 }
 
@@ -46,13 +52,15 @@
 .investor-hero-art {
   display: grid;
   place-items: center;
-  width: 220px;
-  height: 220px;
+  width: clamp(140px, 18vw, 210px);
+  height: clamp(140px, 18vw, 210px);
   flex-shrink: 0;
   border: 1px solid rgba(255, 255, 255, 0.2);
   border-radius: 50%;
   background: rgba(255, 255, 255, 0.08);
-  font-size: 95px;
+  font-size: clamp(48px, 6vw, 76px);
+  text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .investor-section {
@@ -442,7 +450,15 @@
   }
 
   .investor-hero {
-    padding: 28px;
+    padding: 28px 22px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 18px;
+  }
+
+  .investor-hero-content {
+    width: 100%;
+    max-width: 100%;
   }
 
   .investor-hero-art {
@@ -476,5 +492,136 @@
 
   .investor-closing {
     padding: 30px 18px;
+  }
+}
+
+
+/* HARVESTIQ INVESTOR HERO - CLEAN LAYOUT */
+.investor-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 40px;
+  padding: 48px 52px;
+  min-height: 300px;
+  box-sizing: border-box;
+}
+
+.investor-hero-content {
+  flex: 1 1 620px;
+  max-width: 660px;
+  min-width: 0;
+}
+
+.investor-hero h1 {
+  max-width: 620px;
+  font-size: clamp(30px, 3.5vw, 46px);
+  line-height: 1.18;
+}
+
+.investor-hero-art {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: auto;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  font-size: clamp(25px, 3vw, 38px);
+  font-weight: 800;
+  letter-spacing: 3px;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+
+@media (max-width: 650px) {
+  .investor-hero {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 22px;
+    padding: 30px 24px;
+  }
+
+  .investor-hero-content {
+    width: 100%;
+    flex: 1 1 auto;
+  }
+
+  .investor-hero-art {
+    display: flex;
+    font-size: 25px;
+    align-self: flex-start;
+  }
+}
+
+/* RESPONSIVE INVESTOR OVERVIEW - SPLIT SCREEN */
+.investor-page {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+}
+
+.investor-page *,
+.investor-page *::before,
+.investor-page *::after {
+  box-sizing: border-box;
+}
+
+.investor-hero {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  gap: clamp(16px, 2vw, 40px);
+  padding: clamp(24px, 3vw, 52px);
+}
+
+.investor-hero-content {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.investor-hero-art {
+  max-width: 35%;
+  white-space: nowrap;
+  font-size: clamp(18px, 2.5vw, 38px);
+  letter-spacing: clamp(1px, 0.2vw, 3px);
+}
+
+.investor-hero h1 {
+  font-size: clamp(25px, 3vw, 46px);
+  overflow-wrap: break-word;
+}
+
+.investor-problem-grid,
+.investor-service-grid,
+.investor-flow,
+.investor-growth,
+.investor-metrics-grid,
+.investor-operation-stats {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+@media (min-width: 651px) and (max-width: 1100px) {
+  .investor-hero {
+    padding: 26px;
+    gap: 18px;
+  }
+
+  .investor-hero-art {
+    font-size: 19px;
+  }
+
+  .investor-section {
+    margin-top: 35px;
+  }
+}
+
+@media (max-width: 650px) {
+  .investor-hero-art {
+    max-width: 100%;
   }
 }

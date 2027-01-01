@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import AdminLogin from './AdminLogin'
 import AdminDashboard from './AdminDashboard'
-import HarvestIQAssistant from './components/HarvestIQAssistant'
+
 import { AppProvider } from './context/AppContext'
 
 const API_URL = (
@@ -145,10 +145,6 @@ function AdminPortal() {
         />
       </AppProvider>
 
-      <HarvestIQAssistant
-        tokenKey="harvestiq_admin_token"
-        role="admin"
-      />
     </>
   ) : (
     <AdminLogin onLogin={handleLogin} />

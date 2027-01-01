@@ -1,5 +1,5 @@
-
 process.env.JWT_SECRET = "harvestiq-farmer-test-secret";
+
 
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
@@ -268,6 +268,35 @@ test("deleting a farmer linked to a booking is blocked", async t => {
     _id: new mongoose.Types.ObjectId()
   }));
   t.mock.method(ProcessingJob, "findOne", async () => null);
+
+  const baseUrl = await startTestServer(t);
+
+  const response = await fetch(
+    `${baseUrl}/api/farmers/${FARMER_ID}`,
+    {
+      method: "DELETE",
+      headers: authHeaders()
+    }
+  );
+
+  assert.equal(response.status, 409);
+});
+
+test("deleting a farmer linked to a processing job is blocked", async t => {
+  mockAdmin(t);
+
+  const farmer = {
+    _id: FARMER_ID,
+    deleteOne: async () => {
+      throw new Error("Farmer should not be deleted");
+    }
+  };
+
+  t.mock.method(Farmer, "findById", async () => farmer);
+  t.mock.method(Booking, "findOne", async () => null);
+  t.mock.method(ProcessingJob, "findOne", async () => ({
+    _id: new mongoose.Types.ObjectId()
+  }));
 
   const baseUrl = await startTestServer(t);
 

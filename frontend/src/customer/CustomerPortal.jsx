@@ -18,6 +18,8 @@ import {
 
 import CustomerNotifications from "./CustomerNotifications";
 import CustomerLogin from "./CustomerLogin";
+import ForgotPassword from "./ForgotPassword";
+import ResetPassword from "./ResetPassword";
 import CustomerRegister from "./CustomerRegister";
 import CustomerDashboard from "./CustomerDashboard";
 import NewBooking from "./NewBooking";
@@ -114,7 +116,12 @@ function saveValue(key, value) {
 
 export default function CustomerPortal() {
   const [user, setUser] = useState(null);
-  const [authScreen, setAuthScreen] = useState("login");
+  const [resetToken, setResetToken] = useState(
+    () => new URLSearchParams(window.location.search).get("resetToken") || ""
+  );
+  const [authScreen, setAuthScreen] = useState(
+    () => new URLSearchParams(window.location.search).has("resetToken") ? "reset" : "login"
+  );
 
   const [page, setPage] = useState(getSavedPage);
   const [selectedBookingId, setSelectedBookingId] = useState(
@@ -309,6 +316,10 @@ export default function CustomerPortal() {
     let active = true;
 
     async function checkSession() {
+      if (resetToken) {
+        if (active) setChecking(false);
+        return;
+      }
       const token = getCustomerToken();
 
       if (!token) {
@@ -359,7 +370,7 @@ export default function CustomerPortal() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [resetToken]);
 
   function handleLoggedIn(loggedInUser) {
     setNotice("");
@@ -412,10 +423,32 @@ export default function CustomerPortal() {
           </div>
         )}
 
-        {authScreen === "login" ? (
+        {authScreen === "reset" ? (
+          <ResetPassword
+            token={resetToken}
+            onBackToLogin={() => {
+              setAuthScreen("login");
+              setResetToken("");
+              window.history.replaceState({}, "", window.location.pathname);
+            }}
+            onResetSuccess={() => {
+              clearCustomerSession();
+              setUser(null);
+              setResetToken("");
+              setAuthScreen("login");
+              setNotice("Your password has been reset successfully. Please log in with your new password.");
+              const url = new URL(window.location.href);
+              url.searchParams.delete("resetToken");
+              window.history.replaceState({}, "", url.pathname + url.search + url.hash);
+            }}
+          />
+        ) : authScreen === "forgot" ? (
+          <ForgotPassword onBackToLogin={() => setAuthScreen("login")} />
+        ) : authScreen === "login" ? (
           <CustomerLogin
             onLoggedIn={handleLoggedIn}
             onGoToRegister={() => setAuthScreen("register")}
+            onForgotPassword={() => setAuthScreen("forgot")}
           />
         ) : (
           <CustomerRegister

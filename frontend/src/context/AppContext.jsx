@@ -1,4 +1,4 @@
-﻿
+
 import {
   createContext,
   useCallback,
@@ -288,15 +288,25 @@ export function AppProvider({ children }) {
       try {
         const results = await Promise.allSettled(
           permittedEndpoints.map(async endpoint => {
-            const response = await fetch(
-              `${API_BASE}${endpoint.url}`,
-              {
-                headers: {
-                  Authorization: `Bearer ${session.token}`,
-                  'Content-Type': 'application/json'
+            const controller = new AbortController()
+            const timeoutId = setTimeout(() => controller.abort(), 15000)
+
+            let response
+
+            try {
+              response = await fetch(
+                `${API_BASE}${endpoint.url}`,
+                {
+                  headers: {
+                    Authorization: `Bearer ${session.token}`,
+                    'Content-Type': 'application/json'
+                  },
+                  signal: controller.signal
                 }
-              }
-            )
+              )
+            } finally {
+              clearTimeout(timeoutId)
+            }
 
             const result = await response.json().catch(() => ({}))
 
@@ -326,14 +336,17 @@ export function AppProvider({ children }) {
             if (records !== null) {
               endpoint.setter(records)
             } else {
-              endpoint.setter([])
+              // Preserve existing records if the API response is invalid.
               failedEndpoints.push(endpoint.url)
             }
           } else {
-            endpoint.setter([])
+            // Preserve cached records when the backend request fails.
             failedEndpoints.push(endpoint.url)
 
-            console.error('Backend data loading failed.')
+            console.error(
+              `Backend data loading failed for ${endpoint.url}:`,
+              result.reason
+            )
           }
         })
 

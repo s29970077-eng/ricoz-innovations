@@ -220,7 +220,7 @@ function InvestorOverview() {
           </p>
 
           <a href="#business-model" className="investor-cta">
-            Explore Our Business Model â†’
+            Explore Our Business Model →
           </a>
         </div>
 
@@ -331,7 +331,7 @@ function InvestorOverview() {
             </div>
           </div>
 
-          <h2>â‚¹{formatNumber(metrics.recordedRevenue)}</h2>
+          <h2>₹{formatNumber(metrics.recordedRevenue)}</h2>
 
           <small className="investor-data-note">
             Sum of payment records marked Completed. This is recorded
@@ -577,7 +577,7 @@ function InvestorOverview() {
         <h2>Bringing processing closer to agriculture.</h2>
 
         <p>
-          Technology Â· Accessibility Â· Agricultural Value Addition
+          Technology · Accessibility · Agricultural Value Addition
         </p>
 
         <small>

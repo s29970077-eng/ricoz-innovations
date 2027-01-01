@@ -59,6 +59,14 @@ function makeToken(id = "test-user-id", role = "customer") {
   );
 }
 
+function makeExpiredToken() {
+  return jwt.sign(
+    { id: "test-user-id", role: "customer" },
+    process.env.JWT_SECRET,
+    { expiresIn: -1 }
+  );
+}
+
 test("protect rejects missing authorization", async (t) => {
   const req = createRequest();
   const res = createResponse();
@@ -80,6 +88,23 @@ test("protect rejects invalid JWT", async (t) => {
   await protect(req, res, next);
 
   assert.equal(res.statusCode, 401);
+  assert.equal(next.called(), false);
+});
+
+test("protect rejects expired JWT", async (t) => {
+  const req = createRequest({
+    headers: {
+      authorization: `Bearer ${makeExpiredToken()}`
+    }
+  });
+  const res = createResponse();
+  const next = createNext();
+
+  await protect(req, res, next);
+
+  assert.equal(res.statusCode, 401);
+  assert.equal(res.body.success, false);
+  assert.equal(res.body.message, "Invalid or expired token");
   assert.equal(next.called(), false);
 });
 
@@ -329,7 +354,6 @@ test("permissionForRequest rejects unsupported method", () => {
   assert.equal(next.called(), false);
 });
 
-
 test("modulePermission allows admin without staff permissions", () => {
   const req = createRequest({
     user: { role: "admin" }
@@ -424,3 +448,31 @@ for (const [method, action] of [
     assert.equal(next.called(), true);
   });
 }
+
+
+test("protect uses current database role instead of stale JWT role", async (t) => {
+  const user = {
+    _id: "test-user-id",
+    role: "staff",
+    isActive: true
+  };
+
+  t.mock.method(User, "findById", async () => user);
+
+  const req = createRequest({
+    headers: { authorization: `Bearer ${makeToken("test-user-id", "admin")}` }
+  });
+  const res = createResponse();
+  const next = createNext();
+
+  await protect(req, res, next);
+
+  assert.equal(next.called(), true);
+  assert.equal(req.user.role, "staff");
+
+  const adminNext = createNext();
+  adminOnly(req, res, adminNext);
+
+  assert.equal(res.statusCode, 403);
+  assert.equal(adminNext.called(), false);
+});

@@ -1,3 +1,4 @@
+
 const express = require("express");
 const mongoose = require("mongoose");
 const crypto = require("crypto");
@@ -137,8 +138,7 @@ async function findSupportAssignee() {
   );
 }
 
-// Build a ticket filter that prevents Admin from accessing
-// non-escalated tickets.
+// Admin can access only tickets explicitly escalated to Admin.
 function visibleTicketFilter(req, ticketId) {
   const filter = { _id: ticketId };
 
@@ -163,7 +163,6 @@ function createRequesterTicket(requesterRole) {
         category
       } = body;
 
-      // Requesters cannot choose their own priority.
       if (Object.prototype.hasOwnProperty.call(body, "priority")) {
         return res.status(400).json({
           success: false,
@@ -196,9 +195,6 @@ function createRequesterTicket(requesterRole) {
         });
       }
 
-      // Tickets are assigned to eligible Support Staff.
-      // If no eligible Staff member exists, the ticket remains
-      // unassigned in the Staff queue. It is NOT sent to Admin.
       const assignedStaff = await findSupportAssignee();
 
       const ownership =
@@ -463,8 +459,6 @@ router.get(
   supportPermission("view"),
   async (req, res) => {
     try {
-      // Staff sees the whole Staff queue.
-      // Admin sees only explicitly escalated tickets.
       const filter =
         req.user.role === "admin"
           ? { escalatedToAdmin: true }
@@ -509,7 +503,6 @@ router.post(
 
       const body = req.body || {};
 
-      // The UI must explicitly ask the Staff member to confirm.
       if (body.confirm !== true) {
         return res.status(400).json({
           success: false,
@@ -661,48 +654,40 @@ router.patch(
             });
           }
 
-        const assignee = await User.findOne({
-  _id: body.assignedTo,
-  isActive: true,
-  $or: [
-    { role: "admin" },
-    {
-      role: "staff",
-      assignedModules: "support"
-    }
-  ]
-});
+          const assignee = await User.findOne({
+            _id: body.assignedTo,
+            isActive: true,
+            $or: [
+              { role: "admin" },
+              {
+                role: "staff",
+                assignedModules: "support"
+              }
+            ]
+          });
 
-if (!assignee) {
-  return res.status(400).json({
-    success: false,
-    message:
-      "Assignee must be an active Admin or Staff member assigned to Support."
-  });
-}
-
-if (assignee.role === "staff") {
-  const permissions = assignee.permissions;
-
-  const supportPermissions =
-    permissions?.get?.("support") ||
-    permissions?.support;
-
-  if (supportPermissions?.view !== true) {
-    return res.status(400).json({
-      success: false,
-      message: "Staff assignee must have Support view permission."
-    });
-  }
-}
-
-ticket.assignedTo = assignee._id;
           if (!assignee) {
             return res.status(400).json({
               success: false,
               message:
                 "Assignee must be an active Admin or Staff member assigned to Support."
             });
+          }
+
+          if (assignee.role === "staff") {
+            const permissions = assignee.permissions;
+
+            const supportPermissions =
+              permissions?.get?.("support") ||
+              permissions?.support;
+
+            if (supportPermissions?.view !== true) {
+              return res.status(400).json({
+                success: false,
+                message:
+                  "Staff assignee must have Support view permission."
+              });
+            }
           }
 
           ticket.assignedTo = assignee._id;

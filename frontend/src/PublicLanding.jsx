@@ -13,64 +13,125 @@ const services = [
     title: 'Cold Press Oil Extraction',
     description: 'Extract quality oil from agricultural seeds using cold-press processing.',
     image: oilImage,
-    alt: 'Cold press oil extraction service'
+    alt: 'Cold press oil extraction service',
+    details:
+      'Convert suitable agricultural seeds into quality oil through a cold-press process designed to preserve the natural characteristics of the produce.',
+    suitableFor:
+      'Oil-bearing agricultural seeds such as groundnuts, sesame and other suitable oilseeds.'
   },
   {
     title: 'Cleaning',
     description: 'Remove dust, dirt and unwanted materials from agricultural produce.',
     image: cleaningImage,
-    alt: 'Agricultural produce cleaning service'
+    alt: 'Agricultural produce cleaning service',
+    details:
+      'Clean agricultural produce by removing dust, dirt and unwanted materials before further processing, storage or handling.',
+    suitableFor:
+      'Suitable agricultural grains, seeds and other eligible farm produce.'
   },
   {
     title: 'Grading',
     description: 'Sort agricultural produce based on quality, size and standards.',
     image: gradingImage,
-    alt: 'Agricultural produce grading service'
+    alt: 'Agricultural produce grading service',
+    details:
+      'Sort agricultural produce into quality categories based on relevant characteristics such as size, appearance and applicable standards.',
+    suitableFor:
+      'Agricultural produce that can be classified according to size, quality or other grading criteria.'
   },
   {
     title: 'Dehydration',
     description: 'Reduce moisture content to support better storage and preservation.',
     image: dehydrationImage,
-    alt: 'Agricultural dehydration service'
+    alt: 'Agricultural dehydration service',
+    details:
+      'Reduce moisture in suitable agricultural produce through dehydration to support preservation, storage and further processing.',
+    suitableFor:
+      'Suitable agricultural produce that requires moisture reduction before storage or further use.'
   }
 ]
 
 function PublicLanding() {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [expandedService, setExpandedService] = useState(null)
 
   const closeMenu = () => setMenuOpen(false)
 
+  const toggleService = (serviceTitle) => {
+    setExpandedService((current) =>
+      current === serviceTitle ? null : serviceTitle
+    )
+  }
+
   return (
     <div className="public-landing">
-      <header className="public-header">
-        <a href="/" className="public-brand" onClick={closeMenu}>
-          <img src="/harvestiq-logo.webp" alt="HarvestIQ logo" />
-          <span>Harvest<span>IQ</span></span>
-        </a>
+      <header className={`public-header ${menuOpen ? 'menu-is-open' : ''}`}>
+        <div className="public-header-left">
+          <button
+            className="public-menu-toggle"
+            type="button"
+            aria-label={menuOpen ? 'Close navigation' : 'Open navigation'}
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(!menuOpen)}
+          >
+            {menuOpen ? '✕' : '☰'}
+          </button>
 
-        <button
-          className="public-menu-toggle"
-          type="button"
-          aria-label="Toggle navigation"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen(!menuOpen)}
-        >
-          &#9776;
-        </button>
+          <a href="/" className="public-brand" onClick={closeMenu}>
+            <img src="/harvestiq-logo.webp" alt="HarvestIQ logo" />
+            <span>
+              Harvest<span>IQ</span>
+            </span>
+          </a>
+        </div>
 
-        <nav className={menuOpen ? 'public-nav open' : 'public-nav'}>
-          <a href="#home" onClick={closeMenu}>Home</a>
-          <a href="#about" onClick={closeMenu}>About</a>
-          <a href="#services" onClick={closeMenu}>Services</a>
-          <a href="#portals" onClick={closeMenu}>Portals</a>
-          <a href="/customer" onClick={closeMenu}>Customer</a>
-          <a href="/vendor" onClick={closeMenu}>Vendor</a>
+        <nav className="public-nav public-desktop-nav">
+          <a href="#home">Home</a>
+          <a href="#about">About</a>
+          <a href="#services">Services</a>
+          <a href="#portals">Portals</a>
+          <a href="/customer">Customer</a>
+          <a href="/vendor">Vendor</a>
         </nav>
 
         <a className="public-header-login" href="/admin">
           Admin Login
         </a>
       </header>
+
+      {menuOpen && (
+        <button
+          className="public-menu-backdrop"
+          type="button"
+          aria-label="Close navigation"
+          onClick={closeMenu}
+        />
+      )}
+
+      <aside
+        className={`public-mobile-drawer ${menuOpen ? 'open' : ''}`}
+        aria-hidden={!menuOpen}
+      >
+        <div className="public-drawer-heading">
+          <strong>HarvestIQ Menu</strong>
+          <button type="button" onClick={closeMenu} aria-label="Close menu">
+            ✕
+          </button>
+        </div>
+
+        <nav className="public-drawer-links">
+          <a href="#home" onClick={closeMenu}>Home</a>
+          <a href="/about" onClick={closeMenu}>About Us</a>
+          <a href="/services" onClick={closeMenu}>Services &amp; Products</a>
+          <a href="/blog" onClick={closeMenu}>Blog &amp; Insights</a>
+          <a href="/careers" onClick={closeMenu}>Careers</a>
+          <a href="/contact" onClick={closeMenu}>Contact Us</a>          <a href="#portals" onClick={closeMenu}>Portals</a>
+          <a href="/customer" onClick={closeMenu}>Customer Portal</a>
+          <a href="/vendor" onClick={closeMenu}>Vendor Portal</a>
+          <a href="/staff" onClick={closeMenu}>Staff Portal</a>
+          <a href="/admin" onClick={closeMenu}>Admin Login</a>
+        </nav>
+      </aside>
 
       <main>
         <section className="public-hero" id="home">
@@ -90,15 +151,24 @@ function PublicLanding() {
               value to their produce.
             </p>
 
-            <div className="public-hero-actions">
-              <a href="#services" className="public-button primary">
-                Explore Our Services
-              </a>
-              <a href="/customer" className="public-button secondary">
-                Customer Portal
-              </a>
-            </div>
+          <div className="public-hero-actions">
+  <button
+    type="button"
+    className="public-button primary"
+    onClick={() => {
+      document.getElementById('services')?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'start'
+      })
+    }}
+  >
+    Explore Our Services
+  </button>
 
+  <a href="/customer" className="public-button secondary">
+    Customer Portal
+  </a>
+</div>
             <div className="public-hero-note">
               Accessible processing. Stronger agricultural communities.
             </div>
@@ -171,15 +241,47 @@ function PublicLanding() {
             {services.map((service, index) => (
               <article className="public-service-card" key={service.title}>
                 <div className="public-service-image">
-                  <img src={service.image} alt={service.alt} loading="lazy" />
+                  <img
+                    src={service.image}
+                    alt={service.alt}
+                    loading="lazy"
+                  />
                   <span className="public-service-number">
                     0{index + 1}
                   </span>
                 </div>
+
                 <div className="public-service-content">
                   <h3>{service.title}</h3>
                   <p>{service.description}</p>
-                  <a href="/customer">Explore service →</a>
+
+                  <button
+                    type="button"
+                    className="public-service-explore"
+                    aria-expanded={expandedService === service.title}
+                    onClick={() => toggleService(service.title)}
+                  >
+                    {expandedService === service.title
+                      ? 'Hide details ↑'
+                      : 'Explore service →'}
+                  </button>
+
+                  {expandedService === service.title && (
+                    <div className="public-service-details">
+                      <h4>About this service</h4>
+                      <p>{service.details}</p>
+
+                      <h4>Suitable produce</h4>
+                      <p>{service.suitableFor}</p>
+
+                      <a
+                        href="/customer"
+                        className="public-button primary"
+                      >
+                        Book This Service →
+                      </a>
+                    </div>
+                  )}
                 </div>
               </article>
             ))}
@@ -236,7 +338,9 @@ function PublicLanding() {
       <footer className="public-footer">
         <a href="/" className="public-footer-brand">HarvestIQ</a>
         <p>Smart agriculture. Accessible processing. Better opportunities.</p>
-        <span>© {new Date().getFullYear()} HarvestIQ. All rights reserved.</span>
+        <span>
+          © {new Date().getFullYear()} HarvestIQ. All rights reserved.
+        </span>
       </footer>
     </div>
   )

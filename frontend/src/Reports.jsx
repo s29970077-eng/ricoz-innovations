@@ -1,4 +1,4 @@
-﻿
+
 import { useEffect, useState } from 'react'
 import {
   ResponsiveContainer,
@@ -112,10 +112,10 @@ function Reports() {
   const [analyticsVillage, setAnalyticsVillage] = useState('all')
 
   useEffect(() => {
-    if (!loading) {
+    if (!loading && !error) {
       setLastUpdated(new Date())
     }
-  }, [loading])
+  }, [loading, error])
 
   // BOOKING ANALYTICS
 
@@ -324,8 +324,6 @@ function Reports() {
 
   // RESOLVE REGISTERED FARMER VILLAGES
 
-  // Only use a registered farmer's village when the booking's farmerId
-  // actually matches that farmer's MongoDB _id.
   const farmerVillageById = new Map(
     farmers
       .filter(farmer => farmer?._id && farmer?.village)
@@ -335,7 +333,6 @@ function Reports() {
       ])
   )
 
-  // Resolve a booking's village without modifying its original record.
   const getBookingVillage = booking => {
     const farmerId = String(booking?.farmerId || '').trim()
     const registeredVillage = farmerVillageById.get(farmerId)
@@ -348,8 +345,6 @@ function Reports() {
       booking?.village || booking?.farmerVillage || ''
     ).trim()
 
-    // Extract an explicitly labelled Village field from composite
-    // farm-address text when no registered farmer match is available.
     const villageMatch = rawVillage.match(
       /(?:^|\|)\s*Village\s*:\s*([^|,]+)/i
     )
@@ -635,6 +630,8 @@ function Reports() {
   // EXCEL EXPORT
 
   const exportExcel = async () => {
+    if (loading || error) return
+
     try {
       const XLSX = await import('xlsx')
       const workbook = XLSX.utils.book_new()
@@ -772,6 +769,8 @@ function Reports() {
   // PDF EXPORT
 
   const exportPDF = async () => {
+    if (loading || error) return
+
     let stage = 'Initializing PDF'
 
     try {
@@ -1048,7 +1047,7 @@ function Reports() {
 
           {lastUpdated && (
             <small>
-              Last refreshed: {lastUpdated.toLocaleString('en-IN')}
+              Last successful refresh: {lastUpdated.toLocaleString('en-IN')}
             </small>
           )}
         </div>
@@ -1058,6 +1057,7 @@ function Reports() {
             className="excel-export-btn"
             type="button"
             onClick={exportExcel}
+            disabled={loading || Boolean(error)}
           >
             Export Excel
           </button>
@@ -1066,6 +1066,7 @@ function Reports() {
             className="pdf-export-btn"
             type="button"
             onClick={exportPDF}
+            disabled={loading || Boolean(error)}
           >
             Download PDF
           </button>
@@ -1141,7 +1142,7 @@ function Reports() {
 
       <div className="processing-report-banner">
         <div className="processing-report-heading">
-          <span>Production</span>
+          <span aria-hidden="true">⚙️</span>
 
           <div>
             <span>PRODUCTION PERFORMANCE</span>
