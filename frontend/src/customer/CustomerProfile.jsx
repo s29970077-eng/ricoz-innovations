@@ -18,7 +18,7 @@ import {
   recordCustomerProfilePhotoChange
 } from "./customerApi";
 
-import CustomerDataExport from "./CustomerDataExport";
+import CustomerDataExport from "./CustomerDataExport.jsx";
 
 export default function CustomerProfile() {
   const user = getCustomerUser() || {};
