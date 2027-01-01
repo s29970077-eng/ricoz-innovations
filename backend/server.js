@@ -20,6 +20,14 @@ app.set("trust proxy", 1);
 
 app.use(helmet());
 
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "https://ricoz-innovations.vercel.app",
+  "https://ricoz-innovations-git-main-harvestiq1.vercel.app",
+  "https://ricoz-innovations-2vkn5862x-harvestiq1.vercel.app"
+];
+
 app.use(
   cors({
     origin: [
