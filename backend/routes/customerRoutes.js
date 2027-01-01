@@ -16,6 +16,16 @@ const Notification = require("../models/Notification");
 const NotificationPreference = require("../models/NotificationPreference");
 const CustomerFeedback = require("../models/CustomerFeedback");
 
+const Invoice = require("../models/Invoice");
+const SupportTicket = require("../models/SupportTicket");
+const CustomerAccountActivity = require(
+  "../models/CustomerAccountActivity"
+);
+
+const recordCustomerAccountActivity = require(
+  "../utils/recordCustomerAccountActivity"
+);
+
 const router = express.Router();
 
 router.use(protect, allowRoles("customer"));
@@ -73,6 +83,287 @@ const FEEDBACK_CATEGORIES = [
   "Website Experience",
   "Other"
 ];
+
+// =====================================
+// CUSTOMER PROFILE PHOTO CHANGE COUNTER
+// =====================================
+
+router.post("/data-export/profile-photo-change", async (req, res) => {
+  try {
+    const recorded = await recordCustomerAccountActivity({
+      customer: req.user._id,
+      action: "profile_photo_changed"
+    });
+
+    if (!recorded) {
+      return res.status(500).json({
+        success: false,
+        message: "Unable to record the photo change."
+      });
+    }
+
+    return res.status(201).json({
+      success: true,
+      message: "Profile photo change recorded."
+    });
+  } catch (error) {
+    console.error("Profile photo count error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to record the photo change."
+    });
+  }
+});
+
+
+// =====================================
+// EXPORT CUSTOMER ACCOUNT DATA
+// =====================================
+
+router.get("/data-export", async (req, res) => {
+  try {
+    const customerId = req.user._id;
+
+    const [
+      customer,
+      bookings,
+      payments,
+      invoices,
+      notifications,
+      notificationPreferences,
+      feedback,
+      supportTickets,
+      accountActivity,
+      profilePhotoChangeCount
+    ] = await Promise.all([
+
+      // CUSTOMER DETAILS
+      User.findOne({
+        _id: customerId,
+        role: "customer"
+      })
+        .select(
+          "name email role isActive createdAt updatedAt"
+        )
+        .lean(),
+
+      // BOOKING HISTORY
+      Booking.find({
+        customerId
+      })
+        .select(
+          "bookingId farmer service quantity quantityUnit pricePerUnit priceUnit totalAmount currency crop village farmLocation paymentMethod paymentStatus customerRequests date assignedUnit status createdAt updatedAt"
+        )
+        .sort({ createdAt: -1 })
+        .lean(),
+
+      // PAYMENT HISTORY
+      Payment.find({
+        customer: customerId
+      })
+        .select(
+          "paymentId booking amount currency paymentMethod transactionId status paymentDate createdAt"
+        )
+        .populate({
+          path: "booking",
+          select: "bookingId service date",
+          match: { customerId }
+        })
+        .sort({ createdAt: -1 })
+        .lean(),
+
+      // INVOICE HISTORY
+      Invoice.find({
+        customer: customerId
+      })
+        .select(
+          "invoiceNumber bookingId service customerName customerEmail issueDate amount currency paymentMethod status reference createdAt"
+        )
+        .sort({ issueDate: -1, createdAt: -1 })
+        .lean(),
+
+      // NOTIFICATIONS
+      Notification.find({
+        customerId
+      })
+        .select(
+          "type title message isRead readAt createdAt"
+        )
+        .sort({ createdAt: -1 })
+        .lean(),
+
+      // NOTIFICATION PREFERENCES
+      NotificationPreference.findOne({
+        customerId
+      })
+        .select(
+          "booking payment service account updatedAt"
+        )
+        .lean(),
+
+      // FEEDBACK HISTORY
+      CustomerFeedback.find({
+        customer: customerId
+      })
+        .select(
+          "rating category message createdAt updatedAt"
+        )
+        .sort({ createdAt: -1 })
+        .lean(),
+
+      // CUSTOMER'S OWN SUPPORT TICKETS
+      SupportTicket.find({
+        customer: customerId,
+        requesterRole: "customer"
+      })
+        .select(
+          "ticketNumber subject description category priority status messages.senderRole messages.message messages.createdAt createdAt updatedAt"
+        )
+        .sort({ createdAt: -1 })
+        .lean(),
+
+      // NAME, EMAIL AND PASSWORD ACTIVITY
+      CustomerAccountActivity.find({
+        customer: customerId,
+        action: {
+          $in: [
+            "name_changed",
+            "email_changed",
+            "password_changed",
+            "password_reset"
+          ]
+        }
+      })
+        .select(
+          "action previousValue newValue createdAt"
+        )
+        .sort({ createdAt: -1 })
+        .lean(),
+
+      // ONLY THE PHOTO CHANGE COUNT
+      CustomerAccountActivity.countDocuments({
+        customer: customerId,
+        action: "profile_photo_changed"
+      })
+    ]);
+
+    if (!customer) {
+      return res.status(404).json({
+        success: false,
+        message: "Customer account not found."
+      });
+    }
+
+    // Exclude internal administrative notes from booking requests.
+    const safeBookings = bookings.map((booking) => ({
+      ...booking,
+
+      customerRequests: (
+        booking.customerRequests || []
+      ).map((request) => ({
+        requestType: request.requestType,
+        message: request.message,
+        status: request.status,
+        requestedAt: request.requestedAt,
+        reviewedAt: request.reviewedAt
+      }))
+    }));
+
+    // Exclude internal sender IDs and staff assignments.
+    const safeSupportTickets = supportTickets.map((ticket) => ({
+      ticketNumber: ticket.ticketNumber,
+      subject: ticket.subject,
+      description: ticket.description,
+      category: ticket.category,
+      priority: ticket.priority,
+      status: ticket.status,
+      createdAt: ticket.createdAt,
+      updatedAt: ticket.updatedAt,
+
+      messages: (ticket.messages || []).map((message) => ({
+        senderRole: message.senderRole,
+        message: message.message,
+        createdAt: message.createdAt
+      }))
+    }));
+
+    const passwordEvents = accountActivity.filter(
+      (item) =>
+        item.action === "password_changed" ||
+        item.action === "password_reset"
+    );
+
+    const emailChangeCount = accountActivity.filter(
+      (item) => item.action === "email_changed"
+    ).length;
+
+    const nameChangeCount = accountActivity.filter(
+      (item) => item.action === "name_changed"
+    ).length;
+
+    const defaultPreferences = {
+      booking: true,
+      payment: true,
+      service: true,
+      account: true
+    };
+
+    return res.status(200).json({
+      success: true,
+
+      exportData: {
+        generatedAt: new Date(),
+
+        customer,
+
+        bookings: safeBookings,
+
+        payments,
+
+        invoices,
+
+        notifications,
+
+        notificationPreferences:
+          notificationPreferences || defaultPreferences,
+
+        feedback,
+
+        supportTickets: safeSupportTickets,
+
+        accountActivity,
+
+        activitySummary: {
+          passwordChangeCount: passwordEvents.length,
+
+          passwordLastChangedAt:
+            passwordEvents[0]?.createdAt || null,
+
+          profilePhotoChangeCount,
+
+          emailChangeCount,
+
+          nameChangeCount,
+
+          activityTrackingNote:
+            "Activity counts include changes recorded after the account activity tracking feature was enabled. Earlier changes cannot be reconstructed."
+        }
+      }
+    });
+
+  } catch (error) {
+    console.error(
+      "Customer data export error:",
+      error
+    );
+
+    return res.status(500).json({
+      success: false,
+      message: "Unable to prepare your customer data export."
+    });
+  }
+});
 
 // =====================================
 // GET CUSTOMER PROFILE
@@ -135,8 +426,20 @@ router.put("/profile", async (req, res) => {
       });
     }
 
-    customer.name = name.trim();
-    await customer.save();
+    const previousName = customer.name;
+
+customer.name = name.trim();
+
+await customer.save();
+
+if (previousName !== customer.name) {
+  await recordCustomerAccountActivity({
+    customer: customer._id,
+    action: "name_changed",
+    previousValue: previousName,
+    newValue: customer.name
+  });
+}
 
     return res.status(200).json({
       success: true,
@@ -224,7 +527,13 @@ router.post(
       }
 
       customer.password = newPassword;
-      await customer.save();
+
+await customer.save();
+
+await recordCustomerAccountActivity({
+  customer: customer._id,
+  action: "password_changed"
+});
 
       return res.status(200).json({
         success: true,

@@ -40,6 +40,9 @@ const THEME_KEY = "cp_theme";
 const HIDE_NAME_KEY = "cp_hide_name";
 const PAGE_KEY = "cp_current_page";
 const BOOKING_KEY = "cp_selected_booking";
+const LAST_ACTIVITY_KEY = "cp_last_activity";
+const MAX_SESSION_IDLE_MS = 3 * 60 * 60 * 1000;
+const PAGE_RESTORE_WINDOW_MS = 10 * 60 * 1000;
 
 const PAGES = [
   { key: "dashboard", label: "Dashboard", icon: "▦" },
@@ -311,99 +314,276 @@ export default function CustomerPortal() {
     setMenuOpen(false);
   }
 
-  // Verify customer session
-  useEffect(() => {
-    let active = true;
+// Verify customer session and apply inactivity rules.
+useEffect(() => {
+  let active = true;
 
-    async function checkSession() {
-      if (resetToken) {
-        if (active) setChecking(false);
-        return;
+  async function checkSession() {
+    if (resetToken) {
+      if (active) setChecking(false);
+      return;
+    }
+
+    const token = getCustomerToken();
+
+    if (!token) {
+      if (active) setChecking(false);
+      return;
+    }
+
+    const lastActivity = Number(
+      getStoredValue(LAST_ACTIVITY_KEY, "0")
+    );
+
+    const hasLastActivity =
+      Number.isFinite(lastActivity) && lastActivity > 0;
+
+    // Existing sessions without an activity timestamp
+    // start safely from Dashboard.
+    if (!hasLastActivity) {
+      saveValue(LAST_ACTIVITY_KEY, Date.now());
+      saveValue(PAGE_KEY, "dashboard");
+      removeSavedValue(BOOKING_KEY);
+
+      if (active) {
+        setPage("dashboard");
+        setSelectedBookingId(null);
       }
-      const token = getCustomerToken();
+    } else {
+      const idleTime = Date.now() - lastActivity;
 
-      if (!token) {
-        if (active) setChecking(false);
-        return;
-      }
+      // More than three hours: require fresh authentication.
+      if (idleTime > MAX_SESSION_IDLE_MS || idleTime < 0) {
+        clearCustomerSession();
 
-      try {
-        const data = await getMe();
-
-        if (!data?.user || data.user.role !== "customer") {
-          clearCustomerSession();
-
-          if (active) {
-            setUser(null);
-            setNotice("Invalid customer session. Please log in again.");
-          }
-
-          return;
-        }
-
-        saveCustomerSession(token, data.user);
+        removeSavedValue(LAST_ACTIVITY_KEY);
+        removeSavedValue(PAGE_KEY);
+        removeSavedValue(BOOKING_KEY);
 
         if (active) {
-          setUser(data.user);
-          setNotice("");
+          setUser(null);
+          setPage("dashboard");
+          setSelectedBookingId(null);
+          setAuthScreen("login");
+          setNotice("Your session expired. Please log in again.");
+          setChecking(false);
         }
-      } catch (error) {
-        if (error.status === 401 || error.status === 403) {
-          clearCustomerSession();
 
-          if (active) {
-            setUser(null);
-            setNotice("Your session has ended. Please log in again.");
-          }
-        } else if (active) {
-          setNotice(
-            "Unable to verify your session because the server is temporarily unavailable. Your saved session has been kept. Please try again."
-          );
+        return;
+      }
+
+      // More than ten minutes: start from Dashboard.
+      if (idleTime > PAGE_RESTORE_WINDOW_MS) {
+        saveValue(PAGE_KEY, "dashboard");
+        removeSavedValue(BOOKING_KEY);
+
+        if (active) {
+          setPage("dashboard");
+          setSelectedBookingId(null);
         }
-      } finally {
-        if (active) setChecking(false);
+      } else {
+        // Ten minutes or less: restore the previous page.
+        if (active) {
+          setPage(getSavedPage());
+          setSelectedBookingId(getSavedBookingId());
+        }
       }
     }
 
-    checkSession();
+    try {
+      const data = await getMe();
 
-    return () => {
-      active = false;
-    };
-  }, [resetToken]);
+      if (!data?.user || data.user.role !== "customer") {
+        clearCustomerSession();
+        removeSavedValue(LAST_ACTIVITY_KEY);
 
-  function handleLoggedIn(loggedInUser) {
-    setNotice("");
-    setUser(loggedInUser);
+        if (active) {
+          setUser(null);
+          setNotice("Invalid customer session. Please log in again.");
+        }
 
-    setSelectedBookingId(null);
-    removeSavedValue(BOOKING_KEY);
+        return;
+      }
 
-    saveValue(PAGE_KEY, "dashboard");
+      saveCustomerSession(token, data.user);
+      saveValue(LAST_ACTIVITY_KEY, Date.now());
 
-    setPage("dashboard");
-    setMenuOpen(false);
+      if (active) {
+        setUser(data.user);
+        setNotice("");
+      }
+    } catch (error) {
+      if (error.status === 401 || error.status === 403) {
+        clearCustomerSession();
+        removeSavedValue(LAST_ACTIVITY_KEY);
+
+        if (active) {
+          setUser(null);
+          setNotice("Your session has ended. Please log in again.");
+        }
+      } else if (active) {
+        setNotice(
+          "Unable to verify your session because the server is temporarily unavailable. Please try again."
+        );
+      }
+    } finally {
+      if (active) setChecking(false);
+    }
   }
 
+  checkSession();
+
+  return () => {
+    active = false;
+  };
+}, [resetToken]);
+
+  // Monitor customer activity and automatically expire
+// sessions after three hours of inactivity.
+useEffect(() => {
+  if (!user) return;
+
+  let lastRecordedAt = Date.now();
+
+  function expireSession() {
+    clearCustomerSession();
+
+    removeSavedValue(LAST_ACTIVITY_KEY);
+    removeSavedValue(PAGE_KEY);
+    removeSavedValue(BOOKING_KEY);
+
+    setUser(null);
+    setPage("dashboard");
+    setSelectedBookingId(null);
+    setAuthScreen("login");
+    setNotice("Your session expired. Please log in again.");
+
+    setMenuOpen(false);
+    setNotificationOpen(false);
+    setLogoutPromptOpen(false);
+  }
+
+  function checkIdleTime() {
+    const lastActivity = Number(
+      getStoredValue(LAST_ACTIVITY_KEY, "0")
+    );
+
+    if (!lastActivity) return;
+
+    const idleTime = Date.now() - lastActivity;
+
+    if (idleTime > MAX_SESSION_IDLE_MS || idleTime < 0) {
+      expireSession();
+      return;
+    }
+
+    if (idleTime > PAGE_RESTORE_WINDOW_MS) {
+      if (page !== "dashboard") {
+        setPage("dashboard");
+        setSelectedBookingId(null);
+
+        saveValue(PAGE_KEY, "dashboard");
+        removeSavedValue(BOOKING_KEY);
+      }
+    }
+  }
+
+  function recordActivity() {
+    const now = Date.now();
+
+    const lastActivity = Number(
+      getStoredValue(LAST_ACTIVITY_KEY, "0")
+    );
+
+    const idleTime = now - lastActivity;
+
+    if (
+      !lastActivity ||
+      idleTime > MAX_SESSION_IDLE_MS ||
+      idleTime < 0
+    ) {
+      expireSession();
+      return;
+    }
+
+    if (idleTime > PAGE_RESTORE_WINDOW_MS) {
+      setPage("dashboard");
+      setSelectedBookingId(null);
+
+      saveValue(PAGE_KEY, "dashboard");
+      removeSavedValue(BOOKING_KEY);
+    }
+
+    // Avoid excessive localStorage writes.
+    if (now - lastRecordedAt >= 15000) {
+      saveValue(LAST_ACTIVITY_KEY, now);
+      lastRecordedAt = now;
+    }
+  }
+
+  const activityEvents = [
+    "pointerdown",
+    "keydown",
+    "touchstart",
+    "scroll",
+    "wheel",
+    "mousemove"
+  ];
+
+  activityEvents.forEach((eventName) => {
+    window.addEventListener(eventName, recordActivity, {
+      passive: true
+    });
+  });
+
+  const idleTimer = window.setInterval(checkIdleTime, 15000);
+
+  return () => {
+    activityEvents.forEach((eventName) => {
+      window.removeEventListener(eventName, recordActivity);
+    });
+
+    window.clearInterval(idleTimer);
+  };
+}, [user, page]);
+
+  function handleLoggedIn(loggedInUser) {
+  saveValue(LAST_ACTIVITY_KEY, Date.now());
+
+  removeSavedValue(BOOKING_KEY);
+
+  setNotice("");
+  setUser(loggedInUser);
+
+  setSelectedBookingId(null);
+
+  saveValue(PAGE_KEY, "dashboard");
+  setPage("dashboard");
+
+  setMenuOpen(false);
+  }
+  
   function handleLogout() {
     setLogoutPromptOpen(true);
   }
 
   function confirmLogout() {
-    clearCustomerSession();
+  clearCustomerSession();
 
-    removeSavedValue(PAGE_KEY);
-    removeSavedValue(BOOKING_KEY);
+  removeSavedValue(LAST_ACTIVITY_KEY);
+  removeSavedValue(PAGE_KEY);
+  removeSavedValue(BOOKING_KEY);
 
-    setUser(null);
-    setAuthScreen("login");
-    setPage("dashboard");
-    setSelectedBookingId(null);
-    setNotice("");
+  setUser(null);
+  setAuthScreen("login");
 
-    setMenuOpen(false);
-    setNotificationOpen(false);
-    setLogoutPromptOpen(false);
+  setPage("dashboard");
+  setSelectedBookingId(null);
+
+  setNotice("");
+  setMenuOpen(false);
+  setNotificationOpen(false);
+  setLogoutPromptOpen(false);
   }
 
   if (checking) {
