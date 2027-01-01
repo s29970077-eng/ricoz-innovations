@@ -14,8 +14,11 @@ import {
   updateCustomerProfile,
   requestCustomerEmailChange,
   verifyCustomerEmailChange,
-  changeCustomerPassword
+  changeCustomerPassword,
+  recordCustomerProfilePhotoChange
 } from "./customerApi";
+
+import CustomerDataExport from "./CustomerDataExport";
 
 export default function CustomerProfile() {
   const user = getCustomerUser() || {};
@@ -259,21 +262,39 @@ export default function CustomerProfile() {
 
           const reader = new FileReader();
 
-          reader.onload = () => {
-            try {
-              const compressedImage = reader.result;
+          reader.onload = async () => {
+  try {
+    const compressedImage = reader.result;
 
-              writeCustomerPreference(user, "photo", compressedImage);
-              setPhoto(compressedImage);
-              setMessage("Profile photo updated on this device.");
-              setError("");
-            } catch {
-              setError(
-                "The image was processed, but this browser could not save it. Please try a smaller image."
-              );
-              setMessage("");
-            }
-          };
+    writeCustomerPreference(
+      user,
+      "photo",
+      compressedImage
+    );
+
+    setPhoto(compressedImage);
+
+    try {
+      await recordCustomerProfilePhotoChange();
+
+      setMessage(
+        "Profile photo updated on this device."
+      );
+    } catch {
+      setMessage(
+        "Profile photo updated, but its change count could not be synchronized. Please check your connection."
+      );
+    }
+
+    setError("");
+  } catch {
+    setError(
+      "The image was processed, but this browser could not save it. Please try a smaller image."
+    );
+
+    setMessage("");
+  }
+};
 
           reader.onerror = () => {
             setError("Unable to read the processed image. Please try again.");
@@ -299,11 +320,23 @@ export default function CustomerProfile() {
     input.value = "";
   }
 
-  function removePhoto() {
-    removeCustomerPreference(user, "photo");
-    setPhoto("");
-    setMessage("Profile photo removed from this device.");
-    setError("");
+  async function removePhoto() {
+  removeCustomerPreference(user, "photo");
+
+  setPhoto("");
+  setError("");
+
+  try {
+    await recordCustomerProfilePhotoChange();
+
+    setMessage(
+      "Profile photo removed from this device."
+    );
+  } catch {
+    setMessage(
+      "Profile photo removed, but its change count could not be synchronized. Please check your connection."
+    );
+  }
   }
 
   const initial = (displayName || "C").charAt(0).toUpperCase();
@@ -618,6 +651,7 @@ export default function CustomerProfile() {
         </div>
       </div>
 
+      <CustomerDataExport />
       <p className="cp-note" style={{ marginTop: 24 }}>
         Account name, email address and password changes are processed by the
         HarvestIQ backend. The profile photo remains local to this device.

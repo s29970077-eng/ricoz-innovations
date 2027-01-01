@@ -3,6 +3,9 @@ const express = require("express");
 const jwt = require("jsonwebtoken");
 const crypto = require("crypto");
 const User = require("../models/User");
+const recordCustomerAccountActivity = require(
+  "../utils/recordCustomerAccountActivity"
+);
 const { protect } = require("../middleware/authMiddleware");
 const {
   sendEmailChangeOtp,
@@ -446,6 +449,8 @@ router.post("/email/change/verify", protect, async (req, res) => {
       });
     }
 
+    const previousEmail = user.email;
+
     user.email = user.pendingEmail;
     user.pendingEmail = null;
     user.emailChangeOtpHash = null;
@@ -453,6 +458,17 @@ router.post("/email/change/verify", protect, async (req, res) => {
     user.emailChangeOtpAttempts = 0;
 
     await user.save();
+    if (
+  user.role === "customer" &&
+  previousEmail !== user.email
+) {
+  await recordCustomerAccountActivity({
+    customer: user._id,
+    action: "email_changed",
+    previousValue: previousEmail,
+    newValue: user.email
+  });
+    }
 
     return res.json({
       success: true,
@@ -572,11 +588,18 @@ router.post("/reset-password", async (req, res) => {
 
     await user.save();
 
-    return res.status(200).json({
-      success: true,
-      message: "Your password has been reset. You can now log in."
-    });
-  } catch (error) {
+if (user.role === "customer") {
+  await recordCustomerAccountActivity({
+    customer: user._id,
+    action: "password_reset"
+  });
+}
+
+return res.status(200).json({
+  success: true,
+  message: "Your password has been reset. You can now log in."
+   });
+ } catch (error) {
     console.error("Password reset failed:", error.message);
 
     return res.status(500).json({
