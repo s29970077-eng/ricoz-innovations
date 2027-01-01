@@ -344,3 +344,26 @@ export function updateCustomerNotificationPreferences(preferences) {
     body: JSON.stringify(updates)
   });
 }
+
+// =====================================
+// CUSTOMER DATA EXPORT
+// =====================================
+
+export function getCustomerDataExport() {
+  return request("/customer/data-export");
+}
+
+
+// =====================================
+// PROFILE PHOTO CHANGE TRACKING
+// =====================================
+
+export function recordCustomerProfilePhotoChange() {
+  return request(
+    "/customer/data-export/profile-photo-change",
+    {
+      method: "POST",
+      body: JSON.stringify({})
+    }
+  );
+}
